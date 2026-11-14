@@ -5,7 +5,11 @@
 #include <cstdio>
 #include <cstring>
 
+#ifdef _WIN32
 #include <mmsystem.h>
+#else
+#include <SDL3/SDL.h>
+#endif
 
 namespace {
 
@@ -16,7 +20,7 @@ constexpr uint32_t PALE_TOP = 0xDCE6F2, PALE_BOTTOM = 0xAFC2DA, AMBER = 0x3CC8FF
 constexpr double SHOW_SECONDS = 5, SLIDE_IN = 0.5, SLIDE_OUT = 0.4;
 constexpr double SHINE_AT = 0.4, SHINE_TIME = 0.55;   // a light sweep once it has landed
 
-const wchar_t* const FACES[3] = {L"Saira ExtraCondensed ExCond", L"Barlow Condensed", L"Jurassic Park"};
+[[maybe_unused]] const wchar_t* const FACES[3] = {L"Saira ExtraCondensed ExCond", L"Barlow Condensed", L"Jurassic Park"};
 
 float chan(uint32_t rgb, int shift) { return float((rgb >> shift) & 0xFF) / 255.0f; }
 
@@ -102,11 +106,22 @@ std::vector<uint8_t> make_chime(float gain) {
     return wav;
 }
 
+#ifndef _WIN32
+SDL_AudioStream* g_chime = nullptr;   // PlaySound's part: the chime's own stream on the default output
+#endif
+
 }  // namespace
 
 bool AchievementToast::init(const std::string& font_dir) {
     static const char* const FILES[3] = {"SairaExtraCondensed-Bold.ttf", "BarlowCondensed-Bold.ttf",
                                          "Jurassic_Park.ttf"};
+#ifndef _WIN32
+    for (const char* name : FILES) {
+        ttf_.emplace_back();
+        if (ttf_.back().load(read_file(font_dir + "/" + name)) && name == FILES[2]) jurassic_ = true;
+    }
+    return ttf_[0].loaded() && ttf_[1].loaded();
+#else
     for (const char* name : FILES) {
         font_data_.push_back(read_file(font_dir + "/" + name));
         auto& data = font_data_.back();
@@ -119,9 +134,11 @@ bool AchievementToast::init(const std::string& font_dir) {
     }
     dc_ = CreateCompatibleDC(nullptr);
     return dc_ != nullptr;
+#endif
 }
 
 void AchievementToast::shutdown() {
+#ifdef _WIN32
     for (auto& [k, f] : fonts_) DeleteObject(f);
     fonts_.clear();
     for (HANDLE h : font_handles_) RemoveFontMemResourceEx(h);
@@ -129,19 +146,42 @@ void AchievementToast::shutdown() {
     if (dc_) DeleteDC(dc_);
     dc_ = nullptr;
     if (!wav_.empty()) PlaySoundW(nullptr, nullptr, 0);
+#else
+    ttf_.clear();
+    masks_.clear();
+    if (g_chime) SDL_DestroyAudioStream(g_chime);
+    g_chime = nullptr;
+#endif
     wav_.clear();
 }
 
 void AchievementToast::chime() {
     if (volume_ <= 0) return;
+#ifdef _WIN32
     PlaySoundW(nullptr, nullptr, 0);   // the buffer is about to change
     wav_ = make_chime(0.3f * std::min(volume_ / 5.0f, 2.0f));
     PlaySoundW(reinterpret_cast<LPCWSTR>(wav_.data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+#else
+    wav_ = make_chime(0.3f * std::min(volume_ / 5.0f, 2.0f));
+    if (!g_chime) {
+        SDL_AudioSpec spec{SDL_AUDIO_S16LE, 1, 44100};   // make_chime's format
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return;
+        g_chime = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+        if (!g_chime) return;
+        SDL_ResumeAudioStreamDevice(g_chime);
+    }
+    SDL_ClearAudioStream(g_chime);
+    SDL_PutAudioStreamData(g_chime, wav_.data() + 44, int(wav_.size() - 44));   // after the WAV header
+#endif
 }
 
 void AchievementToast::push(const std::wstring& name, const std::wstring& text) { queue_.push_back({name, text}); }
 
 HFONT AchievementToast::font(Family f, int px) {
+#ifndef _WIN32
+    (void)f, (void)px;
+    return nullptr;   // (TtfText draws the letters: mask() below)
+#else
     auto key = std::make_pair(int(f), px);
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
@@ -151,6 +191,7 @@ HFONT AchievementToast::font(Family f, int px) {
                           face);
     fonts_[key] = h;
     return h;
+#endif
 }
 
 const AchievementToast::Mask& AchievementToast::mask(Family f, int px, const std::wstring& s) {
@@ -159,12 +200,23 @@ const AchievementToast::Mask& AchievementToast::mask(Family f, int px, const std
     if (it != masks_.end()) return it->second;
     if (masks_.size() > 100) masks_.clear();
     Mask& m = masks_[key];
-    SelectObject(dc_, font(f, px));
     std::wstring t = s;   // the Jurassic font's space is very narrow
     if (f == TITLE && jurassic_) {
         t.clear();
         for (wchar_t c : s) t += c == L' ' ? std::wstring(L"   ") : std::wstring(1, c);
     }
+#ifndef _WIN32
+    const TtfText& ttf = ttf_[f == TITLE ? (jurassic_ ? 2 : 0) : 1];
+    TtfText::Metrics tm = ttf.metrics(px);
+    m.pad = 2 + px / 6;
+    m.text_w = ttf.width(t, px);
+    m.ascent = tm.ascent;
+    m.w = m.text_w + 2 * m.pad;
+    m.h = tm.height + 2 * m.pad;
+    m.a.assign(size_t(m.w) * m.h, 0);
+    ttf.draw(t, px, m.a.data(), m.w, m.h, m.pad, m.pad);
+#else
+    SelectObject(dc_, font(f, px));
     SIZE sz{};
     GetTextExtentPoint32W(dc_, t.c_str(), int(t.size()), &sz);
     TEXTMETRICW tm{};
@@ -194,6 +246,7 @@ const AchievementToast::Mask& AchievementToast::mask(Family f, int px, const std
     for (size_t i = 0; i < m.a.size(); i++) m.a[i] = p[i * 4 + 1];
     SelectObject(dc_, old);
     DeleteObject(bmp);
+#endif
     return m;
 }
 

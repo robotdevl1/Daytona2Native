@@ -17,3 +17,5 @@ third_party/menu/
 
 # The ROM
 *.zip
+/SegaRally2
+dist/

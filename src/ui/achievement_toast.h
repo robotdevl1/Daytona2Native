@@ -7,6 +7,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#ifndef _WIN32
+#include "ttf_text.h"
+#endif
 
 #include <cstdint>
 #include <deque>
@@ -61,6 +64,9 @@ private:
     std::map<std::pair<int, int>, HFONT> fonts_;
     std::map<std::wstring, Mask> masks_;
     HDC dc_ = nullptr;
+#ifndef _WIN32
+    std::vector<TtfText> ttf_;   // by Family: the fonts drawn without GDI (ttf_text.h)
+#endif
     bool jurassic_ = false;
     int w_ = 0, h_ = 0;
     uint32_t* px_ = nullptr;

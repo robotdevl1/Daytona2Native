@@ -57,6 +57,9 @@ downloads, builds, updates and starts the game for you. No Visual Studio, nothin
 2. In the launcher, open **Sega Rally 2**, press **Install** and choose your `srally2.zip` when it asks.
 3. Press **Play**.
 
+**On Linux**: `./build.sh path/to/srally2.zip`, then `./SegaRally2`. What it needs, and how to make a
+build to copy to another machine (a Steam Deck, Bazzite...), is in [docs/LINUX.md](docs/LINUX.md).
+
 ### Update
 
 With NicoLauncher: it tells you when there is something new. Press **Update**.

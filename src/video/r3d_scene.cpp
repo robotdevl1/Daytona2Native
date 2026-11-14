@@ -1109,7 +1109,11 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
         for (int i = 0; i < 7; i++) h[i] = model_word(addr + i);
         if (h[6] == 0) break;
         int nverts = (h[0] & 0x40) ? 4 : 3;
+#ifdef _WIN32
         int shared = __popcnt(h[0] & 0xF);
+#else
+        int shared = __builtin_popcount(h[0] & 0xF);
+#endif
         if (addr + 7 + 4 * uint32_t(std::max(0, nverts - shared)) > end) break;
 
         // Texture state of this polygon (affects reused vertices' UVs as well)

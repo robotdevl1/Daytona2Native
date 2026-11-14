@@ -88,7 +88,8 @@ add_custom_command(OUTPUT ${out}
 list(APPEND SHADER_HEADERS ${out})
 add_custom_target(shaders DEPENDS ${SHADER_HEADERS})
 
-# SDL3, for the gamepads only (no window, sound or rendering of its own):
+# SDL3, for the gamepads only on Windows (no window, sound or rendering of
+# its own); elsewhere also the window and the sound (src/platform/posix):
 # downloaded once at configure time and linked statically
 include(FetchContent)
 # SDL3 and miniz (third_party/deps.txt: file, URL, SHA256). build.bat downloads
@@ -113,7 +114,15 @@ set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
-foreach(sub AUDIO VIDEO GPU RENDER CAMERA POWER DIALOG TRAY)
+if(WIN32)
+    set(SDL_OFF_SUBSYSTEMS AUDIO VIDEO GPU RENDER CAMERA POWER DIALOG TRAY)
+else()
+    set(SDL_OFF_SUBSYSTEMS GPU RENDER CAMERA POWER DIALOG TRAY)
+    set(SDL_AUDIO ON CACHE BOOL "" FORCE)
+    set(SDL_VIDEO ON CACHE BOOL "" FORCE)
+    set(SDL_VULKAN ON CACHE BOOL "" FORCE)
+endif()
+foreach(sub ${SDL_OFF_SUBSYSTEMS})
     set(SDL_${sub} OFF CACHE BOOL "" FORCE)
 endforeach()
 # SDL looks for DirectInput only with its audio or video on (both off above).
@@ -179,11 +188,13 @@ endforeach()
 if(WIN32 AND (DLSS_BRIDGE OR NOT MSVC))
     set(DLSS_SOURCE src/video/dlss_loader.cpp)
     set(DLSS_LIB "")
-elseif(NGX_OK)
+elseif(NGX_OK AND WIN32)
     set(DLSS_SOURCE src/video/dlss.cpp)
     set(DLSS_LIB ${CMAKE_SOURCE_DIR}/third_party/ngx/lib/nvsdk_ngx_d.lib)
 else()
-    message(STATUS "NVIDIA DLSS SDK not found in third_party/ngx: building without DLAA/DLSS")
+    if(WIN32)
+        message(STATUS "NVIDIA DLSS SDK not found in third_party/ngx: building without DLAA/DLSS")
+    endif()
     set(DLSS_SOURCE src/video/dlss_stub.cpp)
     set(DLSS_LIB "")
 endif()
@@ -243,12 +254,20 @@ add_executable(SegaRally2 WIN32
     ${MUSASHI_GEN}/m68kops.c
     ${GEN_SOURCES}
 )
-# The icon (res/app.rc) is compiled in a target of its own, so rc.exe gets none of
-# the include folders and defines of the game: with all of them (and a long folder
-# path) the rc.exe of older Windows SDKs (10.0.19041) stops with "fatal error
-# RC1107: invalid usage" (issue #9)
-add_library(SegaRally2_res OBJECT res/app.rc)
-target_sources(SegaRally2 PRIVATE $<TARGET_OBJECTS:SegaRally2_res>)
+if(WIN32)
+    # The icon (res/app.rc) is compiled in a target of its own, so rc.exe gets none of
+    # the include folders and defines of the game: with all of them (and a long folder
+    # path) the rc.exe of older Windows SDKs (10.0.19041) stops with "fatal error
+    # RC1107: invalid usage" (issue #9)
+    add_library(SegaRally2_res OBJECT res/app.rc)
+    target_sources(SegaRally2 PRIVATE $<TARGET_OBJECTS:SegaRally2_res>)
+else()
+    # Linux and the like: the Win32 calls the game makes, on POSIX and SDL
+    # (src/platform/posix/windows.h stands in for <windows.h>), and the menus'
+    # text and pictures with stb_truetype / stb_image instead of GDI and WIC
+    target_sources(SegaRally2 PRIVATE src/platform/posix/win32_shim.cpp src/ui/ttf_text.cpp)
+    target_include_directories(SegaRally2 PRIVATE src/platform/posix third_party/stb)
+endif()
 add_dependencies(SegaRally2 shaders)
 # hub.toml (NicoLauncher) asks for the game right where it is played from, so
 # there is no second copy of it in the build folder. build.bat copies it.
@@ -284,10 +303,19 @@ foreach(icon unlocked locked)
 endforeach()
 file(CONFIGURE OUTPUT ${ICONS_DIR}/achievement_icons.h CONTENT "${icons_h}")
 target_include_directories(SegaRally2 PRIVATE ${ICONS_DIR})
-# volk loads vulkan-1.dll at runtime: the SDK is not needed
-target_compile_definitions(SegaRally2 PRIVATE VK_NO_PROTOTYPES VK_USE_PLATFORM_WIN32_KHR)
-target_link_libraries(SegaRally2 PRIVATE SDL3::SDL3-static winmm ole32 oleaut32 windowscodecs mfplat mfuuid gdi32 dwmapi shell32 winhttp
-    ${DLSS_LIB})
+# volk loads vulkan-1.dll (libvulkan.so.1) at runtime: the SDK is not needed
+if(WIN32)
+    target_compile_definitions(SegaRally2 PRIVATE VK_NO_PROTOTYPES VK_USE_PLATFORM_WIN32_KHR)
+    target_link_libraries(SegaRally2 PRIVATE SDL3::SDL3-static winmm ole32 oleaut32 windowscodecs mfplat mfuuid gdi32 dwmapi shell32 winhttp
+        ${DLSS_LIB})
+else()
+    target_compile_definitions(SegaRally2 PRIVATE VK_NO_PROTOTYPES)
+    find_package(Threads REQUIRED)
+    target_link_libraries(SegaRally2 PRIVATE SDL3::SDL3-static Threads::Threads ${CMAKE_DL_LIBS} m)
+    # The C++ runtime inside the program, so it runs on other distributions
+    # (only glibc, libvulkan and what SDL opens at run time come from the system)
+    target_link_options(SegaRally2 PRIVATE -static-libstdc++ -static-libgcc)
+endif()
 
 if(MSVC)
     # /bigobj: the generated files contain many functions. /W4 on our C++ (the
@@ -298,12 +326,12 @@ if(MSVC)
     # The generated code calls boot loops that never return, so what follows
     # them is unreachable (C4702) in a handful of functions: harmless
     set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS /wd4702)
-elseif(WIN32)
-    # clang or GCC for Windows (llvm-mingw, MinGW-w64). As MSVC builds it:
+else()
+    # clang or GCC (for Windows: llvm-mingw, MinGW-w64; or Linux). As MSVC builds it:
     # a*b+c stays two operations (the game's floating point must not change),
     # memory of any type can be read as any other and integers wrap around
     target_compile_options(SegaRally2 PRIVATE -ffp-contract=off -fno-strict-aliasing -fwrapv)
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         # The generated files contain many functions (clang needs no flag for it)
         target_compile_options(SegaRally2 PRIVATE -Wa,-mbig-obj)
     endif()

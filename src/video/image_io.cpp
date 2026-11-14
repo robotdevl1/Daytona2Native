@@ -1,11 +1,37 @@
 #include "image_io.h"
 
 #include <windows.h>
+#ifdef _WIN32
 #include <wincodec.h>
+#else
+// Off Windows, stb_image reads the pictures (PNG, JPEG) and stb_image_write writes the PNGs
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#include "stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include "stb_image_write.h"
+#endif
 
 #include <cstdio>
 #include <utility>
 
+#ifndef _WIN32
+bool png_load(const std::string& path, int& w, int& h, std::vector<uint8_t>& rgba) {
+    int n = 0;
+    stbi_uc* data = stbi_load(path.c_str(), &w, &h, &n, 4);
+    if (!data) return false;
+    rgba.assign(data, data + size_t(w) * h * 4);
+    stbi_image_free(data);
+    return w > 0 && h > 0;
+}
+
+bool png_save(const std::string& path, int w, int h, const uint8_t* rgba) {
+    return stbi_write_png(path.c_str(), w, h, 4, rgba, w * 4) != 0;
+}
+#else
 namespace {
 
 IWICImagingFactory* wic() {
@@ -74,6 +100,7 @@ bool png_save(const std::string& path, int w, int h, const uint8_t* rgba) {
     if (stream) stream->Release();
     return ok;
 }
+#endif
 
 std::vector<std::string> list_files(const std::string& dir, const char* pattern) {
     std::vector<std::string> out;

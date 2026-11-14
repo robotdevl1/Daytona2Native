@@ -19,9 +19,11 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
 #include <dwmapi.h>     // DwmGetCompositionTimingInfo
 #include <mmsystem.h>   // timeBeginPeriod
 #include <windowsx.h>   // GET_X_LPARAM
+#endif
 
 #include "gamepad.h"
 #include "inputs.h"

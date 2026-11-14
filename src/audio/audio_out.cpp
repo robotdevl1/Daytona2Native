@@ -1,5 +1,80 @@
 #include "audio_out.h"
 
+#ifndef _WIN32
+// Off Windows: SDL3's audio (PipeWire, PulseAudio, ALSA...). SDL follows the
+// default output by itself; the device is reopened when the speakers change
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <vector>
+
+bool AudioOut::start() {
+    running_ = true;
+    thread_ = std::thread([this] { run(); });
+    return true;
+}
+
+void AudioOut::stop() {
+    running_ = false;
+    if (thread_.joinable()) thread_.join();
+}
+
+void AudioOut::run() {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "[audio] SDL could not start its audio: %s\n", SDL_GetError());
+        return;
+    }
+    bool warned = false;
+    while (running_) {
+        bool opened = play_default_device();
+        if (!opened && !warned) {
+            fprintf(stderr, "[audio] could not open the audio output (%s); retrying in the background\n", SDL_GetError());
+            warned = true;
+        }
+        for (int i = 0; i < (opened ? 1 : 10) && running_; i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+bool AudioOut::play_default_device() {
+    const auto mode = AudioStream::Speakers(speakers_.load());
+    const int channels = AudioStream::channels(mode);   // 2, or 4 in SDL's order: front pair, then back pair
+    SDL_AudioSpec device{};
+    int device_frames = 0;
+    int rate = 48000;
+    if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &device, &device_frames) && device.freq > 0)
+        rate = device.freq;   // the resampling is ours, as with WASAPI
+    struct Out {
+        AudioOut* self;
+        int channels, rate;
+        std::vector<float> buf;
+    } out{this, channels, rate, {}};
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");   // ~10 ms, about what WASAPI was asked for
+    SDL_AudioSpec spec{SDL_AUDIO_F32, channels, rate};
+    auto feed = [](void* user, SDL_AudioStream* s, int additional, int) {
+        auto* o = static_cast<Out*>(user);
+        size_t frames = size_t(std::max(additional, 0)) / (sizeof(float) * size_t(o->channels));
+        if (!frames) return;
+        o->buf.resize(frames * size_t(o->channels));
+        auto now_mode = AudioStream::Speakers(o->self->speakers_.load());   // (stereo <-> headphones: same channels)
+        if (AudioStream::channels(now_mode) == o->channels) o->self->stream_.pull(o->buf.data(), frames, now_mode);
+        else std::fill(o->buf.begin(), o->buf.end(), 0.0f);   // another layout: silence until it is reopened
+        if (Extra extra = o->self->extra_.load()) extra(o->self->extra_user_.load(), o->buf.data(), frames, o->channels, o->rate);
+        SDL_PutAudioStreamData(s, o->buf.data(), int(o->buf.size() * sizeof(float)));
+    };
+    SDL_AudioStream* stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed, &out);
+    if (!stream) return false;
+    stream_.set_output_rate(rate);
+    printf("[audio] output at %d Hz, %d channels (the device has %d)\n", rate, channels, device.channels);
+    SDL_ResumeAudioStreamDevice(stream);
+    while (running_ && AudioStream::channels(AudioStream::Speakers(speakers_.load())) == channels)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    SDL_DestroyAudioStream(stream);   // (waits for the callback)
+    return true;
+}
+#else
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -148,3 +223,4 @@ bool AudioOut::play_default_device() {
     CloseHandle(event);
     return opened;
 }
+#endif

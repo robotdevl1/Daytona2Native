@@ -1,9 +1,10 @@
-// Win32 window + Vulkan 1.3 device + swapchain. Each frame calls a
-// function that records the draw commands onto the swapchain image.
+// Win32 window (an SDL window elsewhere) + Vulkan 1.3 device + swapchain.
+// Each frame calls a function that records the draw commands onto the
+// swapchain image.
 #pragma once
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <windows.h>
+#include <windows.h>   // (off Windows: src/platform/posix/windows.h)
 
 #include <cstdint>
 #include <functional>
@@ -12,10 +13,14 @@
 #include <string>
 #include <vector>
 
-#ifndef VK_USE_PLATFORM_WIN32_KHR
+#if defined(_WIN32) && !defined(VK_USE_PLATFORM_WIN32_KHR)
 #define VK_USE_PLATFORM_WIN32_KHR
 #endif
 #include "volk.h"
+
+#ifndef _WIN32
+union SDL_Event;
+#endif
 
 class VkPresenter {
 public:
@@ -98,11 +103,15 @@ private:
     VkImage current_image_ = VK_NULL_HANDLE;
     bool create_swapchain();
     void destroy_swapchain();
+#ifdef _WIN32
     static LRESULT CALLBACK wndproc(HWND, UINT, WPARAM, LPARAM);
+    WINDOWPLACEMENT placement_{sizeof(WINDOWPLACEMENT)};
+#else
+    void on_event(const SDL_Event& e);
+#endif
 
     HWND hwnd_ = nullptr;
     bool quit_ = false, resized_ = false, fullscreen_ = false, show_cursor_ = false;
-    WINDOWPLACEMENT placement_{sizeof(WINDOWPLACEMENT)};
 
     VkInstance instance_ = VK_NULL_HANDLE;
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;

@@ -8,6 +8,13 @@
 
 #include "dlss.h"
 
+#ifndef _WIN32
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+
+#include "../platform/posix/sdl_keys.h"
+#endif
+
 namespace {
 
 double seconds() {
@@ -53,6 +60,7 @@ uint32_t VkPresenter::find_memory(uint32_t type_bits, VkMemoryPropertyFlags flag
     return UINT32_MAX;
 }
 
+#ifdef _WIN32
 LRESULT CALLBACK VkPresenter::wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* self = reinterpret_cast<VkPresenter*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
     if (self && self->input_hook) {
@@ -114,8 +122,70 @@ void VkPresenter::toggle_fullscreen() {
     fullscreen_ = !fullscreen_;
     resized_ = true;
 }
+#else
+// SDL's events as the Win32 messages wndproc gets: input_hook sees key
+// presses and mouse messages first (in window pixels), Esc closes, F11 and
+// Alt+Enter toggle full screen
+void VkPresenter::on_event(const SDL_Event& e) {
+    auto hook = [&](UINT msg, WPARAM wp, LPARAM lp) { return input_hook && input_hook(msg, wp, lp); };
+    float density = SDL_GetWindowPixelDensity(hwnd_);
+    auto px = [&](float v) { return int(v * (density > 0 ? density : 1.0f)); };
+    switch (e.type) {
+    case SDL_EVENT_QUIT:
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        quit_ = true;
+        break;
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        resized_ = true;
+        break;
+    case SDL_EVENT_KEY_DOWN: {
+        bool alt = (e.key.mod & SDL_KMOD_ALT) != 0;
+        if (alt && (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {   // Alt+Enter
+            if (!e.key.repeat) toggle_fullscreen();
+            break;
+        }
+        int vk = vk_from_sdl(e.key.scancode, e.key.key);
+        if (!vk || alt) break;
+        if (hook(WM_KEYDOWN, WPARAM(vk), 0)) break;
+        if (vk == VK_ESCAPE) quit_ = true;
+        if (vk == VK_F11 && !e.key.repeat) toggle_fullscreen();
+        break;
+    }
+    case SDL_EVENT_MOUSE_MOTION:
+        hook(WM_MOUSEMOVE, 0, MAKELPARAM(px(e.motion.x), px(e.motion.y)));
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (e.button.button == SDL_BUTTON_LEFT) hook(WM_LBUTTONDOWN, 0, MAKELPARAM(px(e.button.x), px(e.button.y)));
+        if (e.button.button == SDL_BUTTON_RIGHT) hook(WM_RBUTTONDOWN, 0, MAKELPARAM(px(e.button.x), px(e.button.y)));
+        break;
+    case SDL_EVENT_MOUSE_WHEEL: {
+        int delta = int(e.wheel.y * WHEEL_DELTA);
+        if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) delta = -delta;
+        if (delta) hook(WM_MOUSEWHEEL, MAKEWPARAM(0, delta), MAKELPARAM(px(e.wheel.mouse_x), px(e.wheel.mouse_y)));
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void VkPresenter::set_cursor_visible(bool visible) {
+    if (visible == show_cursor_) return;
+    show_cursor_ = visible;
+    if (visible) SDL_ShowCursor();
+    else SDL_HideCursor();   // the renderer draws its own crosshair (menus use the arrow)
+}
+
+void VkPresenter::toggle_fullscreen() {
+    fullscreen_ = !fullscreen_;
+    SDL_SetWindowFullscreen(hwnd_, fullscreen_);   // borderless, at the desktop's size
+    resized_ = true;
+}
+#endif
 
 bool VkPresenter::init(const char* title, int width, int height, bool with_ngx) {
+#ifdef _WIN32
     HINSTANCE inst = GetModuleHandleA(nullptr);
     WNDCLASSA wc{};
     wc.lpfnWndProc = wndproc;
@@ -136,13 +206,32 @@ bool VkPresenter::init(const char* title, int width, int height, bool with_ngx) 
     if (background)
         SetWindowPos(hwnd_, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     SetWindowLongPtrA(hwnd_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+#else
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        fprintf(stderr, "[window] SDL could not start its video: %s\n", SDL_GetError());
+        return false;
+    }
+    hwnd_ = SDL_CreateWindow(title, width, height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!hwnd_) {
+        fprintf(stderr, "[window] SDL could not open the window: %s\n", SDL_GetError());
+        return false;
+    }
+    SDL_HideCursor();
+#endif
 
     if (!check(volkInitialize(), "volkInitialize (is the Vulkan driver missing?)")) return false;
 
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Sega Rally 2 Native";
     app.apiVersion = VK_API_VERSION_1_3;
+#ifdef _WIN32
     std::vector<std::string> inst_names = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+#else
+    std::vector<std::string> inst_names;   // what SDL's window needs (Wayland or X11)
+    Uint32 sdl_count = 0;
+    if (const char* const* names = SDL_Vulkan_GetInstanceExtensions(&sdl_count))
+        for (Uint32 i = 0; i < sdl_count; i++) inst_names.push_back(names[i]);
+#endif
     if (with_ngx) {
         uint32_t count = 0;
         vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
@@ -162,10 +251,17 @@ bool VkPresenter::init(const char* title, int width, int height, bool with_ngx) 
     if (!check(vkCreateInstance(&ici, nullptr, &instance_), "vkCreateInstance")) return false;
     volkLoadInstance(instance_);
 
+#ifdef _WIN32
     VkWin32SurfaceCreateInfoKHR sci{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
     sci.hinstance = inst;
     sci.hwnd = hwnd_;
     if (!check(vkCreateWin32SurfaceKHR(instance_, &sci, nullptr, &surface_), "vkCreateWin32SurfaceKHR")) return false;
+#else
+    if (!SDL_Vulkan_CreateSurface(hwnd_, instance_, nullptr, &surface_)) {
+        fprintf(stderr, "[vulkan] SDL_Vulkan_CreateSurface failed: %s\n", SDL_GetError());
+        return false;
+    }
+#endif
 
     // GPU: prefer a discrete one with Vulkan 1.3 and a graphics queue that can present
     uint32_t n = 0;
@@ -349,6 +445,14 @@ bool VkPresenter::init(const char* title, int width, int height, bool with_ngx) 
 bool VkPresenter::create_swapchain() {
     VkSurfaceCapabilitiesKHR caps;
     vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu_, surface_, &caps);
+    if (caps.currentExtent.width == UINT32_MAX) {   // (Wayland) the surface takes the swapchain's size: the window's
+#ifndef _WIN32
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(hwnd_, &w, &h);
+        caps.currentExtent = {std::clamp(uint32_t(std::max(w, 0)), caps.minImageExtent.width, caps.maxImageExtent.width),
+                              std::clamp(uint32_t(std::max(h, 0)), caps.minImageExtent.height, caps.maxImageExtent.height)};
+#endif
+    }
     if (caps.currentExtent.width == 0 || caps.currentExtent.height == 0) return false;   // minimized
     extent_ = caps.currentExtent;
 
@@ -412,11 +516,19 @@ void VkPresenter::destroy_swapchain() {
 }
 
 bool VkPresenter::pump() {
+#ifdef _WIN32
     MSG msg;
     while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
+#else
+    // Everything but the joystick and gamepad events, which Gamepads::poll takes
+    SDL_PumpEvents();
+    SDL_Event e;
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_JOYSTICK_AXIS_MOTION - 1) > 0) on_event(e);
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FINGER_DOWN, SDL_EVENT_LAST) > 0) on_event(e);
+#endif
     return !quit_;
 }
 
@@ -578,5 +690,11 @@ void VkPresenter::shutdown() {
     }
     if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
     if (instance_) vkDestroyInstance(instance_, nullptr);
+#ifdef _WIN32
     if (hwnd_) DestroyWindow(hwnd_);
+#else
+    if (hwnd_) SDL_DestroyWindow(hwnd_);
+    hwnd_ = nullptr;
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+#endif
 }

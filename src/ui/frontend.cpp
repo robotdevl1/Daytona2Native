@@ -11,10 +11,14 @@
 #include <initializer_list>
 #include <thread>
 
+#ifdef _WIN32
 #include <shellapi.h>
 #include <winhttp.h>
 
 #include <wincodec.h>
+#else
+#include "../video/image_io.h"
+#endif
 
 namespace {
 
@@ -69,6 +73,7 @@ std::wstring widen(const std::string& s) {   // UTF-8
     return w;
 }
 
+#ifdef _WIN32
 #ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
 #define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4   // Windows 8.1 and later
 #endif
@@ -109,11 +114,31 @@ bool https_get(const wchar_t* host, const wchar_t* path, std::string& body) {
     if (!ok) body.clear();
     return ok;
 }
+#else
+// The same through the curl command (there on any desktop Linux): no TLS library in the game
+bool https_get(const wchar_t* host, const wchar_t* path, std::string& body) {
+    body.clear();
+    std::string url = "https://";
+    for (const wchar_t* p : {host, path})
+        for (; *p; p++) url += char(*p);   // (ASCII)
+    std::string cmd = "curl -fsSL --max-time 8 --max-filesize 262144 -A SegaRally2Native '" + url + "' 2>/dev/null";
+    FILE* f = popen(cmd.c_str(), "r");
+    if (!f) return false;
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0 && body.size() < 256 * 1024) body.append(buf, n);
+    bool ok = pclose(f) == 0 && body.size() <= 256 * 1024;
+    if (!ok) body.clear();
+    return ok;
+}
+#endif
 
 // Frontend::Family: the font's family name (as Windows knows it) and weight
-const wchar_t* const FACES[6] = {L"Saira ExtraCondensed ExCond", L"Barlow Condensed", L"Share Tech Mono",
+[[maybe_unused]] const wchar_t* const FACES[6] = {L"Saira ExtraCondensed ExCond", L"Barlow Condensed", L"Share Tech Mono",
                                  L"Barlow Condensed SemiBold", L"Barlow Condensed Medium", L"Barlow"};
+#ifdef _WIN32
 const int WEIGHTS[6] = {FW_BOLD, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, FW_MEDIUM, FW_NORMAL};
+#endif
 
 }  // namespace
 
@@ -242,6 +267,7 @@ bool Frontend::init(const std::string& font_dir) {
                                          "BarlowCondensed-Medium.ttf", "Barlow-Regular.ttf"};
     bool ok = true;
     for (const char* name : FILES) {
+#ifdef _WIN32
         font_data_.push_back(read_file(font_dir + "/" + name));
         auto& data = font_data_.back();
         DWORD count = 0;
@@ -249,11 +275,17 @@ bool Frontend::init(const std::string& font_dir) {
         if (h) {
             font_handles_.push_back(h);
         } else {
+#else
+        ttf_.emplace_back();
+        if (!ttf_.back().load(read_file(font_dir + "/" + name))) {
+#endif
             fprintf(stderr, "[menu] could not load the font %s/%s\n", font_dir.c_str(), name);
             ok = false;
         }
     }
+#ifdef _WIN32
     dc_ = CreateCompatibleDC(nullptr);
+#endif
     // The splash video, else the splash picture; logo, credit and background:
     // your own in third_party/menu/ first, else the ones in res/menu/
     for (const wchar_t* p : {L"third_party/menu/splash_snicolast.mp4", L"res/menu/splash_snicolast.mp4"})
@@ -279,7 +311,21 @@ bool Frontend::init(const std::string& font_dir) {
 }
 
 // Any picture format Windows can read (WIC), as BGRA with straight alpha
+// (elsewhere PNG and JPEG, through image_io.h)
 bool Frontend::load_image(const std::wstring& path, std::vector<uint32_t>& px, int& w_out, int& h_out) {
+#ifndef _WIN32
+    std::vector<uint8_t> rgba;
+    if (!png_load(std::string(path.begin(), path.end()), w_out, h_out, rgba)) {
+        px.clear();
+        w_out = h_out = 0;
+        return false;
+    }
+    px.resize(size_t(w_out) * h_out);
+    for (size_t i = 0; i < px.size(); i++)
+        px[i] = uint32_t(rgba[i * 4 + 2]) | uint32_t(rgba[i * 4 + 1]) << 8 | uint32_t(rgba[i * 4]) << 16 |
+                uint32_t(rgba[i * 4 + 3]) << 24;
+    return true;
+#else
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     IWICImagingFactory* wic = nullptr;
     IWICBitmapDecoder* dec = nullptr;
@@ -308,16 +354,22 @@ bool Frontend::load_image(const std::wstring& path, std::vector<uint32_t>& px, i
     w_out = int(w);
     h_out = int(h);
     return true;
+#endif
 }
 
 void Frontend::shutdown() {
     video_.close();
+#ifdef _WIN32
     for (auto& [key, f] : fonts_) DeleteObject(f);
     fonts_.clear();
     for (HANDLE h : font_handles_) RemoveFontMemResourceEx(h);
     font_handles_.clear();
     if (dc_) DeleteDC(dc_);
     dc_ = nullptr;
+#else
+    ttf_.clear();
+    masks_.clear();
+#endif
 }
 
 // ---- Menu contents and navigation ----
@@ -887,6 +939,12 @@ void Frontend::news_choose(int button) {
 // the game to close, updates, rebuilds and starts it again. Without
 // update.bat (an old folder) the GitHub page opens instead
 void Frontend::start_update() {
+#ifndef _WIN32
+    // No update.bat here: the GitHub page, in the browser
+    printf("[menu] update: opening the GitHub page\n");
+    std::string url(GAME_URL, GAME_URL + wcslen(GAME_URL));
+    if (system(("xdg-open '" + url + "' >/dev/null 2>&1 &").c_str()) != 0) printf("[menu] could not run xdg-open\n");
+#else
     wchar_t module[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, module, MAX_PATH);
     std::wstring dir = module;
@@ -901,6 +959,7 @@ void Frontend::start_update() {
     }
     printf("[menu] update: could not start %ls, opening the GitHub page\n", bat.c_str());
     ShellExecuteW(nullptr, L"open", GAME_URL, nullptr, nullptr, SW_SHOWNORMAL);
+#endif
 }
 
 // A card over the darkened main menu: UPDATE AVAILABLE, the entries of
@@ -1257,6 +1316,10 @@ void Frontend::triangle(int x, int y, int size, int dir, uint32_t rgb, float alp
 }
 
 HFONT Frontend::font(Family f, int px) {
+#ifndef _WIN32
+    (void)f, (void)px;
+    return nullptr;   // (TtfText draws the letters: mask() below)
+#else
     auto key = std::make_pair(int(f), px);
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
@@ -1264,6 +1327,7 @@ HFONT Frontend::font(Family f, int px) {
                           OUT_TT_ONLY_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, FACES[f]);
     fonts_[key] = h;
     return h;
+#endif
 }
 
 const Frontend::Mask& Frontend::mask(Family f, int px, const std::wstring& s, int edge_px) {
@@ -1272,8 +1336,21 @@ const Frontend::Mask& Frontend::mask(Family f, int px, const std::wstring& s, in
     if (it != masks_.end()) return it->second;
     if (masks_.size() > 800) masks_.clear();   // window resized many times
     Mask& m = masks_[key];
-    SelectObject(dc_, font(f, px));
     const std::wstring& t = s;
+#ifndef _WIN32
+    const TtfText& ttf = ttf_[size_t(f)];
+    TtfText::Metrics tm = ttf.metrics(px);
+    m.pad = edge_px + 2 + px / 6;   // room for the outline and overhanging letters
+    m.text_w = ttf.width(t, px);
+    m.text_h = tm.height;
+    m.w = m.text_w + 2 * m.pad;
+    m.h = m.text_h + 2 * m.pad;
+    m.grad0 = m.pad + tm.internal_leading + (tm.ascent - tm.internal_leading) / 8;
+    m.grad1 = m.pad + tm.ascent;
+    m.a.assign(size_t(m.w) * m.h, 0);
+    ttf.draw(t, px, m.a.data(), m.w, m.h, m.pad, m.pad);
+#else
+    SelectObject(dc_, font(f, px));
     SIZE sz{};
     GetTextExtentPoint32W(dc_, t.c_str(), int(t.size()), &sz);
     TEXTMETRICW tm{};
@@ -1305,6 +1382,7 @@ const Frontend::Mask& Frontend::mask(Family f, int px, const std::wstring& s, in
     for (size_t i = 0; i < m.a.size(); i++) m.a[i] = p[i * 4 + 1];
     SelectObject(dc_, old);
     DeleteObject(bmp);
+#endif
     if (edge_px > 0) {   // outline: the letters grown by a round brush
         m.e.assign(m.a.size(), 0);
         float r = float(edge_px);

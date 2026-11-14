@@ -93,7 +93,13 @@ void Gamepads::poll(int rumble, bool focused, bool menu) {
     rumble_ = rumble;
     double now = double(SDL_GetTicksNS()) * 1e-9;
     SDL_Event e;
+#ifdef _WIN32
     while (SDL_PollEvent(&e)) {
+#else
+    // SDL also has the window here (vk_presenter.cpp): only the joystick and gamepad events are ours
+    SDL_PumpEvents();
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_JOYSTICK_AXIS_MOTION, SDL_EVENT_FINGER_DOWN - 1) > 0) {
+#endif
         switch (e.type) {
         case SDL_EVENT_GAMEPAD_ADDED: open(e.gdevice.which); break;
         case SDL_EVENT_GAMEPAD_REMOVED: close(e.gdevice.which); break;

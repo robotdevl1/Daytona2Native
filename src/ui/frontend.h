@@ -10,6 +10,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#ifndef _WIN32
+#include "ttf_text.h"
+#endif
 
 #include <atomic>
 #include <cstdint>
@@ -347,6 +350,9 @@ private:
     std::map<std::pair<int, int>, HFONT> fonts_;
     std::map<std::wstring, Mask> masks_;
     HDC dc_ = nullptr;
+#ifndef _WIN32
+    std::vector<TtfText> ttf_;   // by Family: the fonts drawn without GDI (ttf_text.h)
+#endif
 
     int w_ = 0, h_ = 0;
     float u_ = 1;   // pixels per unit of a 1920x1080 layout

@@ -25,9 +25,13 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
 #include <dwmapi.h>     // DwmGetCompositionTimingInfo
 #include <mmsystem.h>   // timeBeginPeriod
 #include <windowsx.h>   // GET_X_LPARAM
+#else
+#include <SDL3/SDL.h>   // the window's screen (screen_height)
+#endif
 
 #include "gamepad.h"
 #include "inputs.h"
@@ -69,6 +73,7 @@ struct DisplayClock {
     double at = 0, last = 0, period = 1.0 / 60;
     double tick() {
         double now = qpc_seconds();
+#ifdef _WIN32
         DWM_TIMING_INFO info{};
         info.cbSize = sizeof(info);
         if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) && info.qpcRefreshPeriod > 0) {
@@ -80,6 +85,7 @@ struct DisplayClock {
             last = now;
             return at;
         }
+#endif
         if (last > 0 && now - last < 0.1) period += 0.002 * (std::clamp(now - last, 1.0 / 500, 0.05) - period);
         last = now;
         if (at > 0 && std::abs(now - (at + period)) < 2 * period) {
@@ -219,17 +225,25 @@ static void save_settings(const FrontendSettings& s) {
 // 1440p (the game starts in a window, but full screen is the screen's size).
 // A card or a build without DLSS falls back to MSAA as it always did.
 static bool nvidia_card() {
+#ifndef _WIN32
+    return false;   // (no DLSS in this build)
+#else
     DISPLAY_DEVICEA d{};
     d.cb = sizeof(d);
     for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &d, 0); i++)
         if (strstr(d.DeviceString, "NVIDIA")) return true;
     return false;
+#endif
 }
 
 // The height in pixels of the screen the window is on (0: not known)
 // (debugging aid: SR2_SCREEN_HEIGHT=2160 stands for a screen of that height)
 static int screen_height(HWND hwnd) {
     if (const char* e = getenv("SR2_SCREEN_HEIGHT")) return atoi(e);
+#ifndef _WIN32
+    const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(hwnd));
+    return mode ? int(float(std::min(mode->w, mode->h)) * mode->pixel_density) : 0;
+#else
     MONITORINFOEXA mi{};
     mi.cbSize = sizeof(mi);
     DEVMODEA mode{};
@@ -237,6 +251,7 @@ static int screen_height(HWND hwnd) {
     if (!GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi)) return 0;
     if (!EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return 0;   // (real pixels, whatever the scaling)
     return int(std::min(mode.dmPelsWidth, mode.dmPelsHeight));   // (the shorter side: a screen turned upright too)
+#endif
 }
 
 static std::atomic<bool> g_terminal_prompt{false};   // started from a terminal, nothing redirected: its prompt to bring back
@@ -245,6 +260,7 @@ static std::atomic<bool> g_terminal_prompt{false};   // started from a terminal,
 // a terminal, its log goes to that terminal; redirected to a file or a pipe
 // (the tests), it goes there as it always did
 static void attach_parent_console() {
+#ifdef _WIN32
     auto valid = [](DWORD which) {
         HANDLE h = GetStdHandle(which);
         return h != nullptr && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN;
@@ -256,6 +272,7 @@ static void attach_parent_console() {
     if (!err_ok) freopen("CONOUT$", "w", stderr);
     g_terminal_prompt = !out_ok && !err_ok;   // (something redirected: a script's run, left as it is)
     atexit(console_prompt);                   // the ways out of main() that return
+#endif
 }
 
 // A terminal does not wait for a windowed program: its prompt came back as the
@@ -265,6 +282,7 @@ static void attach_parent_console() {
 void console_prompt() {
     if (!g_terminal_prompt.exchange(false)) return;
     fflush(stdout);
+#ifdef _WIN32
     HANDLE in = CreateFileA("CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
                             nullptr);
     if (in == INVALID_HANDLE_VALUE) return;
@@ -281,6 +299,7 @@ void console_prompt() {
     DWORD written = 0;
     WriteConsoleInputA(in, key, 2, &written);
     CloseHandle(in);
+#endif
 }
 
 int main(int argc, char** argv) {

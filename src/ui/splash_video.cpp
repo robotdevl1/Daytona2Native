@@ -1,5 +1,19 @@
 #include "splash_video.h"
 
+#ifndef _WIN32
+// No Media Foundation here: there is no video, and the menu shows the splash
+// picture instead (res/menu/splash_snicolast.png)
+struct SplashVideo::Impl {};
+bool SplashVideo::open(const std::wstring&) { return false; }
+void SplashVideo::close() {}
+void SplashVideo::play() {}
+void SplashVideo::set_volume(float) {}
+bool SplashVideo::failed() const { return true; }
+bool SplashVideo::ended() const { return true; }
+double SplashVideo::position() const { return 0; }
+bool SplashVideo::size(int&, int&) const { return false; }
+bool SplashVideo::frame(int, int, std::vector<uint32_t>&, bool) { return false; }
+#else
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -171,3 +185,4 @@ bool SplashVideo::frame(int w, int h, std::vector<uint32_t>& px, bool always) {
     lock->Release();
     return data != nullptr;
 }
+#endif
