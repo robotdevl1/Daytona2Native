@@ -2,9 +2,15 @@
 
 Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1) runs on the same
 recompiler and runtime as Sega Rally 2. **Work in progress:** it boots, passes
-its protection and runs its attract mode (the intro, the pit crew, the race
-demo, INSERT COIN). Playing it has not been tried yet. There is no menu, HD
-HUD or achievements: those hook into Sega Rally 2's RAM.
+its protection, runs its attract mode and can be played: a coin, START, the
+course, car and transmission selects, the rolling start and a race with its
+HUD, steered with the wheel and the pedals. There is no menu, HD HUD or
+achievements: those hook into Sega Rally 2's RAM.
+
+Controls are Sega Rally 2's (README): 5 coin, 1 start, Up / Down the
+pedals, Left / Right the wheel, A / Z the shifter, V VIEW 1. With the default
+EEPROM the game is set to JAPAN, so its selects are in Japanese (TEST menu,
+GAME ASSIGNMENTS, to change it).
 
 ## Build (Linux)
 
@@ -66,8 +72,10 @@ Debugging aids, set when generating the code (`tools/recomp.py`):
 
 ## Next
 
-- Playing: a coin and START, the course select and a race; how the
-  controls and the drive board's force feedback feel.
+- A whole race to its end, and the game over back to the attract.
+- Some 2D titles have gaps ("CAR S  ELECT", "AT/MT S  ELEC T").
+- How the controls and the drive board's force feedback feel; VIEW 2-4
+  have no keys yet.
 - Daytona's ROM read from the zip directly (`rom_zip.cpp` knows only `srally2`).
 - Controls (the wheel and the pedals' ADC channels, the VR buttons), the
   drive board, and the sound checked against the hardware.

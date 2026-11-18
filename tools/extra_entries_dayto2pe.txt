@@ -2,5 +2,6 @@
 # (found by the runtime: out/missing.txt)
 0003B000  # called from ~0001F4CC
 0003D1D4  # called from ~0001F4CC
+0003F7DC  # called from ~0003DCEC (a race)
 0009E2FC  # called from ~0009E770
 0009E554  # called from ~0009E56C
