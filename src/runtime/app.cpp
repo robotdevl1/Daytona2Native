@@ -846,7 +846,9 @@ int main(int argc, char** argv) {
                     for (int x = x0; x < x1; x++) n += shows(x, y);
                 return n;
             };
-            bool race_hud = lit_at(16, 120, 18, 30) > 150 && lit_at(370, 480, 18, 30) > 150;
+            // (Sega Rally 2's HUD only: in another game, these rows lit are something
+            // else, such as Daytona USA 2's select titles, which the split would cut)
+            bool race_hud = is_srally2() && lit_at(16, 120, 18, 30) > 150 && lit_at(370, 480, 18, 30) > 150;
             // Its labels as high-resolution text (the text cells), which the
             // stage's START!! card does not have: with no game world in the
             // scene, the moment before the race appears
@@ -858,7 +860,7 @@ int main(int argc, char** argv) {
                         n += (out.text_cells[(y / 8) * TextHD::ROW_TEXELS + (x / 8) * TextHD::CELL_TEXELS] >> 24) != 0;
                 return n;
             };
-            out.hud_over_picture = text_at(16, 120, 18, 30) > 150 && text_at(370, 480, 18, 30) > 150;
+            out.hud_over_picture = is_srally2() && text_at(16, 120, 18, 30) > 150 && text_at(370, 480, 18, 30) > 150;
             out.hud_splits[0] = race_hud ? first_empty(138, 214, 0, left) : 0;   // (practice's laps reach x 135)
             out.hud_splits[1] = race_hud ? last_empty(282, 362, 0, top) : 0;
             out.hud_splits[2] = race_hud ? first_empty(232, 384, bottom, SCREEN_H) : 0;

@@ -73,7 +73,6 @@ Debugging aids, set when generating the code (`tools/recomp.py`):
 ## Next
 
 - A whole race to its end, and the game over back to the attract.
-- Some 2D titles have gaps ("CAR S  ELECT", "AT/MT S  ELEC T").
 - How the controls and the drive board's force feedback feel; VIEW 2-4
   have no keys yet.
 - Daytona's ROM read from the zip directly (`rom_zip.cpp` knows only `srally2`).
