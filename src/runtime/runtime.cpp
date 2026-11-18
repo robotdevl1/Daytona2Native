@@ -680,6 +680,12 @@ void exception(Ctx& c, uint32_t vector, uint32_t back) {
     // turn interrupts and the user mode on and off by changing it)
     c.msr = c.spr[27];
     g_in_irq = was_in_irq;
+    if (c.spr[26] != back) {   // the handler returns somewhere else (a task switch?)
+        static int reported = 0;
+        if (reported++ < 20)
+            printf("[exception] %03X returns to %08X instead of %08X (frame %llu, r1 %08X)\n", vector, c.spr[26], back,
+                   (unsigned long long)g_frame, c.r[1]);
+    }
     if (c.spr[26] != back && vector == 0x500) throw WarmRestart{c.spr[26]};
 }
 
@@ -1010,6 +1016,31 @@ void rt_call(Ctx& c, uint32_t addr) {
 
 void rt_bad(Ctx&, uint32_t addr) {
     if (g_bad[addr]++ == 0) fprintf(stderr, "[warning] invalid instruction at %08X\n", addr);
+}
+
+// LW_WATCH_STORES builds (tools/recomp.py): LW_WATCH=lo,hi prints the first
+// 200 stores into [lo, hi) with the instruction that made them
+void rt_watch_store(Ctx& c, uint32_t pc, uint32_t ea) {
+    static uint32_t lo = 1, hi = 0;
+    static int left = 200;
+    static bool parsed = false;
+    if (!parsed) {
+        parsed = true;
+        if (const char* e = getenv("LW_WATCH")) sscanf(e, "%x,%x", &lo, &hi);
+    }
+    if (ea < lo || ea >= hi || left <= 0) return;
+    left--;
+    printf("[store] frame %llu %08X: %08X = %08X  lr=%08X\n", (unsigned long long)g_frame, pc, ea,
+           ea < RAM_SIZE - 3 ? rd32(ea & ~3u) : 0, c.lr);
+}
+
+// LW_SP_CHECK builds (tools/recomp.py): a call came back with r1 changed. The
+// first time for each callee (some, the register save helpers, do it on purpose)
+void rt_sp_changed(uint32_t site, uint32_t fn, uint32_t before, uint32_t after) {
+    static std::unordered_set<uint32_t> seen;
+    if (!seen.insert(fn).second || seen.size() > 64) return;
+    printf("[sp] %08X: fn_%08X came back with r1 %08X (was %08X, %+d) frame %llu\n", site, fn, after, before,
+           int(after - before), (unsigned long long)g_frame);
 }
 
 // sc: SRR0 is the instruction after it, where the handler's rfi goes back to

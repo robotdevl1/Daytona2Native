@@ -84,6 +84,8 @@ void rt_event(Ctx& c);                        // frame, interrupts
 void rt_bad(Ctx& c, uint32_t addr);           // invalid instruction
 void rt_sc(Ctx& c, uint32_t addr);            // sc
 void rt_rfi(Ctx& c);                          // rfi
+void rt_watch_store(Ctx& c, uint32_t pc, uint32_t ea);   // LW_WATCH_STORES builds
+void rt_sp_changed(uint32_t site, uint32_t fn, uint32_t before, uint32_t after);   // LW_SP_CHECK builds
 uint32_t rt_mfspr(Ctx& c, uint32_t spr);      // SPRs with side effects (DEC, TB)
 void rt_mtspr(Ctx& c, uint32_t spr, uint32_t v);
 void rt_mtmsr(Ctx& c, uint32_t v);
@@ -173,3 +175,17 @@ static inline void fcmp(Ctx& c, int fld, double a, double b) {
     c.fpscr = (c.fpscr & ~0xF000u) | (n << 12);
 }
 static inline double frsqrte(double d) { return 1.0 / std::sqrt(d); }
+// FPSCR's result class (FPRF: C, FL, FG, FE, FU) of a floating-point result.
+// The translation does not keep it up to date; recomp.py sets it from the
+// last result before the code that reads it (mcrfs, mffs)
+static inline void set_fprf(Ctx& c, double d, bool single) {
+    uint32_t f;
+    double a = std::fabs(d);
+    if (std::isnan(d)) f = 0x11;                                   // quiet NaN
+    else if (std::isinf(d)) f = std::signbit(d) ? 0x09 : 0x05;     // -inf, +inf
+    else if (d == 0) f = std::signbit(d) ? 0x12 : 0x02;           // -0, +0
+    else if (a < (single ? 1.17549435e-38 : 2.2250738585072014e-308))
+        f = std::signbit(d) ? 0x18 : 0x14;                         // denormal
+    else f = std::signbit(d) ? 0x08 : 0x04;                        // normal
+    c.fpscr = (c.fpscr & ~0x1F000u) | (f << 12);
+}

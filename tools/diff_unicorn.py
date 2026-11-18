@@ -53,12 +53,19 @@ def main():
     uc = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
     uc.mem_map(0, RAM_SIZE, UC_PROT_ALL)
     uc.mem_write(0, bytes(before["ram"]))
-    fixed = banked[:0x600000] + crom   # 8 MB at 0xFF800000
+    sys.path.insert(0, os.path.dirname(__file__))
+    from games import game_of
+    game = game_of(os.path.join(data, "crom.bin"))
+    # 8 MB at 0xFF800000 (Sega Rally 2's 2 MB CROM sits at the top of it)
+    fixed = crom[-0x800000:] if len(crom) >= 0x800000 else banked[:0x800000 - len(crom)] + crom
     uc.mem_map(0xFF800000, 0x800000, UC_PROT_ALL)
     uc.mem_write(0xFF800000, fixed)
-    bank = (~before["bank"]) & 7
+    bank = (~before["bank"]) & 0xF
+    # where the bank starts in banked_crom.bin (runtime.cpp, bank_offset)
+    start = (bank >> 2) * 0x1000000 + (bank & 1) * 0x800000 if game == "dayto2pe" else bank * 0x800000
+    start %= max(len(banked), 1)
     uc.mem_map(0xFF000000, 0x800000, UC_PROT_ALL)
-    uc.mem_write(0xFF000000, banked[bank * 0x800000:(bank + 1) * 0x800000])
+    uc.mem_write(0xFF000000, banked[start:start + 0x800000].ljust(0x800000, b"\0"))
     uc.mem_map(SENTINEL, 0x1000, UC_PROT_ALL)
 
     # Devices: pages are mapped on demand; reads are served from the log

@@ -361,6 +361,7 @@ int main(int argc, char** argv) {
         g_opt.classic_liveries = true;
         g_opt.dust = false;
         g_opt.difficulty = -1;
+        g_inputs.daytona2 = true;
     }
     g_frame_limit = g_opt.frame_limit;
     for (const std::string& script : g_opt.auto_scripts) g_auto.parse(script);

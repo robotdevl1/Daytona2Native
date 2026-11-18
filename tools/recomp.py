@@ -30,6 +30,12 @@ SPR_SIDE_EFFECTS = {22, 268, 269, 284, 285}   # DEC and TB go through the runtim
 # interrupt (vblank waits); while the runtime asks for it they jump to the
 # next event
 IDLE_LOOPS = set()
+# Debugging aid (LW_SP_CHECK=1 when generating): every bl checks that the stack
+# pointer comes back as it was (runtime.cpp, rt_sp_changed)
+SP_CHECK = bool(os.environ.get("LW_SP_CHECK"))
+# Debugging aid (LW_WATCH_STORES=1 when generating): every store reports its
+# address to rt_watch_store (runtime.cpp: LW_WATCH=lo,hi picks what is printed)
+WATCH_STORES = bool(os.environ.get("LW_WATCH_STORES"))
 
 
 def mask(mb, me):
@@ -55,6 +61,7 @@ class FuncGen:
         self.jt = jumptables
         self.entry = entry
         self.body = self._collect()
+        self.targets = None
         self.labels = set()
         self.lines = []
 
@@ -90,10 +97,11 @@ class FuncGen:
             return f"fn_{t:08X}(c); return;"
         return f"rt_call(c, 0x{t:08X}); return;"
 
-    def call(self, t):
-        if t in self.entries:
-            return f"fn_{t:08X}(c);"
-        return f"rt_call(c, 0x{t:08X});"
+    def call(self, t, a=0):
+        s = f"fn_{t:08X}(c);" if t in self.entries else f"rt_call(c, 0x{t:08X});"
+        if SP_CHECK:   # debugging aid: report calls that come back with another stack pointer
+            s = f"{{ uint32_t sp_ = c.r[1]; {s} if (c.r[1] != sp_) rt_sp_changed(0x{a:08X}, 0x{t:08X}, sp_, c.r[1]); }}"
+        return s
 
     def bc_cond(self, bo, bi):
         pre = ""
@@ -136,6 +144,9 @@ class FuncGen:
                 pending = 0
             out.append(f"    /* {a:08X} {ins.text()} */")
             for s in stmts:
+                if WATCH_STORES and s.startswith("{ uint32_t ea") and s.endswith("}") and \
+                        any(k in s for k in ("wr8(ea", "wr16(ea", "wr32(ea")):
+                    s = s[:-1] + f"rt_watch_store(c, 0x{a:08X}, ea); }}"
                 out.append("    " + s)
             nxt = (a + 4) & 0xFFFFFFFF   # wrap at the top of the address space
             if not ins.ends_block and ins.mnem != ".word" and nxt not in self.body:
@@ -172,13 +183,13 @@ class FuncGen:
         # ---- branches ----
         if op == 18:
             if w & 1:
-                return [f"c.lr = 0x{a + 4:08X};", self.call(ins.branch)]
+                return [f"c.lr = 0x{a + 4:08X};", self.call(ins.branch, a)]
             return [self.goto(ins.branch, a)]
         if op == 16:
             bo, bi = d, ra
             pre, cond = self.bc_cond(bo, bi)
             if w & 1:
-                return [f"{pre}if ({cond}) {{ c.lr = 0x{a + 4:08X}; {self.call(ins.branch)} }}"]
+                return [f"{pre}if ({cond}) {{ c.lr = 0x{a + 4:08X}; {self.call(ins.branch, a)} }}"]
             if cond == "true":
                 return [pre + self.goto(ins.branch, a)]
             return [f"{pre}if ({cond}) {{ {self.goto(ins.branch, a)} }}"]
@@ -311,7 +322,7 @@ class FuncGen:
                       72: f"{FU(d)} = {FU(rb)};",
                       136: f"{FU(d)} = {FU(rb)} | 0x8000000000000000ull;",
                       264: f"{FU(d)} = {FU(rb)} & 0x7FFFFFFFFFFFFFFFull;",
-                      583: f"{FU(d)} = c.fpscr;",
+                      583: " ".join(self.fprf_before(a)) + f" {FU(d)} = c.fpscr;",
                       38: f"c.fpscr |= 0x{1 << (31 - d):08X}u;",
                       70: f"c.fpscr &= ~0x{1 << (31 - d):08X}u;"}
             if xo in simple:
@@ -327,7 +338,7 @@ class FuncGen:
                 fld, imm = d >> 2, (w >> 12) & 15
                 return [f"c.fpscr = (c.fpscr & ~0x{0xF << (28 - 4 * fld):08X}u) | 0x{imm << (28 - 4 * fld):08X}u;"]
             if xo == 64:
-                return [f"setcrf(c, {d >> 2}, (c.fpscr >> {28 - 4 * (ra >> 2)}) & 0xF);"]
+                return self.fprf_before(a) + [f"setcrf(c, {d >> 2}, (c.fpscr >> {28 - 4 * (ra >> 2)}) & 0xF);"]
         return [f"rt_bad(c, 0x{a:08X}); return;"]
 
     def switch_ctr(self, a):
@@ -337,6 +348,36 @@ class FuncGen:
             cases.append(f"case 0x{t:08X}u: {self.goto(t, a)}")
         cases.append("default: rt_call(c, c.ctr); return;")
         return "switch (c.ctr) { " + " ".join(cases) + " }"
+
+    def fprf_before(self, a):
+        """mcrfs / mffs read FPSCR's result class (FPRF), which the translation
+        does not keep: set it from the last floating-point result before, in
+        the same run of code (Daytona USA 2's square root, fn_0000D358,
+        classifies its argument with "frsp f1,f1 ; mcrfs cr1,cr4"). Nothing if
+        a compare (which sets FPCC itself), a branch or nothing is found."""
+        if self.targets is None:   # branch targets in the function: other ways in
+            self.targets = {i.branch for i in self.body.values() if i.branch is not None}
+            for ts in self.jt.values():
+                self.targets.update(ts)
+        for k in range(1, 9):
+            if a - 4 * (k - 1) in self.targets and k > 1:
+                return []
+            w = self.mem.r32(a - 4 * k)
+            op, xo, xo5 = w >> 26, (w >> 1) & 0x3FF, (w >> 1) & 31
+            # (a conditional branch not taken falls through: FPSCR as it was)
+            if op == 18 or op == 16 and (w >> 21) & 0x14 == 0x14 or op == 19 and xo in (16, 528, 50):
+                return []
+            frd = (w >> 21) & 31
+            if op == 59 and xo5 in (18, 20, 21, 22, 24, 25, 28, 29, 30, 31):
+                return [f"set_fprf(c, c.f[{frd}].d, true);"]
+            if op == 63:
+                if xo in (0, 32):   # fcmpu, fcmpo
+                    return []
+                if xo == 12:        # frsp
+                    return [f"set_fprf(c, c.f[{frd}].d, true);"]
+                if xo5 in (18, 20, 21, 22, 25, 26, 28, 29, 30, 31):
+                    return [f"set_fprf(c, c.f[{frd}].d, false);"]
+        return []
 
     def switch_lr(self, a):
         # (a target reached by a forward jump inside the function is a goto;

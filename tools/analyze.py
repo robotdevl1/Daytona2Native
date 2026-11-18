@@ -8,6 +8,7 @@ following branches and calls, discovers functions and generates:
 
 Usage: python tools/analyze.py [data/crom.bin]
 """
+import bisect
 import collections
 import os
 import struct
@@ -116,6 +117,19 @@ def discover(mem):
     scanned = set()
     while True:
         _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables)
+        # blr / bclr that jump to a constant kept in a register (saved_constant_lr)
+        entries_sorted = sorted(func_entries)
+        for a in sorted(insns):
+            ins = insns[a]
+            if a in jumptables or not is_bclr(ins):
+                continue
+            i = bisect.bisect_right(entries_sorted, a) - 1
+            t = saved_constant_lr(mem, a, entries_sorted[i] if i >= 0 else None)
+            if t is not None and mem.valid(t):
+                jumptables[a] = [t]
+                work.append(t)
+        if work:
+            continue
         # Function addresses built with "lis rX,hi ; addi/ori rY,rX,lo"
         # (function pointers stored in tables or variables)
         work = []
@@ -185,6 +199,77 @@ def constant_lr(insns, a):
     v = (hi.word & 0xFFFF) << 16
     v += sx(lo.word & 0xFFFF, 16) if op == 14 else lo.word & 0xFFFF
     return v & 0xFFFFFFFF
+
+
+def is_bclr(ins):
+    """blr and its conditional forms (bgelr...), without link."""
+    w = ins.word
+    return w >> 26 == 19 and (w >> 1) & 0x3FF == 16 and not w & 1
+
+
+# Instructions that cannot write a GPR (traps, compares, branches, stores, floating point)
+_NO_GPR_WRITE = {2, 3, 10, 11, 16, 18, 19, 36, 37, 38, 39, 44, 45, 47, 48, 49, 50, 51, 52, 53, 54, 55, 59, 63}
+_X_NO_GPR_WRITE = {0, 4, 32, 54, 86, 144, 150, 151, 183, 210, 215, 242, 246, 247, 278, 306, 407, 438, 439, 467,
+                   470, 566, 598, 662, 663, 695, 727, 759, 854, 918, 982, 983, 1014}
+
+
+def _may_write(w, rx):
+    """Conservative: True unless the instruction surely leaves rx alone."""
+    op = w >> 26
+    if op in _NO_GPR_WRITE:
+        return False
+    if op == 31 and (w >> 1) & 0x3FF in _X_NO_GPR_WRITE:
+        return False
+    if op == 46:   # lmw rD: rD to r31
+        return (w >> 21) & 31 <= rx
+    return (w >> 21) & 31 == rx or (w >> 16) & 31 == rx
+
+
+def saved_constant_lr(mem, a, entry):
+    """A blr / bclr after "mtlr rX" where rX holds a constant set in the
+    function (entry to a): a jump to it. Daytona USA 2's fn_00026298 keeps an
+    address inside its own loop in r31 and goes back to it with "mtlr r31 ;
+    bgelr" from a tail it branches to. Within the function, rX must be written
+    only by "lis rX,hi ; addi/ori rX,rX,lo" (always the same value) and by
+    "lwz rX,n(r1)" (the epilogue's restore, on the way out). The target, or None."""
+    for k in range(1, 6):   # the mtlr, just before
+        w = mem.r32(a - 4 * k)
+        if w & 0xFC1FFFFF == 0x7C0803A6:
+            rx = (w >> 21) & 31
+            break
+        if w >> 26 == 18 or (w >> 26 == 19 and (w >> 1) & 0x3FF in (16, 528)):
+            return None
+    else:
+        return None
+    if rx in (0, 1, 2) or entry is None or not 0 < a - entry < 0x4000:
+        return None
+    value = None
+    b = entry
+    while b < a - 4 * k:
+        w = mem.r32(b)
+        op = w >> 26
+        if op == 15 and (w >> 21) & 31 == rx and not (w >> 16) & 31:   # lis rX
+            lo = mem.r32(b + 4)
+            if lo >> 26 == 14 and (lo >> 21) & 31 == rx and (lo >> 16) & 31 == rx:
+                v = (((w & 0xFFFF) << 16) + sx(lo & 0xFFFF, 16)) & 0xFFFFFFFF
+            elif lo >> 26 == 24 and (lo >> 21) & 31 == rx and (lo >> 16) & 31 == rx:
+                v = (((w & 0xFFFF) << 16) | (lo & 0xFFFF)) & 0xFFFFFFFF
+            else:
+                return None
+            if value is not None and value != v:
+                return None
+            value = v
+            b += 8
+            continue
+        if op == 32 and (w >> 21) & 31 == rx and (w >> 16) & 31 == 1:   # lwz rX,n(r1): a restore
+            b += 4
+            continue
+        if _may_write(w, rx):
+            return None
+        b += 4
+    if value is None or not entry <= value < a or value % 4:
+        return None
+    return value
 
 
 def computed_lr(mem, a):

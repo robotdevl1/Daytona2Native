@@ -2,9 +2,9 @@
 
 Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1) runs on the same
 recompiler and runtime as Sega Rally 2. **Work in progress:** it boots, passes
-its protection and runs its main loop, but its 3D picture is black past the
-power-on screens. There is no menu, HD HUD or achievements: those hook into
-Sega Rally 2's RAM.
+its protection and runs its attract mode (the intro, the pit crew, the race
+demo, INSERT COIN). Playing it has not been tried yet. There is no menu, HD
+HUD or achievements: those hook into Sega Rally 2's RAM.
 
 ## Build (Linux)
 
@@ -33,6 +33,9 @@ and the effects make the first scenes take seconds each; for now:
 | Security board | not used | 315-5881 decrypts a block of the program at power on and checks itself every frame | `crypt5881.*`, `tools/crypt5881.py` |
 | Sound samples | 8 MB | 16 MB, bank switched | `SoundBoard::sample_offset` |
 | Operator settings | | defaults to a linked twin cabinet: LINK ID set to SINGLE | `dayto2pe_single_cabinet()` in `app.cpp` |
+| Return addresses | | a function keeps an address inside its own loop in a register and goes back with `mtlr rX ; bgelr` | `analyze.py`: `saved_constant_lr` |
+| FPSCR | never read | its square root and atan2 read the result class (FPRF) with `mcrfs` | `recomp.py`: `fprf_before`; `set_fprf` |
+| Controls | VIEW, hand brake, shifter as an index | four VIEW buttons, a bit per gear (MAME) | `Inputs::player_port` |
 
 The protection: at power on, `fn_0007BA18` builds code at `0x55D000` (XOR
 `0x98`); it hands a block to the 315-5881 (key `0x29222CC4`, from MAME) and
@@ -41,12 +44,30 @@ frame. That code has the chip decrypt a text again and stops the game if it
 is wrong. The static analysis decrypts both (`games.py`), so they are
 translated like the rest; the runtime's chip decrypts for real.
 
+## What the black screen was
+
+Three translation gaps, each found with a debugging aid now in the tools:
+
+1. `fn_00026298` jumped back into its loop with `mtlr r31 ; bgelr`, which was
+   translated as a return: its stack frame was never popped and the callers
+   restored the wrong registers (found with `LW_SP_CHECK=1`, below).
+2. The square root (`fn_0000D358`) and atan2 (`fn_0000C6F0`) classify their
+   arguments from FPSCR (`frsp` then `mcrfs`). With FPRF never set, a loop
+   that searches the course with the square root never ended, and the
+   attract stayed on its black fade.
+3. With atan2's signs wrong, the camera's left/right and top/bottom angles
+   came out equal and its projection infinite (found with `LW_WATCH_STORES`).
+
+Debugging aids, set when generating the code (`tools/recomp.py`):
+- `LW_SP_CHECK=1`: every call reports a stack pointer that comes back changed (`[sp]`).
+- `LW_WATCH_STORES=1`: then `LW_WATCH=lo,hi` at run time prints the stores
+  into that range with the instruction that made them (`[store]`).
+- `tools/diff_unicorn.py` with `--diff FN@FRAME` works on Daytona too.
+
 ## Next
 
-- The black 3D picture past the power-on screens. Some code reads and writes
-  through float values used as pointers (`0x3F800000`, `0xC0245000`) and at
-  `0x60000000` (from `0x0008F0EC`): a translation bug or something the game
-  waits on that the runtime does not give it yet.
+- Playing: a coin and START, the course select and a race; how the
+  controls and the drive board's force feedback feel.
 - Daytona's ROM read from the zip directly (`rom_zip.cpp` knows only `srally2`).
 - Controls (the wheel and the pedals' ADC channels, the VR buttons), the
   drive board, and the sound checked against the hardware.

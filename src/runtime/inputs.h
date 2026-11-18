@@ -18,6 +18,7 @@ struct Inputs {
     std::atomic<int> gear{1};
     std::atomic<bool> view{false}, handbrake{false};
     std::atomic<int> port_clear{0};   // --auto bitN: raw bits of the player port held low (probing)
+    bool daytona2 = false;            // Daytona USA 2's player port (set once at start)
 
     // F0040004, active low. Bank 0: bit0 coin 1, bit1 coin 2, bit2 test,
     // bit3 service, bit4 start 1, bit5 start 2. Bank 1: bit5 = EEPROM (set by runtime)
@@ -36,8 +37,17 @@ struct Inputs {
     // F0040008 (the game's INPUT TEST, fn_00074CD8): bit0 VIEW CHANGE, bit1
     // hand brake; the shifter on bits 4-6, read as the index (bit5 4, bit4 2,
     // bit6 1) of "NN3142NN"
+    // Daytona USA 2 (MAME's daytona2 inputs): bits 0-3 the four VIEW buttons,
+    // the shifter one bit a gear (0x40 1st, 0x80 2nd, 0x10 3rd, 0x20 4th)
     uint8_t player_port() const {
         uint8_t v = uint8_t(0xFF & ~port_clear);
+        if (daytona2) {
+            if (view) v &= ~0x01;
+            static constexpr uint8_t D2_GEAR_BITS[5] = {0x00, 0x40, 0x80, 0x10, 0x20};
+            int g = gear;
+            if (g >= 0 && g <= 4) v &= uint8_t(~D2_GEAR_BITS[g]);
+            return v;
+        }
         if (view) v &= ~0x01;
         if (handbrake) v &= ~0x02;
         static constexpr uint8_t GEAR_BITS[5] = {0x00, 0x50, 0x60, 0x10, 0x20};
