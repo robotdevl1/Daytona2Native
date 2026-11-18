@@ -344,6 +344,22 @@ int main(int argc, char** argv) {
         g_pad_rumble = ini.vibration;
         g_trigger_share = ini.trigger_rumble / 100.0f;
     }
+    // Another game (Daytona USA 2) starts from the original's picture: the
+    // looks added for Sega Rally 2 (its warmer sun, HDR, bloom, haze, ambient
+    // occlusion, global illumination, traced shadows and reflections) were
+    // tuned on its scenes and change the colours of the others. The command
+    // line can still turn them on (--bloom, --rt ao, --gi low...)
+    {
+        std::string data_dir = g_opt.data_dir;
+        for (int i = 1; i + 1 < argc; i++)
+            if (strcmp(argv[i], "--data") == 0) data_dir = argv[i + 1];
+        if (detect_game(data_dir) != Game::SRally2) {
+            g_opt.sun = g_opt.hdr = false;
+            g_opt.bloom = g_opt.haze = g_opt.ao = 0;
+            g_opt.gi = g_opt.ray_tracing = 0;
+            g_opt.reflections = g_opt.shadows = g_opt.sharpen = false;
+        }
+    }
     int exit_code = 0;
     if (!parse_options(g_opt, argc, argv, nullptr, exit_code)) return exit_code;
     for (int i = 1; i < argc; i++)   // chosen on the command line instead

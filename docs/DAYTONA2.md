@@ -2,9 +2,10 @@
 
 Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1) runs on the same
 recompiler and runtime as Sega Rally 2. **Work in progress:** it boots, passes
-its protection, runs its attract mode and can be played: a coin, START, the
-course, car and transmission selects, the rolling start and a race with its
-HUD, steered with the wheel and the pedals. There is no menu, HD HUD or
+its protection, runs its attract mode and plays through: a coin, START, the
+course, car and transmission selects, the rolling start, a race with its HUD
+and pit stops, the time running out, GAME OVER, the name entry and the
+results, and back to the attract. There is no menu, HD HUD or
 achievements: those hook into Sega Rally 2's RAM.
 
 Controls are Sega Rally 2's (README): 5 coin, 1 start, Up / Down the
@@ -20,12 +21,17 @@ cd dayto2pe && ./Daytona2
 ```
 
 Everything of its own goes in `dayto2pe/` (ignored by git): the extracted ROM,
-`save/` (its EEPROM), `out/` and the program. On a small GPU, the ray tracing
-and the effects make the first scenes take seconds each; for now:
+`save/` (its EEPROM), `out/` and the program.
 
-```
-./Daytona2 --no-interp --rt off --no-gi --no-ao --no-bloom --no-shadows --no-reflections --msaa 1 --no-haze
-```
+**Picture.** Daytona starts from the original's picture: the looks added for
+Sega Rally 2 (its warmer sun, HDR, bloom, haze, ambient occlusion, global
+illumination, traced shadows and reflections) are off by default, as they
+were tuned on Sega Rally 2's scenes; with them, Daytona's colours came out
+washed out and pale in the distance. Each can be turned on again: `--sun`,
+`--hdr`, `--bloom`, `--haze`, `--rt ao`, `--gi low`. On a small GPU,
+`--msaa 1` helps. The pastel, checkered backgrounds of the selects are the
+game's own: their polygons' colours and texture formats are handled as
+Supermodel handles them.
 
 ## What differs from Sega Rally 2
 
@@ -42,6 +48,7 @@ and the effects make the first scenes take seconds each; for now:
 | Return addresses | | a function keeps an address inside its own loop in a register and goes back with `mtlr rX ; bgelr` | `analyze.py`: `saved_constant_lr` |
 | FPSCR | never read | its square root and atan2 read the result class (FPRF) with `mcrfs` | `recomp.py`: `fprf_before`; `set_fprf` |
 | Controls | VIEW, hand brake, shifter as an index | four VIEW buttons, a bit per gear (MAME) | `Inputs::player_port` |
+| Function pointers | after a blr, `stwu` prologue | objects keep callbacks that start with `addi r1,r1,-N` or right after a stack pop, and "go on from here" pointers | `analyze.py`: `looks_like_function` |
 
 The protection: at power on, `fn_0007BA18` builds code at `0x55D000` (XOR
 `0x98`); it hands a block to the 315-5881 (key `0x29222CC4`, from MAME) and
@@ -72,7 +79,8 @@ Debugging aids, set when generating the code (`tools/recomp.py`):
 
 ## Next
 
-- A whole race to its end, and the game over back to the attract.
+- Steering the race well enough to finish all its laps (only a time out
+  has been tried).
 - How the controls and the drive board's force feedback feel; VIEW 2-4
   have no keys yet.
 - Daytona's ROM read from the zip directly (`rom_zip.cpp` knows only `srally2`).

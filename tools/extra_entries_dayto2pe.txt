@@ -5,3 +5,4 @@
 0003F7DC  # called from ~0003DCEC (a race)
 0009E2FC  # called from ~0009E770
 0009E554  # called from ~0009E56C
+00089DC0  # called from ~00088E04 (a pit stop)

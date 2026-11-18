@@ -92,6 +92,7 @@ const std::vector<Entry>& table() {
         real("--saturation", &Options::saturation, "colour saturation (1 = original)"),
         real("--gamma", &Options::gamma, "gamma (1 = original; higher is brighter)"),
         off("--no-sun", &Options::sun, "the game's own sunlight, not the stronger, warmer one"),
+        flag("--sun", &Options::sun, "the stronger, warmer sunlight (Sega Rally 2's default, off for other games)"),
         off("--no-shadows", &Options::shadows, "no sun shadows"),
         custom("--rt", "off|shadows|ao", "ray tracing: sun shadows, and ambient occlusion (ao, the default)", false,
                [](Options& o, const char* v) {
@@ -100,6 +101,7 @@ const std::vector<Entry>& table() {
         custom("--no-rt", nullptr, "no ray tracing (as --rt off)", false, [](Options& o, const char*) { o.ray_tracing = 0; }),
         off("--no-soft", &Options::soft, "hard edges where translucent effects meet the geometry"),
         off("--no-hdr", &Options::hdr, "clipped lighting like the original"),
+        flag("--hdr", &Options::hdr, "lighting beyond white, rolled off (Sega Rally 2's default, off for other games)"),
         off("--no-reflections", &Options::reflections, "no ray traced reflections on the cars"),
         custom("--gi", "off|low|high", "global illumination: the sun's light bounced off the scenery (ray traced; low by default)", false,
                [](Options& o, const char* v) { o.gi = strcmp(v, "off") == 0 ? 0 : strcmp(v, "high") == 0 ? 2 : 1; }),

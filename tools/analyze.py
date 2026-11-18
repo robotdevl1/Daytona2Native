@@ -147,7 +147,7 @@ def discover(mem):
                 if op in (14, 24) and (n.word >> 16) & 31 == rx:
                     lo = n.word & 0xFFFF
                     t = (hi + (sx(lo, 16) if op == 14 else lo)) & 0xFFFFFFFF
-                    if t not in func_entries and looks_like_function(mem, t):
+                    if t not in func_entries and looks_like_function(mem, t, built_at=a):
                         func_entries.add(t)
                         heuristic.add(t)
                         work.append(t)
@@ -305,15 +305,29 @@ def computed_lr(mem, a):
     return [(base + m * n) & 0xFFFFFFFF for n in range(1, 5)]
 
 
-def looks_like_function(mem, t):
+def looks_like_function(mem, t, built_at=None):
     """Plausible function start: aligned, within the code copied to RAM,
-    and right after a function end (blr, b, rfi or padding)."""
+    and right after a function end (blr, b, rfi or padding).
+    An address the code builds with lis/addi (built_at: where) is also taken
+    when it starts with a prologue (addi or stwu on r1, mflr r0), follows a
+    stack pop (addi r1,r1,+N, the end of a function whose blr came earlier),
+    or is built just before itself (a "go on from here" pointer, stored in
+    an object as its next step): Daytona USA 2's objects keep such pointers."""
     if t % 4 or not any(dst <= t < dst + n for _, dst, n in mem.copies):
         return False
-    if decode(mem.r32(t), t).mnem == ".word":
+    w = mem.r32(t)
+    if decode(w, t).mnem == ".word":
         return False
     prev = mem.r32(t - 4)
-    return prev in (0x4E800020, 0x4C000064, 0) or prev >> 26 == 18 and not prev & 1
+    if prev in (0x4E800020, 0x4C000064, 0) or prev >> 26 == 18 and not prev & 1:
+        return True
+    if built_at is None:
+        return False
+    if w >> 16 == 0x3821 and w & 0x8000 or w >> 16 == 0x9421 and w & 0x8000 or w == 0x7C0802A6:
+        return True
+    if prev >> 16 == 0x3821 and not prev & 0x8000:
+        return True
+    return 0 < t - built_at <= 0x20
 
 
 def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables):
