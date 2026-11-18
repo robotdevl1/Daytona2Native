@@ -1,4 +1,4 @@
-"""Static analysis of Star Wars Trilogy's PowerPC program (CROM).
+"""Static analysis of a Model 3 Step 2.x PowerPC program (CROM).
 
 Walks the code from the reset vector and the exception vectors,
 following branches and calls, discovers functions and generates:
@@ -15,15 +15,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from ppc import decode, sx  # noqa: E402
+from games import GAMES, game_of  # noqa: E402
 
 CROM_BASE = 0xFF800000          # 8 MB fixed CROM at the end of the 32-bit address space (Step 2.1)
 RESET = 0xFFF00100
 VECTORS = [0xFFF00000 + v for v in range(0x100, 0x1500, 0x100)]
 RAM_SIZE = 8 * 1024 * 1024
-# The boot code (0xFFF00000: bl 0xFFF01618 PCI setup, bl 0xFFF018D0 copy, ba 0x100)
-# copies the first 2 MB of the CROM to RAM 0 and jumps to 0x100: there is no
-# copy table as in Lost World
-BOOT_COPIES = [(0xFF800000, 0x00000000, 0x200000)]
+# The boot code copies part of the CROM to RAM 0 and jumps to 0x100 (per game:
+# tools/games.py): there is no copy table as in Lost World
 RAM_ENTRY = 0x00000100
 RAM_VECTORS = list(range(0x100, 0x1500, 0x100))
 
@@ -31,14 +30,17 @@ RAM_VECTORS = list(range(0x100, 0x1500, 0x100))
 class Memory:
     """Fixed CROM at 0xFF800000 + RAM image rebuilt the same way the boot code does."""
 
-    def __init__(self, rom):
+    def __init__(self, rom, game="srally2"):
         self.rom = rom
+        self.game = game
         self.ram = bytearray(RAM_SIZE)
         self.copies = []
-        for src, dst, n in BOOT_COPIES:
+        for src, dst, n in GAMES[game]["boot_copies"]:
             off = src - CROM_BASE
             self.ram[dst:dst + n] = rom[off:off + n]
             self.copies.append((src, dst, n))
+        if "runtime_code" in GAMES[game]:
+            GAMES[game]["runtime_code"](self.ram)
 
     def valid(self, a):
         return a < RAM_SIZE or CROM_BASE <= a < CROM_BASE + len(self.rom)
@@ -100,7 +102,7 @@ def discover(mem):
     func_entries |= heuristic
     # Extra entries: those the runtime detected while running (out/missing.txt)
     # and those added by hand (tools/extra_entries.txt).
-    for extra in ("out/missing.txt", os.path.join(os.path.dirname(__file__), "extra_entries.txt")):
+    for extra in ("out/missing.txt", os.path.join(os.path.dirname(__file__), GAMES[mem.game]["extra_entries"])):
         if os.path.exists(extra):
             for line in open(extra):
                 line = line.split("#")[0].strip()
@@ -162,6 +164,62 @@ def discover(mem):
                 outside=outside, indirect=indirect, jumptables=jumptables)
 
 
+def constant_lr(insns, a):
+    """A blr that is a jump: "lis rX,hi ; addi/ori rX,rX,lo ; mtlr rX ; blr"
+    (Daytona USA 2's start code goes on into the program this way). The
+    target, or None."""
+    k = a - 4
+    ins = insns.get(k)
+    if ins is None or ins.word & 0xFC1FFFFF != 0x7C0803A6:   # mtlr rX
+        return None
+    rx = (ins.word >> 21) & 31
+    lo = insns.get(k - 4)
+    hi = insns.get(k - 8)
+    if lo is None or hi is None:
+        return None
+    if hi.word >> 26 != 15 or (hi.word >> 16) & 31 or (hi.word >> 21) & 31 != rx:   # lis rX
+        return None
+    op = lo.word >> 26
+    if op not in (14, 24) or (lo.word >> 16) & 31 != rx or (lo.word >> 21) & 31 != rx:
+        return None
+    v = (hi.word & 0xFFFF) << 16
+    v += sx(lo.word & 0xFFFF, 16) if op == 14 else lo.word & 0xFFFF
+    return v & 0xFFFFFFFF
+
+
+def computed_lr(mem, a):
+    """A blr that jumps into a table of code: "mulli rS,rN,M ; lis rB,hi ;
+    addi rB,rB,lo ; add rL,rB,rS ; mtlr rL ; ... ; blr", LR = base + M * n
+    (the PCI configuration accessors of the boot ROM and of Daytona USA 2's
+    system calls jump to their 1, 2 or 4 byte access this way). The possible
+    targets (n = 1 to 4), or []."""
+    seq = [mem.r32(a - 4 * k) for k in range(1, 9)]   # the 8 words before the blr, nearest first
+    for i, w in enumerate(seq):
+        if w & 0xFC1FFFFF == 0x7C0803A6:   # mtlr rL
+            rl = (w >> 21) & 31
+            rest = seq[i + 1:]
+            break
+    else:
+        return []
+    if len(rest) < 4:
+        return []
+    add, lo, hi, mul = rest[0], rest[1], rest[2], rest[3]
+    if add >> 26 != 31 or (add >> 1) & 0x3FF != 266 or (add >> 21) & 31 != rl:
+        return []
+    rb, rs = (add >> 16) & 31, (add >> 11) & 31
+    if lo >> 26 != 14 or (lo >> 21) & 31 != rb or (lo >> 16) & 31 != rb:
+        return []
+    if hi >> 26 != 15 or (hi >> 21) & 31 != rb or (hi >> 16) & 31:
+        return []
+    if mul >> 26 != 7 or (mul >> 21) & 31 != rs:
+        return []
+    base = (((hi & 0xFFFF) << 16) + sx(lo & 0xFFFF, 16)) & 0xFFFFFFFF
+    m = sx(mul & 0xFFFF, 16)
+    if not 4 <= m <= 64 or m % 4:
+        return []
+    return [(base + m * n) & 0xFFFFFFFF for n in range(1, 5)]
+
+
 def looks_like_function(mem, t):
     """Plausible function start: aligned, within the code copied to RAM,
     and right after a function end (blr, b, rfi or padding)."""
@@ -196,6 +254,18 @@ def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables
                 tg = jump_table(mem, insns, a)
                 jumptables[a] = tg
                 work.extend(tg)
+            if ins.mnem == "blr" and a not in jumptables:
+                t = constant_lr(insns, a)
+                if t is not None and mem.valid(t):
+                    jumptables[a] = [t]   # recomp.py: switch on LR, a plain return otherwise
+                    func_entries.add(t)
+                    callers[t].add(a)
+                    work.append(t)
+                else:
+                    tg = [t for t in computed_lr(mem, a) if mem.valid(t)]
+                    if tg:
+                        jumptables[a] = tg   # jumps inside the function
+                        work.extend(tg)
             if ins.ends_block:
                 break
             a += 4
@@ -204,11 +274,12 @@ def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "data/crom.bin"
     rom = open(path, "rb").read()
-    mem = Memory(rom)
+    mem = Memory(rom, game_of(path))
+    print(GAMES[mem.game]["title"])
     word = mem.r32
     for src, dst, n in mem.copies:
         print(f"copy {src:08X} -> RAM {dst:08X} ({n} bytes)")
-    with open("data/ram_boot.bin", "wb") as fo:
+    with open(os.path.join(os.path.dirname(os.path.abspath(path)), "ram_boot.bin"), "wb") as fo:
         fo.write(mem.ram)
 
     d = discover(mem)

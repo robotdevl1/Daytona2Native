@@ -133,9 +133,19 @@ uint8_t SoundBoard::read8(uint32_t a) {
     case 0x3: return scsp_[1].read8(a & 0xFFFF);
     case 0x6: return program_[a & (program_.size() - 1)];
     default:
-        if (a >= 0x800000 && !samples_.empty()) return samples_[(a & 0x7FFFFF) % samples_.size()];
+        if (a >= 0x800000 && !samples_.empty()) return samples_[sample_offset(a) % samples_.size()];
         return 0;
     }
+}
+
+// The sample ROM seen by the 68000 at 0x800000-0xFFFFFF: the first 2 MB
+// fixed, the 6 MB above banked by bit 0x10 of the control register (0x400001).
+// With 8 MB of samples (Sega Rally 2) the bank is never set and the window is
+// the ROM as it is; Daytona USA 2 has 16 MB and switches to the upper half
+uint32_t SoundBoard::sample_offset(uint32_t a) const {
+    a &= 0xFFFFFF;
+    if (a < 0xA00000 || !(ctrl_ & 0x10)) return a - 0x800000;
+    return a;   // 0xA00000-0xFFFFFF: the same offsets in the upper 8 MB
 }
 
 uint16_t SoundBoard::read16(uint32_t a) {
@@ -160,7 +170,11 @@ void SoundBoard::write8(uint32_t a, uint8_t v) {
     case 0x2: ram_[1][a & 0xFFFFF] = v; break;
     case 0x3: scsp_[1].write8(a & 0xFFFF, v); break;
     case 0x4:
-        if (a == 0x400001) ctrl_ = v;   // sample ROM bank (no effect with 8 MB of samples)
+        if (a == 0x400001) {   // sample ROM bank (sample_offset)
+            static const bool log = getenv("LW_SNDDBG") != nullptr;
+            if (log && v != ctrl_) fprintf(stderr, "[snd] control %02X\n", v);
+            ctrl_ = v;
+        }
         break;
     default: break;
     }

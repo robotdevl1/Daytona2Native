@@ -20,6 +20,12 @@ void Eeprom93C46::save() {
     }
 }
 
+void Eeprom93C46::set_byte(int n, uint8_t v) {
+    uint16_t& w = mem_[(n >> 1) & 63];
+    w = (n & 1) ? uint16_t((w & 0xFF00) | v) : uint16_t((w & 0x00FF) | v << 8);
+    save();
+}
+
 uint8_t Eeprom93C46::read_do() {
     if (busy_reads_ > 0) {   // after a write: busy for a moment, then ready
         busy_reads_--;

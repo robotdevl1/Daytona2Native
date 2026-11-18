@@ -83,6 +83,7 @@ void rt_call(Ctx& c, uint32_t addr);          // bctrl / blrl / tables
 void rt_event(Ctx& c);                        // frame, interrupts
 void rt_bad(Ctx& c, uint32_t addr);           // invalid instruction
 void rt_sc(Ctx& c, uint32_t addr);            // sc
+void rt_rfi(Ctx& c);                          // rfi
 uint32_t rt_mfspr(Ctx& c, uint32_t spr);      // SPRs with side effects (DEC, TB)
 void rt_mtspr(Ctx& c, uint32_t spr, uint32_t v);
 void rt_mtmsr(Ctx& c, uint32_t v);

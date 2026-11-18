@@ -67,6 +67,7 @@ private:
     uint32_t midi_bytes_ = 0;
     float music_gain_ = 5.0f;     // the MPEG music against the SCSP mix
     uint8_t ctrl_ = 0;
+    uint32_t sample_offset(uint32_t a) const;
     AudioOut* out_ = nullptr;
     double sample_acc_ = 0;
     int overshoot_ = 0;

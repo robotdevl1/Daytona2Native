@@ -11,6 +11,10 @@ public:
     void load(const std::string& path, bool read_only = false);   // read_only: changes are not saved
     void write_pins(uint8_t v);   // byte written to 0xF0040000
     uint8_t read_do();            // 0 or 1
+    // The contents as the game sees them: byte n is the high (even n) or low
+    // half of word n / 2. set_byte() saves the file
+    uint8_t byte(int n) const { return uint8_t(mem_[(n >> 1) & 63] >> ((n & 1) ? 0 : 8)); }
+    void set_byte(int n, uint8_t v);
 
 private:
     enum class State { Idle, Command, Read, WriteData };

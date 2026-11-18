@@ -26,6 +26,7 @@
 #include "fns.h"
 #include "runtime.h"
 #include "drive_board.h"
+#include "crypt5881.h"
 #include "jtag.h"
 #include "scsi53c810.h"
 #include "../video/tilegen.h"
@@ -130,6 +131,17 @@ double qpc_seconds() {
     return double(now.QuadPart) / double(freq.QuadPart);
 }
 
+Game g_game = Game::SRally2;
+
+Game detect_game(const std::string& data_dir) {
+    char name[32] = {};
+    if (FILE* f = fopen((data_dir + "/game.txt").c_str(), "r")) {
+        if (fscanf(f, "%31s", name) != 1) name[0] = 0;
+        fclose(f);
+    }
+    return strcmp(name, "dayto2pe") == 0 ? Game::Dayto2pe : Game::SRally2;
+}
+
 namespace {
 
 constexpr uint64_t CPU_HZ = 166666667;      // PowerPC 603ev at 166 MHz (Step 2.1). TODO: DEC and TB still tick every 4 cycles, as tuned for Lost World
@@ -224,6 +236,20 @@ uint8_t* dev_ptr(uint32_t a) {
     return last_page + (a & 0xFFFF);
 }
 
+// Daytona USA 2: a second 8 MB window on the banked CROM at 0xC3000000,
+// its bank the inverted low nibble of the byte written at 0xC3800000
+static uint8_t g_c3_bank = 0;
+
+// Where an 8 MB bank (the hardware's number, 0-15) starts in g_banked. Sega
+// Rally 2: one after the other. Daytona USA 2's board decodes 32 MB per group
+// of four chips (bank bits 3-2), of which its 32 Mbit chips fill 16 MB: bank
+// bit 0 picks the half, bit 1 is a mirror. Its system call 0x16 turns the
+// program's bank b (0-7) into the hardware's (b & 3) * 4 + (b >> 2)
+static size_t bank_offset(uint32_t bank) {
+    if (g_game == Game::Dayto2pe) return size_t(bank >> 2) * 0x1000000 + size_t(bank & 1) * 0x800000;
+    return size_t(bank) * 0x800000;
+}
+
 const uint8_t* rom_ptr(uint32_t a) {
     // Step 2.1: the fixed 8 MB CROM fills 0xFF800000-0xFFFFFFFF; below it, the
     // 0xFF000000 window shows one 8 MB bank of the banked CROM.
@@ -232,7 +258,11 @@ const uint8_t* rom_ptr(uint32_t a) {
     if (a >= 0xFF800000) return &g_crom[(a - 0xFF800000) % g_crom.size()];
     if (a >= 0xFF000000 && !g_banked.empty()) {
         uint32_t bank = (~*dev_ptr(0xF0100008)) & 0xF;
-        size_t off = size_t(bank) * 0x800000 + (a - 0xFF000000);
+        size_t off = bank_offset(bank) + (a - 0xFF000000);
+        return &g_banked[off % g_banked.size()];
+    }
+    if (a >= 0xC3000000 && a < 0xC3800000 && g_game == Game::Dayto2pe && !g_banked.empty()) {
+        size_t off = bank_offset(g_c3_bank) + (a - 0xC3000000);
         return &g_banked[off % g_banked.size()];
     }
     return nullptr;
@@ -261,6 +291,10 @@ static void r3d_dma_copy() {
     uint32_t src = le32_at(dev_ptr(0xC2000000)), dst = le32_at(dev_ptr(0xC2000004));
     uint32_t words = le32_at(dev_ptr(0xC2000008));
     uint8_t config = *dev_ptr(0xC200000E);
+    static const bool log = getenv("LW_DMALOG") != nullptr;   // each copy (finding the game's use of it)
+    if (log)
+        printf("[dma] %08X -> %08X  %u words  config %02X  (pc ~%08X, frame %llu)\n", src, dst, words, config,
+               g_ctx.pc_hint, (unsigned long long)g_frame);
     rt_dma_copy(dst, src, words * 4, config & 0x80);
     if (config & 0x01) {
         *dev_ptr(0xC200000C) |= 0x01;
@@ -320,7 +354,32 @@ static uint8_t rtc_read(uint32_t a) {
 // registers (0x10/0x14) are written returns 0xFFFF.
 static bool g_security_first = true;
 static uint32_t g_security_pos = 0;
+
+// Daytona USA 2 Power Edition's board decrypts for real (crypt5881.cpp): the
+// program writes the encrypted words to the chip's RAM at 0xF0180000 (one
+// 16-bit word, big-endian, every 4 bytes), the start address at 0x10 and the
+// sequence key at 0x18 (byte-reversed), then reads the stream at 0x1C. It
+// checks what comes back every frame and stops when it is wrong
+constexpr uint32_t kDayto2peKey = 0x29222CC4;   // 317-5045-COM (MAME)
+static Crypt5881 g_crypt;
+static uint8_t crypt_read(uint32_t a) {
+    static bool init = false;
+    static uint16_t v = 0;
+    if (!init) {
+        init = true;
+        g_crypt.init(kDayto2peKey, [](uint32_t n) {
+            const uint8_t* p = dev_ptr(0xF0180000 + 4 * (n & 0x7FFF));
+            return uint16_t(p[0] << 8 | p[1]);
+        });
+    }
+    if (a == 0xF01A001C) v = g_crypt.next();   // a 16-bit register: 0x1C high byte, 0x1D low
+    if (a == 0xF01A001C) return uint8_t(v >> 8);
+    if (a == 0xF01A001D) return uint8_t(v);
+    return 0;   // status (0x00): not busy
+}
+
 static uint8_t security_read(uint32_t a) {
+    if (g_game == Game::Dayto2pe) return crypt_read(a);
     static uint8_t word[4] = {0xFF, 0xFF, 0, 0};
     if (a == 0xF01A001C) {
         if (g_security_first) {
@@ -382,6 +441,15 @@ uint8_t dev_read8(uint32_t a) {
 void dev_write8(uint32_t a, uint8_t v) {
     a = io_addr(a);
     if (a >= 0xF01A0010 && a < 0xF01A0018) { g_security_first = true; g_security_pos = 0; }
+    if (g_game == Game::Dayto2pe && (a >> 8) == 0xF01A00) {
+        *dev_ptr(a) = v;
+        if (a == 0xF01A0011) g_crypt.set_address(uint32_t(dev_ptr(0xF01A0010)[0] << 8 | v));   // the low half
+        if (a == 0xF01A0019) {   // big-endian on the bus, the key byte-reversed
+            const uint8_t* k = dev_ptr(0xF01A0018);
+            g_crypt.set_subkey(uint16_t(k[1] << 8 | k[0]));
+        }
+        return;
+    }
     if ((a >> 8) == 0xC20000) {   // Real3D DMA registers
         if (a == 0xC200000D) {   // IRQ acknowledge
             if (v & 1) { *dev_ptr(0xC200000C) &= ~1; g_dma_irq = false; }
@@ -394,6 +462,7 @@ void dev_write8(uint32_t a, uint8_t v) {
         return;
     }
     if (a == 0xF0100014) { g_irq_enable = v; g_ctx.next_event = g_ctx.cycles; }
+    if (a == 0xC3800000) g_c3_bank = uint8_t(~v & 0xF);   // Daytona USA 2's second CROM window
     if (a == 0xF0100018) g_irq_state &= ~v;   // acknowledge
     if (a == 0xF010000C) g_jtag.write(v);
     if (a == 0xF0040010) g_drive.command(v);   // command to the force feedback board
@@ -597,9 +666,9 @@ struct WarmRestart {
     uint32_t pc;
 };
 
-void exception(Ctx& c, uint32_t vector) {
+void exception(Ctx& c, uint32_t vector, uint32_t back) {
+    bool was_in_irq = g_in_irq;   // (a system call from inside an interrupt handler)
     g_in_irq = true;
-    uint32_t back = c.pc_hint;
     c.srr0 = back;
     c.srr1 = c.msr;
     // What the handler reads and writes with mfspr / mtspr (SPR 26, 27)
@@ -607,8 +676,10 @@ void exception(Ctx& c, uint32_t vector) {
     c.spr[27] = c.msr;
     c.msr &= ~(MSR_EE | 0x4000u /*PR*/ | 0x30u /*IR/DR*/);
     rt_call(c, ((c.srr1 & MSR_IP) ? 0xFFF00000u : 0u) + vector);
-    c.msr = c.srr1;   // rfi
-    g_in_irq = false;
+    // rfi: MSR from SRR1 as the handler left it (Daytona USA 2's system calls
+    // turn interrupts and the user mode on and off by changing it)
+    c.msr = c.spr[27];
+    g_in_irq = was_in_irq;
     if (c.spr[26] != back && vector == 0x500) throw WarmRestart{c.spr[26]};
 }
 
@@ -736,6 +807,7 @@ DWORD WINAPI game_thread(LPVOID) {
         }
     }
     printf("The main program returned (unexpected)\n");
+    rt_print_recent();
     report();
     return 0;
 }
@@ -940,9 +1012,25 @@ void rt_bad(Ctx&, uint32_t addr) {
     if (g_bad[addr]++ == 0) fprintf(stderr, "[warning] invalid instruction at %08X\n", addr);
 }
 
+// sc: SRR0 is the instruction after it, where the handler's rfi goes back to
 void rt_sc(Ctx& c, uint32_t addr) {
     c.pc_hint = addr;
-    exception(c, 0xC00);
+    exception(c, 0xC00, addr + 4);
+}
+
+// rfi inside an exception handler returns from it (exception() restores MSR).
+// Anywhere else it is a jump to SRR0 with MSR = SRR1: Daytona USA 2's start
+// code (0x100) enters its program at 0x1540 this way
+void rt_rfi(Ctx& c) {
+    if (g_in_irq) return;
+    static int reported = 0;   // (rare: a program entered or restarted)
+    if (reported++ < 16) {
+        printf("[rfi] to %08X, MSR %08X (frame %llu)\n", c.spr[26], c.spr[27], (unsigned long long)g_frame);
+        rt_print_recent();
+    }
+    c.msr = c.spr[27];
+    schedule(c);
+    rt_call(c, c.spr[26]);
 }
 
 // ---- Events: frames, vblank, decrementer, sampling ----
@@ -1233,6 +1321,7 @@ static void ffb_frame() {
 // player's speed (0x22F3A8, m/s) and the pedals the game reads; nothing in
 // the attract
 static void trigger_frame(float shake) {
+    if (!is_srally2()) return;   // the player's speed below is Sega Rally 2's
     constexpr uint32_t SPEED = 0x22F3A8;
     static float prev_speed = 0, decel = 0;
     uint32_t bits = rd32(SPEED);
@@ -1290,7 +1379,7 @@ void rt_event(Ctx& c) {
                 fflush(stdout);
             }
             g_auto.apply(g_frame);
-            {   // The rivals' detail. The game sorts the cars in view by their size on
+            if (is_srally2()) {   // The rivals' detail. The game sorts the cars in view by their size on
                 // screen (fn_00015FA4: 0x225960 + 0xF0 the cars, + 0x110 the sizes) and
                 // draws them (fn_00013B90) with the first of four models whose size
                 // threshold (0xEB538: 0.09, 0.018, 0.0054, 0.0027) the car passes while
@@ -1320,7 +1409,7 @@ void rt_event(Ctx& c) {
                     }
                 }
             }
-            {   // DIFFICULTY (menu, --difficulty): bits 19-21 of the operator settings word, the
+            if (is_srally2()) {   // DIFFICULTY (menu, --difficulty): bits 19-21 of the operator settings word, the
                 // EEPROM's copy in RAM (docs/game_ram.md). The game reads it at each new game
                 // (into 0x22CF18) and picks the time table's row with it. Only the RAM copy:
                 // the EEPROM keeps the operator's own setting
@@ -1380,12 +1469,15 @@ void rt_event(Ctx& c) {
                     }
                 }
             }
-            debug_time_frame();
-            attract_guard_frame();   // before the frame's picture is taken
-            g_in_attract = in_attract();
-            stats_frame();
+            if (is_srally2()) {
+                debug_time_frame();
+                attract_guard_frame();   // before the frame's picture is taken
+                g_in_attract = in_attract();
+                stats_frame();
+            }
             video_snapshot();
-            bool boot_done = g_arcade_entry ? arcade_entry_frame() : (g_frame % 4 == 0 && boot_logo_up()) || g_frame > 3000;
+            bool boot_done = !is_srally2() ? g_frame > 3000
+                           : g_arcade_entry ? arcade_entry_frame() : (g_frame % 4 == 0 && boot_logo_up()) || g_frame > 3000;
             if (g_boot_skip && boot_done) {
                 g_boot_skip = g_fast_idle = false;
                 g_sound.set_dsp_enabled(true);
@@ -1456,12 +1548,12 @@ void rt_event(Ctx& c) {
         if (g_dec_armed && c.cycles >= g_dec_base + uint64_t(g_dec_value) * 4) {
             g_dec_armed = false;
             g_dec_irqs++;
-            exception(c, 0x900);
+            exception(c, 0x900, c.pc_hint);
         }
         uint8_t pend = g_irq_state & g_irq_enable;
         if (pend || g_dma_irq) {
             for (int i = 0; i < 8; i++) if (pend & (1 << i)) g_irq_count[i]++;
-            exception(c, 0x500);
+            exception(c, 0x500, c.pc_hint);
         }
     }
     schedule(c);

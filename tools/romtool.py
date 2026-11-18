@@ -1,7 +1,10 @@
-"""Extracts the memory regions of Sega Rally 2 (srally2, Model 3 Step 2.0)
-from the original zip, without modifying it. Writes flat binaries to data/.
+"""Extracts the memory regions of a Model 3 Step 2.x ROM set from the original
+zip, without modifying it. Writes flat binaries to data/ and the set's name to
+data/game.txt. The set is recognised by its chips' CRCs:
+  srally2   Sega Rally 2 (Step 2.0)
+  dayto2pe  Daytona USA 2 Power Edition (Step 2.1)
 
-Usage: python tools/romtool.py <path to srally2.zip> [output folder]
+Usage: python tools/romtool.py <path to the zip> [output folder]
 """
 import os
 import sys
@@ -13,7 +16,7 @@ import zlib
 # boot code: the reset vector at 0xFFF00100 decodes and copies CROM[0:2 MB] to
 # RAM. dsb_* is the Digital Sound Board 2 (68000 + MPEG music and voices);
 # drive_program the Z80 of the force feedback board.
-REGIONS = {
+SRALLY2 = {
     "crom": dict(stride=8, chunk=2, swap=True, files=[
         ("epr-20635.20", 0x7937473F, 0x0000000),
         ("epr-20634.19", 0x45A09245, 0x0000002),
@@ -66,6 +69,73 @@ REGIONS = {
 }
 
 
+# Daytona USA 2 Power Edition: same boards, 64 MB of banked CROM and 16 MB of
+# SCSP samples (bank switched by the sound program: .22/.24 are the first
+# 8 MB, as in Sega Rally 2, .23/.25 the second).
+DAYTO2PE = {
+    "crom": dict(stride=8, chunk=2, swap=True, files=[
+        ("epr-21181.20", 0xBF0007ED, 0x0000000),
+        ("epr-21180.19", 0x6E7B98ED, 0x0000002),
+        ("epr-21179.18", 0xD5FFB4D6, 0x0000004),
+        ("epr-21178.17", 0x230BF8AC, 0x0000006)]),
+    "banked_crom": dict(stride=8, chunk=2, swap=True, files=[
+        ("mpr-21185.4", 0xB6D5D2A1, 0x0000000),
+        ("mpr-21184.3", 0x25616403, 0x0000002),
+        ("mpr-21183.2", 0xB4B44805, 0x0000004),
+        ("mpr-21182.1", 0xBA8E667F, 0x0000006),
+        ("mpr-21189.8", 0xCB439C45, 0x1000000),
+        ("mpr-21188.7", 0x753FC2A5, 0x1000002),
+        ("mpr-21187.6", 0x3BD14EE6, 0x1000004),
+        ("mpr-21186.5", 0xA6128662, 0x1000006),
+        ("mpr-21193.12", 0x4638FEF4, 0x2000000),
+        ("mpr-21192.11", 0x60CBB1FA, 0x2000002),
+        ("mpr-21191.10", 0xA2BDCFE0, 0x2000004),
+        ("mpr-21190.9", 0x984D56EB, 0x2000006),
+        ("mpr-21197.16", 0x04015247, 0x3000000),
+        ("mpr-21196.15", 0x0AB46DB5, 0x3000002),
+        ("mpr-21195.14", 0x7F39761C, 0x3000004),
+        ("mpr-21194.13", 0x12C7A414, 0x3000006)]),
+    "vrom": dict(stride=32, chunk=2, swap=False, files=[
+        ("mpr-21198.26", 0x42EC9ED4, 0x0000000),
+        ("mpr-21199.27", 0xFA28088C, 0x0000002),
+        ("mpr-21200.28", 0xFBB5AA1D, 0x0000004),
+        ("mpr-21201.29", 0xE6B13469, 0x0000006),
+        ("mpr-21202.30", 0xE6B4C2BE, 0x0000008),
+        ("mpr-21203.31", 0x32D08D33, 0x000000A),
+        ("mpr-21204.32", 0xEF18FE0A, 0x000000C),
+        ("mpr-21205.33", 0x4687BEA6, 0x000000E),
+        ("mpr-21206.34", 0xEC2D6884, 0x0000010),
+        ("mpr-21207.35", 0xEEAA510B, 0x0000012),
+        ("mpr-21208.36", 0xB222FEF0, 0x0000014),
+        ("mpr-21209.37", 0x170A28CE, 0x0000016),
+        ("mpr-21210.38", 0x460CEFE0, 0x0000018),
+        ("mpr-21211.39", 0xC84759CE, 0x000001A),
+        ("mpr-21212.40", 0x6F8A75E0, 0x000001C),
+        ("mpr-21213.41", 0xDE75BEC6, 0x000001E)]),
+    "sound_program": dict(stride=1, chunk=1, swap=True, files=[
+        ("epr-21325.21", 0x004AD6AD, 0x0000000)]),
+    "sound_samples": dict(stride=1, chunk=1, swap=True, files=[
+        ("mpr-21285.22", 0x7CDCA6AC, 0x0000000),
+        ("mpr-21287.24", 0x06B66F17, 0x0400000),
+        ("mpr-21286.23", 0x749DFEF0, 0x0800000),
+        ("mpr-21288.25", 0x14BEE38E, 0x0C00000)]),
+    "dsb_program": dict(stride=1, chunk=1, swap=True, files=[
+        ("epr-20886.ic2", 0x65B05F98, 0x0000000)]),
+    "dsb_mpeg": dict(stride=1, chunk=1, swap=False, files=[
+        ("mpr-20887.ic18", 0xA0757684, 0x0000000),
+        ("mpr-20888.ic20", 0xB495FE65, 0x0400000),
+        ("mpr-20889.ic22", 0x18EEC79E, 0x0800000),
+        ("mpr-20890.ic24", 0xAAC96FA2, 0x0C00000)]),
+    "drive_program": dict(stride=1, chunk=1, swap=False, files=[
+        ("epr-20985.bin", 0xB139481D, 0x0000000)]),
+}
+
+GAMES = {
+    "srally2": ("Sega Rally 2", SRALLY2),
+    "dayto2pe": ("Daytona USA 2 Power Edition", DAYTO2PE),
+}
+
+
 def load_by_crc(zf):
     return {info.CRC: info for info in zf.infolist()}
 
@@ -105,26 +175,37 @@ def build_region(zf, by_crc, spec):
 # Chip -> what it is, for the error when a set lacks it
 NOTES = {
     "epr-20512.bin": "program of the force feedback board of the steering wheel",
+    "epr-20985.bin": "program of the force feedback board of the steering wheel",
 }
 
 
-def check_set(zf, by_crc):
+def detect(by_crc):
+    """The set whose CROM chips are in the zip (srally2 when none is: its
+    error message lists what is missing)."""
+    for key, (_, regions) in GAMES.items():
+        if all(crc in by_crc for _, crc, _ in regions["crom"]["files"]):
+            return key
+    return "srally2"
+
+
+def check_set(zf, by_crc, game):
     """Every chip of every region, before anything is written: a set with a
     chip missing must not leave a half data folder that build.bat then takes
     as extracted."""
-    missing = [name for spec in REGIONS.values() for name, crc, _ in spec["files"] if crc not in by_crc]
+    title, regions = GAMES[game]
+    missing = [name for spec in regions.values() for name, crc, _ in spec["files"] if crc not in by_crc]
     if not missing:
         return
-    lines = [f"{zf.filename} is not a complete Sega Rally 2 ROM (srally2).",
+    lines = [f"{zf.filename} is not a complete {title} ROM ({game}).",
              "Missing (looked up by CRC, so the file names in the zip do not matter):"]
-    total = sum(len(spec["files"]) for spec in REGIONS.values())
+    total = sum(len(spec["files"]) for spec in regions.values())
     if len(missing) > 8:
         lines[1] = f"{len(missing)} of its {total} chips are missing: this is another game or another version."
         missing = []
     for name in missing:
         note = NOTES.get(name)
         lines.append(f"  {name}" + (f"  ({note})" if note else ""))
-    lines.append("Get a complete srally2.zip and run build.bat again.")
+    lines.append(f"Get a complete {game}.zip and run the build again.")
     raise SystemExit("\n".join(lines))
 
 
@@ -134,11 +215,16 @@ def main():
     outdir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "..", "data")
     with zipfile.ZipFile(sys.argv[1]) as zf:
         by_crc = load_by_crc(zf)
-        check_set(zf, by_crc)
+        game = detect(by_crc)
+        check_set(zf, by_crc, game)
+        regions = GAMES[game][1]
+        print(f"{GAMES[game][0]} ({game})")
         os.makedirs(outdir, exist_ok=True)
+        with open(os.path.join(outdir, "game.txt"), "w") as f:
+            f.write(game + "\n")
         # crom.bin last: build.bat takes data\crom.bin as "already extracted"
-        for region in sorted(REGIONS, key=lambda r: r == "crom"):
-            spec = REGIONS[region]
+        for region in sorted(regions, key=lambda r: r == "crom"):
+            spec = regions[region]
             data = build_region(zf, by_crc, spec)
             with open(os.path.join(outdir, region + ".bin"), "wb") as f:
                 f.write(data)

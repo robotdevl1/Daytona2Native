@@ -1,0 +1,6 @@
+# Daytona USA 2 Power Edition: functions only reached through pointers the static walk does not see
+# (found by the runtime: out/missing.txt)
+0003B000  # called from ~0001F4CC
+0003D1D4  # called from ~0001F4CC
+0009E2FC  # called from ~0009E770
+0009E554  # called from ~0009E56C

@@ -19,6 +19,14 @@
 #include "../audio/sound_board.h"
 #include "../video/r3d_state.h"
 
+// Which ROM set runs: data/game.txt, written by tools/romtool.py (Sega Rally 2
+// when it is missing). The hooks into the game's RAM (menus, statistics,
+// achievements, debug aids) are Sega Rally 2's and stay off for the others
+enum class Game { SRally2, Dayto2pe };
+extern Game g_game;
+Game detect_game(const std::string& data_dir);
+inline bool is_srally2() { return g_game == Game::SRally2; }
+
 // ROMs, loaded by main() from g_data_dir
 extern std::vector<uint8_t> g_crom, g_banked, g_vrom;
 extern std::vector<uint8_t> g_drive_rom;   // force feedback board program (epr-21119), optional

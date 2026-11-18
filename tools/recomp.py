@@ -1,4 +1,4 @@
-"""Static PowerPC -> C++ recompiler for Sega Rally 2.
+"""Static PowerPC -> C++ recompiler for Model 3 Step 2.x games.
 
 Generates one C++ function per PowerPC function discovered by analyze.py.
 All CPU state lives in Ctx, so a branch to another function is
@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from analyze import Memory, discover  # noqa: E402
+from games import GAMES, game_of  # noqa: E402
 from ppc import decode, sx  # noqa: E402
 
 # What the translation leaves out, listed in the summary by address: OE=1 (XER
@@ -190,6 +191,8 @@ class FuncGen:
                 if xo == 16:
                     if lk:
                         act = f"{{ uint32_t t = c.lr; c.lr = 0x{a + 4:08X}; rt_call(c, t); }}"
+                    elif a in self.jt:   # a computed jump (analyze.py: constant_lr, computed_lr)
+                        act = self.switch_lr(a)
                     else:
                         act = "return;"
                 else:
@@ -202,8 +205,8 @@ class FuncGen:
                 return [f"{pre}if ({cond}) {act}"]
             if xo == 0:
                 return [f"setcrf(c, {d >> 2}, (c.cr >> {28 - 4 * (ra >> 2)}) & 0xF);"]
-            if xo == 50:
-                return ["return; /* rfi */"]
+            if xo == 50:   # the end of an exception handler, or a jump to SRR0 (runtime.cpp)
+                return ["rt_rfi(c); return;"]
             if xo == 150:
                 return []
             crops = {257: "{a} & {b}", 129: "{a} & ~{b}", 289: "~({a} ^ {b})", 225: "~({a} & {b})",
@@ -335,6 +338,13 @@ class FuncGen:
         cases.append("default: rt_call(c, c.ctr); return;")
         return "switch (c.ctr) { " + " ".join(cases) + " }"
 
+    def switch_lr(self, a):
+        # (a target reached by a forward jump inside the function is a goto;
+        # anything else a tail call)
+        cases = [f"case 0x{t:08X}u: {self.goto(t, a)}" for t in sorted(set(self.jt[a]))]
+        cases.append("default: return;")
+        return "switch (c.lr) { " + " ".join(cases) + " }"
+
     def op31(self, ins, w, a, d, ra, rb, rec, R, F, FU, ea_x, cr0, cr0d):
         xo = (w >> 1) & 0x3FF
         xo9 = (w >> 1) & 0x1FF
@@ -454,7 +464,8 @@ def main():
     rom_path = sys.argv[1] if len(sys.argv) > 1 else "data/crom.bin"
     outdir = sys.argv[2] if len(sys.argv) > 2 else "build/gen"
     os.makedirs(outdir, exist_ok=True)
-    mem = Memory(open(rom_path, "rb").read())
+    mem = Memory(open(rom_path, "rb").read(), game_of(rom_path))
+    print(GAMES[mem.game]["title"])
     d = discover(mem)
     entries = sorted(e for e in d["entries"] if mem.valid(e))
     entry_set = set(entries)

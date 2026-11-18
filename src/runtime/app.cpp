@@ -302,6 +302,32 @@ void console_prompt() {
 #endif
 }
 
+// Daytona USA 2 comes set up as the master of linked twin cabinets (LINK ID
+// MASTER in the test menu's game assignments). With no network board it shows
+// NETWORK BOARD NOT PRESENT and restarts, over and over. A PC is one cabinet:
+// LINK ID is set to SINGLE in the EEPROM, as an operator would. Its settings:
+// "M3SEGA", a CRC-16 (XMODEM) of the first copy at 6, two identical copies
+// at 0x0C and 0x46 (0x3A bytes each), LINK ID at 0x12 of each (0 SINGLE,
+// 1 MASTER, 2... the slaves). A blank EEPROM is left alone: the game writes
+// its defaults on its first run, and this takes them on the next start
+static void dayto2pe_single_cabinet() {
+    static const char kMagic[] = "M3SEGA";
+    for (int i = 0; i < 6; i++)
+        if (g_eeprom.byte(i) != uint8_t(kMagic[i])) return;
+    constexpr int kCopy1 = 0x0C, kCopy2 = 0x46, kSize = 0x3A, kLinkId = 0x12;
+    if (g_eeprom.byte(kCopy1 + kLinkId) == 0 && g_eeprom.byte(kCopy2 + kLinkId) == 0) return;
+    printf("[eeprom] LINK ID was %u: set to SINGLE (no network board)\n", unsigned(g_eeprom.byte(kCopy1 + kLinkId)));
+    g_eeprom.set_byte(kCopy1 + kLinkId, 0);
+    g_eeprom.set_byte(kCopy2 + kLinkId, 0);
+    uint16_t crc = 0;
+    for (int i = kCopy1; i < kCopy1 + kSize; i++) {
+        crc ^= uint16_t(g_eeprom.byte(i) << 8);
+        for (int b = 0; b < 8; b++) crc = (crc & 0x8000) ? uint16_t(crc << 1 ^ 0x1021) : uint16_t(crc << 1);
+    }
+    g_eeprom.set_byte(6, uint8_t(crc >> 8));
+    g_eeprom.set_byte(7, uint8_t(crc));
+}
+
 int main(int argc, char** argv) {
     attach_parent_console();
     setvbuf(stdout, nullptr, _IONBF, 0);   // keep logs even if the process dies
@@ -324,6 +350,18 @@ int main(int argc, char** argv) {
         if (strcmp(argv[i], "--aa") == 0 || strcmp(argv[i], "--msaa") == 0) aa_auto = false;
     // What the options set outside the struct: emulation globals and the controls
     g_data_dir = g_opt.data_dir;
+    g_game = detect_game(g_data_dir);
+    if (!is_srally2()) {
+        // Another game on the same hardware (Daytona USA 2): its own attract and
+        // power-on screens, the ROM's own HUD and cars. The menu, the HD HUD,
+        // the liveries and the dust all hook into Sega Rally 2's RAM or textures
+        g_opt.menu = false;
+        g_opt.show_boot = true;
+        g_opt.classic_hud = true;
+        g_opt.classic_liveries = true;
+        g_opt.dust = false;
+        g_opt.difficulty = -1;
+    }
     g_frame_limit = g_opt.frame_limit;
     for (const std::string& script : g_opt.auto_scripts) g_auto.parse(script);
     // Debugging aid: SR2_AUTO, as --auto but with the menu and the saved settings
@@ -353,7 +391,8 @@ int main(int argc, char** argv) {
         g_frame_limit = 600;
     }
     g_collect_stats = g_frame_limit != INT32_MAX;   // report() prints them when the run ends
-    printf("Sega Rally 2 Native - part 4 (%s)\n", g_opt.headless ? "no window" : "Vulkan window, 3D + 2D");
+    printf("%s Native - part 4 (%s)\n", is_srally2() ? "Sega Rally 2" : "Daytona USA 2 Power Edition",
+           g_opt.headless ? "no window" : "Vulkan window, 3D + 2D");
     {
         std::vector<uint8_t> program, samples, dsb_program, dsb_mpeg;
         if (!load_game_rom(program, samples, dsb_program, dsb_mpeg)) return 1;
@@ -385,6 +424,7 @@ int main(int argc, char** argv) {
     CreateDirectoryA("save", nullptr);
     CreateDirectoryA("out", nullptr);   // dumps, screenshots, out/missing.txt
     g_eeprom.load("save/eeprom.bin", false);
+    if (g_game == Game::Dayto2pe) dayto2pe_single_cabinet();
     // Testing aid: SR2_STATS_TEST=1, records and achievements counted in scripted
     // runs too (--auto, --headless, SR2_POKE...); give them a save folder of their own
     static const bool stats_test = getenv("SR2_STATS_TEST") != nullptr;

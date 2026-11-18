@@ -19,3 +19,6 @@ third_party/menu/
 *.zip
 /SegaRally2
 dist/
+
+# Daytona USA 2 Power Edition run folder (data, save, out, the binary)
+/dayto2pe/
