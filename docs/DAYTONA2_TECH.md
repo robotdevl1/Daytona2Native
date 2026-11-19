@@ -1,0 +1,251 @@
+# Daytona USA 2 PE: technical notes
+
+The working log of the Daytona USA 2 Power Edition port (branch
+`daytona2pe`): how it is built, what was found, how to test it, and what is
+next. **Read this first in a new session**, and add each finding here as it
+is made. How to build it, its keys and its settings for a player are in
+[DAYTONA2.md](DAYTONA2.md).
+
+## Status
+
+A whole game cycle works: boot, the protection, the attract, a coin,
+START, the course, car and AT/MT selects, the rolling start, a race with its
+HUD and pit stops, the time running out, GAME OVER, the name entry, the
+results, and back to the attract. The TEST menu works, all its screens
+included. The colours match Supermodel 0.4 within about 3%. No race has been
+finished yet: every race so far ended with the time running out.
+
+## Build
+
+- `tools/build_dayto2pe.sh [roms/dayto2pe.zip]` (the zip only the first time)
+  1. `tools/romtool.py` extracts the ROM to `dayto2pe/data/`, recognising the
+     set by its chips' CRCs and writing `data/game.txt` (`dayto2pe`).
+  2. `tools/recomp.py data/crom.bin build/gen_dayto2pe` translates the
+     PowerPC code to C++ (per-game settings in `tools/games.py`; functions
+     only reached through pointers in `tools/extra_entries_dayto2pe.txt`).
+  3. CMake builds `build/dayto2pe` with `GEN_DIR` set to that folder.
+  4. The program, `SegaRally2`, is copied to `dayto2pe/Daytona2`.
+- For a change to the runtime only (`src/`):
+  `cmake --build build/dayto2pe --target SegaRally2 && cp build/dayto2pe/SegaRally2 dayto2pe/Daytona2`.
+  Re-run the whole script after a change to `tools/` (the analysis or the
+  translation).
+- `dayto2pe/` (ignored by git) holds the extracted ROM (`data/`), the EEPROM
+  (`save/eeprom.bin`), the captures (`out/`), and links to `res/` and
+  `third_party/`.
+- The runtime knows the game from `g_game` (`Game::Dayto2pe`) and
+  `is_srally2()`. Everything tuned for Sega Rally 2 (its RAM hooks, menu, HD
+  HUD, achievements, scene fixes, picture defaults) is gated on that. **After
+  touching shared code**, check Sega Rally 2 is unchanged: build it, run its
+  tests and its headless 1800-frame report against the old binary.
+
+## What differs from Sega Rally 2
+
+| | Sega Rally 2 | Daytona USA 2 PE | Where |
+|---|---|---|---|
+| ROM set | `srally2` | `dayto2pe`, recognised by CRC | `tools/romtool.py` (writes `data/game.txt`) |
+| Board | Model 3 Step 2.0 | Step 2.1 | |
+| Boot | copies 2 MB of the CROM to RAM | Sega's generic boot ROM: 1 MB from `0xFFE00000` | `tools/games.py` |
+| Program | runs as is | a small kernel: MMU (identity mapped), system calls, `rfi` into the program at `0x1540` | `rt_rfi`, `rt_sc`, `exception()` |
+| Indirect jumps | | `blr` used as a jump (a constant or a table in LR) | `analyze.py`: `constant_lr`, `computed_lr` |
+| Banked CROM | 8 MB banks one after the other | 32 MB per group of four chips, half filled; a second window at `0xC3000000` (MAME's map agrees) | `bank_offset()` in `runtime.cpp` |
+| Security board | not used | 315-5881 decrypts a block of the program at power on and checks itself every frame | `crypt5881.*`, `tools/crypt5881.py` |
+| Sound samples | 8 MB | 16 MB, bank switched | `SoundBoard::sample_offset` |
+| Operator settings | | defaults to a linked twin cabinet: LINK ID set to SINGLE | `dayto2pe_single_cabinet()` in `app.cpp` |
+| Return addresses | | a function keeps an address inside its own loop in a register and goes back with `mtlr rX ; bgelr` | `analyze.py`: `saved_constant_lr` |
+| FPSCR | never read | its square root and atan2 read the result class (FPRF) with `mcrfs` | `recomp.py`: `fprf_before`; `set_fprf` |
+| Controls | VIEW, hand brake, shifter as an index | four VIEW buttons, a bit per gear (MAME) | `Inputs::player_port` |
+| Function pointers | after a blr, `stwu` prologue | objects keep callbacks that start with `addi r1,r1,-N` or right after a stack pop, and "go on from here" pointers | `analyze.py`: `looks_like_function` |
+| 2D layers | copied at the start of VBlank | copied at its end: the VBlank interrupt rewrites them | `rt_event`, `video_snapshot` |
+| Picture | its own looks and scene fixes | as the hardware: none of them, sun clamp off | `app.cpp`: `set_sr2_tweaks`, `set_sun_clamp` |
+| Widescreen HUD | the 2D layer split towards the screen's edges | stays in the 4:3 middle | `race_hud` in `app.cpp` |
+
+## Findings
+
+### The protection
+
+At power on, `fn_0007BA18` builds code at `0x55D000` (XOR `0x98`); it hands
+a block to the 315-5881 (key `0x29222CC4`, from MAME) and runs what comes
+back at `0x55D800` from the main loop (`0x0009A39C`) every frame. That code
+has the chip decrypt a text again and stops the game if it is wrong. The
+static analysis decrypts both (`games.py`), so they are translated like the
+rest; the runtime's chip decrypts for real. The decryption is MAME's
+(BSD-3, credited), ported to Python and C++.
+
+### The network board
+
+The EEPROM's defaults make it the master of a linked pair of cabinets. With
+no network board it shows an error and restarts for ever. The runtime sets
+LINK ID to SINGLE in `save/eeprom.bin` at start-up
+(`dayto2pe_single_cabinet()`), as an operator would in the TEST menu.
+
+### The black screen after the boot
+
+Three translation gaps:
+
+1. `fn_00026298` jumped back into its loop with `mtlr r31 ; bgelr`, which was
+   translated as a return: its stack frame was never popped and the callers
+   restored the wrong registers (found with `LW_SP_CHECK=1`).
+2. The square root (`fn_0000D358`) and atan2 (`fn_0000C6F0`) classify their
+   arguments from FPSCR (`frsp` then `mcrfs`). With FPRF never set, a loop
+   that searches the course with the square root never ended, and the
+   attract stayed on its black fade.
+3. With atan2's signs wrong, the camera's left/right and top/bottom angles
+   came out equal and its projection infinite (found with `LW_WATCH_STORES`).
+
+The shifter was also read wrong (Sega Rally 2's format reads as first and
+third gear at once); the controls now follow MAME's layout for Daytona.
+
+### Untranslated code reached through pointers
+
+The pit stop froze: its step is only reached through a stored function
+pointer, in a form Daytona's compiler uses that the analysis did not
+recognise (`looks_like_function`). Fixing that pattern found six missed
+functions. A replay of a 12,000-frame session then hit no untranslated code.
+Those the analysis still cannot see (a race's `0x3F7DC`, the pit stop's
+`0x89DC0`, ...) are listed in `tools/extra_entries_dayto2pe.txt`. If a new
+screen freezes, suspect this first: the runtime appends each call to an
+untranslated address to `out/missing.txt`; add it to that list and rebuild
+with the script.
+
+### The select titles cut apart
+
+Sega Rally 2's widescreen HUD split looks for lit pixels where its TOTAL
+TIME and POSITION labels are; Daytona's select titles light the same spots,
+so "CAR SELECT" was cut in two. The split is now Sega Rally 2 only.
+
+### The colours
+
+- Sega Rally 2's looks (warmer sun, HDR, bloom, haze, ambient occlusion,
+  global illumination, traced shadows and reflections) are off for Daytona;
+  each can be turned on from the command line (`--sun`, `--hdr`, ...).
+- Its scene fixes (`set_sr2_tweaks`) are off too: the paint's shine layer
+  they leave out is what Daytona's fire and explosions look like, and the
+  fill light, clear coat, cars set on the road, blob shadows and contrast
+  curve are tuned for Sega Rally 2's scenes.
+- The Real3D's sun clamp is off on Daytona: surfaces turned away from the sun
+  get less than the ambient light (the roll cage is black).
+  `R3D_UNCLAMPED_SUN`, set per game; the hardware takes it from a JTAG mode
+  word (Supermodel: the Mars ASIC's, bit 0x40000), not decoded yet.
+- The pastel, checkered backgrounds of the selects are genuine (Supermodel
+  shows them the same).
+- The window's swapchain asks for sRGB explicitly. On Wayland the driver
+  offers HDR10 among others, and taking the last format offered gave an
+  over-saturated picture (Sega Rally 2 too). The log line
+  `[video] swapchain: format 44, colour space 0` means sRGB.
+
+### The GPU hang at start-up
+
+The hardware tests leave about 336,000 polygons of test patterns in the 3D
+memory for two or three frames. Drawn at 4x MSAA on the Intel iGPU, one took
+long enough for the driver to reset the GPU and kill the program. Frames of
+more than 150,000 polygons (`kMaxPolygons`, `r3d_scene.cpp`; a race frame
+is about 20,000) are not drawn: `[video] frame N: ... polygons, not drawn`.
+
+### The 2D layers and GAME ASSIGNMENTS
+
+Daytona draws its 2D layers from a queue of calls (`fn_0000C154` runs it;
+entries of function, r3, r4 at `0x735EEC`, the end pointer at `0x7306A0`,
+pushed by `fn_0000C46C` through the kernel's system call) run in the VBlank
+interrupt, raised a line before VBlank. GAME ASSIGNMENTS
+(`fn_0009CD14`, its menu table at `0xE5520`) clears all four layers each
+frame (`fn_0000BF08` queues `fn_0000ADBC`) before it writes its text again,
+and the runtime copied the layers at the start of VBlank, in the middle of
+the clearing: always blank. Daytona's copy is now taken at the end of
+VBlank, as the screen shows them.
+
+## Memory and code map
+
+What is known of the program, for finding things again:
+
+| Address | What |
+|---|---|
+| `0x1540` | the program's entry (the boot code's `rfi`) |
+| `0x2FD0`.. | the system call handler: the table at `[0x70A008]`, indexed by r3 |
+| `0x624C` | the program's system call wrapper |
+| `0x9A39C` | the main loop |
+| `0x7306A0` | end of the 2D call queue (entries from `0x735EEC`, 12 bytes each) |
+| `0x730668` | the text cursor: an address in the name tables (`fn_0000C0B0` sets it) |
+| `fn_0000A5C4`, `fn_0000A390` | print a string at the cursor (`lwbrx`/`stwbrx` into the name tables) |
+| `fn_0000ADBC` -> `fn_00012D28` | clear the four layers' name tables (a byte-reversed fill) |
+| `fn_0009CD14` | GAME ASSIGNMENTS, once a frame; bytes at `0x1001A3`, `0x1001A8` are among its settings |
+| `fn_0007BA18` | builds the protection's code at `0x55D000` |
+| `fn_0000D358`, `fn_0000C6F0` | square root, atan2 (read FPRF) |
+
+The operator settings live in the EEPROM (`save/eeprom.bin`, a 93C46);
+their copy in RAM and its layout are not mapped yet (needed for the settings
+menu).
+
+## Debugging aids
+
+When generating the code (`tools/recomp.py`, then rebuild):
+- `LW_SP_CHECK=1`: every call reports a stack pointer that comes back changed (`[sp]`).
+- `LW_WATCH_STORES=1`: then `LW_WATCH=lo,hi` at run time prints the stores
+  into that range with the instruction that made them (`[store]`).
+
+At run time:
+- `--trace A,B` (hex addresses) counts the calls, and prints the registers of
+  the first 3 of each and the callers (the LRs saved in the stack's back
+  chain: this ABI saves LR at 4 in the function's own frame).
+  `LW_TRACE_FROM=N`: the first 3 from frame N on.
+- A call made through a system call (`sc`, `fn_0000624C`) shows the kernel's
+  stack (callers `00800000`): the program's return address is in r31 (SRR0)
+  and its LR in r27.
+- The log prints `frame N (pc ~X)` every 60 frames: X is where the game was
+  at that frame's start, a quick pointer to a loop it is stuck in.
+- F12 or `--shot N`: `out/capture.bmp` (the picture), `out/scene.txt` (the 3D
+  scene), and in `out/2d/` the 2D layers as PNGs and their memory as the
+  screen showed it (`capture_N_vram.bin`: patterns, name tables at
+  `0xF8000`, palette at `0x100000`, registers at `0x180000`; tilegen.h).
+- `SR2_RAM_DUMPS=F1,F2`: the RAM to `out/ram_F.bin` on those frames.
+  `SR2_POKE=ADDR=VALUE@FROM-TO`: a RAM word written every frame.
+- `tools/diff_unicorn.py` with `--diff FN@FRAME` compares a function with
+  Unicorn's PowerPC; it works on Daytona too.
+
+## Testing
+
+- **Captures need a window**: `--headless` never renders. Use
+  `./Daytona2 --no-menu --rt off --no-gi --msaa 1 --auto ... --shot N`
+  (ray tracing on this Intel iGPU stalls the run). A run is at real speed:
+  frame 3800 takes about a minute.
+- **Scripted input**, `--auto name@frame,...` (`AutoInput`, `inputs.cpp`):
+  `coin`, `start`, `gas`, `brake`, `view`, `up`/`down` (shifter), `test`,
+  `service`, `aimX/Y` (the wheel from then on, 128 centred); a trailing `+`
+  holds the button.
+  - A race: `coin@1000,start@1100,start@1400,start@1700,start@2000,gas+@2300`
+    (add `aim118/128@2600` for a gentle left). Frame 2600 is the AT/MT
+    select, 3200 the load, 3800 the rolling start.
+  - GAME ASSIGNMENTS: `test@300`, then `service` 8 times every 20 frames
+    from 360, then `test@540` (the arrow starts on EXIT).
+- **Supermodel 0.4** is in `dayto2pe/supermodel-0.4-*/`, its NVRAM patched
+  to LINK ID SINGLE (or it loops on "network board not present"). It is the
+  reference for the picture. To capture it: run it under XWayland
+  (`SDL_VIDEODRIVER=x11`) and read its window with `XGetImage`; to press its
+  keys, a uinput keyboard that only presses while its window has the focus.
+  Match the window by its exact title: other windows' titles contain the
+  project's name.
+- What a capture inside the renderer shows is not what Wayland shows (the
+  swapchain's colour space): for the final colours, ask for a screenshot of
+  the desktop.
+
+## Open issues
+
+- In the attract's race demo, a wall the car scrapes along comes out solid
+  white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
+  Not looked at yet.
+- The sun clamp is set per game, not decoded from the JTAG mode word.
+- Daytona's ROM is not read from the zip directly (`rom_zip.cpp` knows only
+  `srally2`).
+
+## Next
+
+- An in-game menu, as Sega Rally 2 has: the TEST menu's game and coin
+  assignments (difficulty, country, laps or time...) and the command-line
+  picture and sound options, saved with the game.
+- Steering the race well enough to finish all its laps (by default 8 on the
+  beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
+- How the controls and the drive board's force feedback feel; VIEW 2-4 have
+  no keys yet. The wheel and the pedals' ADC channels, the VR buttons, the
+  drive board and the sound checked against the hardware.
+- The other course from the original Daytona USA 2 (Battle on the Edge,
+  `roms/daytona2.zip`): its own loop as an extra course, from that ROM set's
+  data.
