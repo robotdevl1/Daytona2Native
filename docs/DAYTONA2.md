@@ -43,7 +43,11 @@ screens go by unseen behind it (PLAY before they are over shows the rest).
 GAME (when both programs are built) chooses POWER EDITION or BATTLE ON THE
 EDGE with Left / Right or Enter; the logo follows it and PLAY's line says
 which game it starts. PLAY with the other game chosen closes this one and
-starts the other's program straight into its game (`--play`).
+starts the other's program straight into its game (`--play`). The game last
+played is kept in `save/settings.ini` (`game = dayto2pe` or `daytona2`) and
+opens whichever program is started: with Battle on the Edge last played,
+`./Daytona2PE` hands over to `Daytona2BOTE` at once, so one launcher serves
+both (`--no-menu` and test runs start the program's own game).
 Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
 where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
 controls settings (saved in `save/settings.ini`; the command line
@@ -69,7 +73,11 @@ game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
 letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with
 transparency) in `third_party/menu/dayto2pe/` replace them; each set's own
 logo, `dayto2pe_logo.png` (Power Edition) or `daytona2_logo.png` (Battle on
-the Edge), comes before `logo.png`.
+the Edge), comes before `logo.png`. A logo is fitted in a box above the
+menu: at most 640 x 389 pixels at 1080p (36% of the window high), so a
+square-ish one is drawn taller than a wide one and the entries move down
+under it; on the options pages, at most 300 x 140 at the top right. Any
+transparent margin counts as part of the picture: trim it.
 
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4: the same colours, contrast and brightness within a few

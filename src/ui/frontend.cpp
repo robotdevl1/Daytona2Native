@@ -228,6 +228,7 @@ void FrontendSettings::load(const char* path) {
         else if (k == "menu_music") menu_music = on;
         else if (k == "check_updates") check_updates = on;
         else if (k == "news_seen") news_seen = std::max(0, atoi(value));
+        else if (k == "game") game = v;
     }
     fclose(f);
 }
@@ -250,6 +251,7 @@ std::string FrontendSettings::text() const {
     out += buf;
     snprintf(buf, sizeof(buf), "check_updates = %d\nnews_seen = %d\nrt_reflections = %d\nglobal_illumination = %s\ndust = %s\ndifficulty = %s\nhd_liveries = %d\ntrigger_rumble = %d\n", check_updates, news_seen, reflections, gi == 2 ? "high" : gi ? "low" : "off", dust ? "enhanced" : "original", DIFFICULTY_KEYS[std::clamp(difficulty, 0, 4)], hd_liveries, trigger_rumble);
     out += buf;
+    if (!game.empty()) out += "game = " + game + "\n";
     return out;
 }
 
@@ -1719,9 +1721,31 @@ std::vector<std::wstring> Frontend::wrap(Family f, int px, const std::wstring& s
     return lines;
 }
 
-// The logo, LOGO_H of the window high from LOGO_TOP, centred LOGO_FROM_RIGHT
-// (1080p pixels) from the right edge: above the menu's column
+// The logo, centred LOGO_FROM_RIGHT (1080p pixels) from the right edge above
+// the menu's column, in the band LOGO_TOP to LOGO_TOP + LOGO_H of the window.
+// A picture is fitted in LOGO_MAX_W (1080p pixels) by LOGO_MAX_H of the
+// window: a wide one (Sega Rally 2's, about 2:1) fills the band's width, a
+// squarer one (Daytona USA 2's, 1.26:1) is drawn taller, growing up and down
+// about the band's middle (no higher than LOGO_MIN_TOP), and the entries
+// start below it (logo_bottom())
 constexpr float LOGO_TOP = 0.09f, LOGO_H = 0.28f, LOGO_FROM_RIGHT = 420;   // the logo and the entries as one block
+constexpr float LOGO_MAX_W = 640, LOGO_MAX_H = 0.36f, LOGO_MIN_TOP = 0.04f;
+
+bool Frontend::logo_rect(int& x, int& y, int& lw, int& lh) const {
+    const Picture& lg = logo();
+    if (lg.w <= 0 || lg.h <= 0) return false;
+    lh = int(std::min(LOGO_MAX_H * h_, LOGO_MAX_W * u_ * lg.h / lg.w));
+    lw = lh * lg.w / lg.h;
+    x = int(w_ - LOGO_FROM_RIGHT * u_) - lw / 2;
+    y = std::max(int(LOGO_MIN_TOP * h_), int((LOGO_TOP + LOGO_H / 2) * h_) - lh / 2);
+    return true;
+}
+
+int Frontend::logo_bottom() const {
+    int x, y, lw, lh;
+    int band = int((LOGO_TOP + LOGO_H) * h_);
+    return logo_rect(x, y, lw, lh) ? std::max(band, y + lh) : band;
+}
 
 // A picture blurred: averaged down by 16 in each direction and smoothed a
 // few times (stretched back up by whoever draws it)
@@ -1855,9 +1879,8 @@ void Frontend::shade_backdrop() {
     fill(int(w_ * 0.66f), 0, w_, h_, 0x02040A, 0.55f);
     hgrad(int(w_ * 0.66f), 0, w_, h_, 0x02040A, 0.0f, 0.5f);
     vgrad(0, int(h_ * 0.72f), w_, h_, 0x000000, 0.0f, 0.6f);
-    if (const Picture& lg = logo(); lg.w > 0) {
-        int lh = int(LOGO_H * h_), lw = lh * lg.w / lg.h;
-        sprite(lg, int(w_ - LOGO_FROM_RIGHT * u_) - lw / 2, int(LOGO_TOP * h_), lw, lh);
+    if (int lx, ly, lw, lh; logo_rect(lx, ly, lw, lh)) {
+        sprite(logo(), lx, ly, lw, lh);
     } else {   // no logo picture yet: the title in letters, where the logo goes
         auto U = [&](float v) { return int(v * u_ + 0.5f); };
         int cx = int(w_ - LOGO_FROM_RIGHT * u_), top = int(LOGO_TOP * h_) + U(40);
@@ -1939,7 +1962,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
     int w = w_, h = h_;
     int margin = U(110), col_w = U(720);
     int tx = w - margin, band0 = w - margin - col_w, band1 = w;
-    int y0 = int((LOGO_TOP + LOGO_H) * h_) + U(36);
+    int y0 = logo_bottom() + U(36);
     if (screen_ == Screen::Pause) {   // what this is, over the entries
         text(TITLE, U(64), L"PAUSED", tx, y0 - U(6), 2, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(3), 1, U(4)});
         y0 += U(84);
@@ -2213,8 +2236,9 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
     std::wstring crumb = std::wstring(over_game ? L"Pause" : L"Main menu") + L"  ›  " +
                          (over_game ? L"Settings" : L"Options") + L"  ›  " + title_case(TAB_NAMES[tab_]);
     text(ROW_MEDIUM, U(24), crumb, mx + U(92), U(120), 0, {PAGE_DIM, PAGE_DIM});
-    if (const Picture& lg = logo(); lg.w > 0) {
+    if (const Picture& lg = logo(); lg.w > 0) {   // fitted in 300 x 140 (240 x 112): clear of the columns at U(196)
         int lw = U(wide ? 300.0f : 240.0f), lh = lw * lg.h / lg.w;
+        if (int max_h = U(wide ? 140.0f : 112.0f); lh > max_h) lh = max_h, lw = lh * lg.w / lg.h;
         sprite(lg, w - mx - lw, U(26), lw, lh);
     }
 
@@ -2477,7 +2501,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
         dirty_ = true;
     };
     if (starting) {   // PLAY pressed: the logo and a notice only, nothing to choose
-        text(MONO, U(34), L"STARTING...  PLEASE WAIT", w - U(110), int((LOGO_TOP + LOGO_H) * h_) + U(60), 2,
+        text(MONO, U(34), L"STARTING...  PLEASE WAIT", w - U(110), logo_bottom() + U(60), 2,
              {GOLD_TOP, GOLD_BOTTOM, EDGE, U(2)});
         dirty_ = false;
         fade_in();

@@ -49,7 +49,12 @@ finished yet: every race so far ended with the time running out.
   finds the other set's program next to this one) picks the game; PLAY with
   the other one chosen ends this program in order and starts the other with
   `--play` (`start_other_game`: `execv`, `CreateProcess` on Windows), which
-  chooses PLAY at once. Each game's logo: `<set>_logo.png`, else `logo.png`.
+  chooses PLAY at once. PLAY saves the game in `save/settings.ini`
+  (`game = <set>`); at launch, with the menu and without `--play`, a program
+  whose set is not that one starts the other's program in its place (before
+  its window opens). Each game's logo: `<set>_logo.png`, else `logo.png`,
+  fitted in `LOGO_MAX_W` by `LOGO_MAX_H` (`Frontend::logo_rect`), the
+  entries below `logo_bottom()`.
 - The project's folder is the run folder of both. Ignored by git: the
   extracted ROMs (`data/`), the programs, the settings and EEPROMs
   (`save/`), the captures and dumps (`out/`), `roms/`, `build/`. Every path

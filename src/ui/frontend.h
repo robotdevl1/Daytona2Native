@@ -62,6 +62,7 @@ struct FrontendSettings {
     bool menu_music = true; // the game's Main Title in the menus
     bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
     int news_seen = 0;             // the newest news.txt entry the player closed with LATER
+    std::string game;              // Daytona: the set last played (dayto2pe, daytona2), the one either program opens; "" none yet
 
     // save/settings.ini; missing keys keep their current value
     void load(const char* path);
@@ -282,6 +283,8 @@ private:
     bool gliding_ = false;            // one of them is moving (this picture)
     void glide(Glide& g, long key, int y, int h, int& gy, int& gh);
     void placeholder_backdrop();      // no background picture: a drawn one (Sega Rally 2)
+    bool logo_rect(int& x, int& y, int& w, int& h) const;   // the main menu's logo (false: no picture)
+    int logo_bottom() const;          // where the entries can start below it
     void shade_backdrop();            // darker at the right and the bottom, the logo: on px_
     // UPDATE AVAILABLE: the window over the main menu with the entries of
     // news.txt this version lacks. UPDATE NOW starts update.bat (it waits for the game to close,

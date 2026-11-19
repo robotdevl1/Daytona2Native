@@ -213,11 +213,11 @@ std::string other_game_program() {
     return file_exists(path) ? path : "";
 }
 
-void start_other_game(const std::string& program) {
+void start_other_game(const std::string& program, bool play) {
     printf("Starting %s\n", program.c_str());
     fflush(stdout);
 #ifdef _WIN32
-    std::string cmd = "\"" + program + "\" --play";
+    std::string cmd = "\"" + program + "\"" + (play ? " --play" : "");
     STARTUPINFOA si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
@@ -227,7 +227,7 @@ void start_other_game(const std::string& program) {
         ExitProcess(0);
     }
 #else
-    char* const args[] = {const_cast<char*>(program.c_str()), const_cast<char*>("--play"), nullptr};
+    char* const args[] = {const_cast<char*>(program.c_str()), play ? const_cast<char*>("--play") : nullptr, nullptr};
     execv(program.c_str(), args);   // the same process (and terminal) from here on
 #endif
     fprintf(stderr, "Could not start %s\n", program.c_str());

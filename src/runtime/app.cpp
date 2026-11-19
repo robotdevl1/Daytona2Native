@@ -389,6 +389,13 @@ int main(int argc, char** argv) {
     if (!parse_options(g_opt, argc, argv, nullptr, exit_code)) return exit_code;
     for (int i = 1; i < argc; i++)   // chosen on the command line instead
         if (strcmp(argv[i], "--aa") == 0 || strcmp(argv[i], "--msaa") == 0) aa_auto = false;
+    // The game last played opens, whichever program was started (a desktop
+    // launcher for either): the other one's, if it is built, in place of this
+    // one. Not with --play (that one was chosen in the menu just now)
+    if (g_opt.menu && !g_opt.play && ini.game == GAME_SETS[1 - this_game()].set) {
+        std::string other = other_game_program();
+        if (!other.empty()) start_other_game(other, false);   // (returns only if it failed: this one, then)
+    }
     // What the options set outside the struct: emulation globals and the controls
     g_data_dir = g_opt.data_dir;
     {
@@ -1151,6 +1158,10 @@ int main(int argc, char** argv) {
                 FrontendSettings& s = frontend.settings;
                 switch (a) {
                 case Frontend::Action::StartArcade:
+                    if (frontend.settings.game != GAME_SETS[this_game()].set) {   // the game the next start opens
+                        frontend.settings.game = GAME_SETS[this_game()].set;
+                        save_settings(frontend.settings);
+                    }
                     // On from where the game stands (still booting: shown from there)
                     if (g_boot_skip) g_boot_reveal = true;
                     close_menu();
@@ -1792,7 +1803,7 @@ int main(int argc, char** argv) {
     renderer.shutdown();
     presenter.shutdown();
     g_pads.shutdown();
-    if (!switch_to.empty()) start_other_game(switch_to);   // (returns only if it failed)
+    if (!switch_to.empty()) start_other_game(switch_to, true);   // (returns only if it failed)
     console_prompt();
     ExitProcess(0);
 }
