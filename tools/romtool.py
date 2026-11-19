@@ -1,10 +1,11 @@
 """Extracts the memory regions of a Daytona USA 2 ROM set (Model 3 Step 2.1) from the original
-zip, without modifying it. Writes flat binaries to data/ and the set's name to
-data/game.txt. The set is recognised by its chips' CRCs:
+zip, without modifying it. Writes flat binaries to data/<set>/ and the set's
+name to data/<set>/game.txt. The set is recognised by its chips' CRCs:
   dayto2pe  Daytona USA 2 Power Edition (Step 2.1)
   daytona2  Daytona USA 2, Battle on the Edge (Step 2.1)
 
 Usage: python tools/romtool.py <path to the zip> [output folder]
+       python tools/romtool.py --which <path to the zip>   prints the set's name
 """
 import os
 import sys
@@ -223,19 +224,23 @@ def check_set(zf, by_crc, game):
 
 
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or (sys.argv[1] == "--which" and len(sys.argv) < 3):
         raise SystemExit(__doc__)
-    outdir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "..", "data")
+    if sys.argv[1] == "--which":   # (build.sh: which program a zip is for)
+        with zipfile.ZipFile(sys.argv[2]) as zf:
+            print(detect(load_by_crc(zf)))
+        return
     with zipfile.ZipFile(sys.argv[1]) as zf:
         by_crc = load_by_crc(zf)
         game = detect(by_crc)
         check_set(zf, by_crc, game)
+        outdir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "..", "data", game)
         regions = GAMES[game][1]
         print(f"{GAMES[game][0]} ({game})")
         os.makedirs(outdir, exist_ok=True)
         with open(os.path.join(outdir, "game.txt"), "w") as f:
             f.write(game + "\n")
-        # crom.bin last: build.sh takes data/crom.bin as "already extracted"
+        # crom.bin last: build.sh takes data/<set>/crom.bin as "already extracted"
         for region in sorted(regions, key=lambda r: r == "crom"):
             spec = regions[region]
             data = build_region(zf, by_crc, spec)

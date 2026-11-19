@@ -17,6 +17,7 @@
 
 #include <wincodec.h>
 #else
+#include "../runtime/game_set.h"
 #include "../video/image_io.h"
 #endif
 
@@ -308,7 +309,15 @@ bool Frontend::init(const std::string& font_dir) {
     };
     Picture splash;
     if (!daytona && load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
-    load(L"logo.png", logo_);
+    // Daytona: the set's own logo (dayto2pe_logo.png, daytona2_logo.png), else logo.png
+    // Daytona: each game's own logo (dayto2pe_logo.png, daytona2_logo.png), else logo.png
+    for (int g = 0; g < 2; g++) {
+        if (daytona && g != game && !other_game) continue;   // no GAME choice: only this one's
+        if (!daytona && g > 0) break;
+        std::string set = GAME_SETS[g].set;
+        std::wstring own = std::wstring(set.begin(), set.end()) + L"_logo.png";
+        if (!daytona || !load(own.c_str(), logos_[g])) load(L"logo.png", logos_[g]);
+    }
     for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the port's credit, for both games
         if (load_image(std::wstring(dir) + L"snicolast.png", credit_.px, credit_.w, credit_.h)) break;
     if (!load(L"background.png", backdrop_) && !load(L"background.jpg", backdrop_)) placeholder_backdrop();
@@ -474,10 +483,18 @@ std::vector<Frontend::Item> Frontend::items() const {
         L"Two ears: gentle crossfeed, and the rear sound placed behind you"};
     switch (screen_) {
     case Screen::Main: {
-        if (daytona)
-            return {{PLAY, L"PLAY", L"", L"The original arcade game"},
-                    {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
-                    {QUIT, L"QUIT", L"", L"Close the game"}};
+        if (daytona) {
+            // PLAY says which game it starts; GAME (both programs built) picks it
+            const char* title = GAME_SETS[game_choice].title;
+            std::vector<Item> list = {{PLAY, L"PLAY", L"", std::wstring(title, title + strlen(title)) + L": the original arcade game"},
+                                      {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
+                                      {QUIT, L"QUIT", L"", L"Close the game"}};
+            if (other_game)
+                list.insert(list.begin() + 1, {GAME, L"GAME", GAME_SETS[game_choice].menu_name,
+                                               std::wstring(pad_prompts ? L"LEFT / RIGHT" : L"LEFT / RIGHT or ENTER") +
+                                                   L" changes the game: Power Edition or the original, Battle on the Edge"});
+            return list;
+        }
         std::vector<Item> list = {{PLAY, L"PLAY", L"", L"The original arcade game"},
                                   {OPTIONS, L"OPTIONS", L"", L"Display, sound and controls"},
                                   {RECORDS, L"RECORDS", L"", L"Achievements and statistics"},
@@ -730,11 +747,17 @@ void Frontend::activate(const Item& it, int dir) {
     dirty_ = true;
     switch (it.id) {
     case PLAY:
-        if (daytona) push(Action::StartArcade);   // no page of modes: the arcade game
+        if (daytona && game_choice != game) push(Action::SwitchGame);   // the other game's program
+        else if (daytona) push(Action::StartArcade);   // no page of modes: the arcade game
         else slide_to(Screen::Play, 0);
         break;
     case ARCADE: push(Action::StartArcade); break;   // the arcade game as it was
     case GHOST: break;                               // coming soon
+    case GAME:   // two games: either way is the other one
+        game_choice = 1 - game_choice;
+        bg_.clear();   // the backdrop is drawn again with that game's logo
+        bg_blur_.clear();
+        break;
     case OPTIONS: options_from_pause_ = false; tab_ = 0; open(Screen::Options); selected_ = 1; break;
     case RECORDS: tab_ = 0; record_scroll_ = 0; open(Screen::Records); break;
     case QUIT: push(Action::Quit); break;
@@ -897,7 +920,7 @@ bool Frontend::key(int vk) {
     if (news_open_ && screen_ == Screen::Main) return news_key(vk);
     auto list = items();
     int n = int(list.size());
-    bool option_row = selected_ < n && (list[selected_].id >= OPT_QUALITY || list[selected_].id == DEBUG_COURSE ||
+    bool option_row = selected_ < n && (list[selected_].id >= OPT_QUALITY || list[selected_].id == GAME || list[selected_].id == DEBUG_COURSE ||
                                         list[selected_].id == DEBUG_CAR || list[selected_].id == DEBUG_GEARS ||
                                         list[selected_].id == DEBUG_TIME);
     bool tabs_row = selected_ < n && list[selected_].id == TABS;
@@ -1832,9 +1855,9 @@ void Frontend::shade_backdrop() {
     fill(int(w_ * 0.66f), 0, w_, h_, 0x02040A, 0.55f);
     hgrad(int(w_ * 0.66f), 0, w_, h_, 0x02040A, 0.0f, 0.5f);
     vgrad(0, int(h_ * 0.72f), w_, h_, 0x000000, 0.0f, 0.6f);
-    if (logo_.w > 0) {
-        int lh = int(LOGO_H * h_), lw = lh * logo_.w / logo_.h;
-        sprite(logo_, int(w_ - LOGO_FROM_RIGHT * u_) - lw / 2, int(LOGO_TOP * h_), lw, lh);
+    if (const Picture& lg = logo(); lg.w > 0) {
+        int lh = int(LOGO_H * h_), lw = lh * lg.w / lg.h;
+        sprite(lg, int(w_ - LOGO_FROM_RIGHT * u_) - lw / 2, int(LOGO_TOP * h_), lw, lh);
     } else {   // no logo picture yet: the title in letters, where the logo goes
         auto U = [&](float v) { return int(v * u_ + 0.5f); };
         int cx = int(w_ - LOGO_FROM_RIGHT * u_), top = int(LOGO_TOP * h_) + U(40);
@@ -1989,7 +2012,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         int tw = text(TITLE, px, it.label, ix, ty, 2, st);
         if (sel && on_main && it.enabled && !gliding_)   // a chevron before the chosen one, once the ribbon is there
             triangle(ix - tw - U(28), y + sp / 2, U(22), +1, 0xFFE08A, 0.95f);
-        if (!it.value.empty() && screen_ == Screen::Debug) {   // DEBUG's choices: between arrows, left of the name
+        if (!it.value.empty() && (screen_ == Screen::Debug || it.id == GAME)) {   // DEBUG's choices, GAME: between arrows, left of the name
             int vx = ix - tw - U(40), vy = y + sp / 2;
             triangle(vx, vy, U(18), +1, sel ? 0xFFE08A : 0xB0B8C8, 0.9f);
             int vw = text(ITEM, U(30), it.value, vx - U(22), vy - U(19), 2, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(2)});
@@ -2190,9 +2213,9 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
     std::wstring crumb = std::wstring(over_game ? L"Pause" : L"Main menu") + L"  ›  " +
                          (over_game ? L"Settings" : L"Options") + L"  ›  " + title_case(TAB_NAMES[tab_]);
     text(ROW_MEDIUM, U(24), crumb, mx + U(92), U(120), 0, {PAGE_DIM, PAGE_DIM});
-    if (logo_.w > 0) {
-        int lw = U(wide ? 300.0f : 240.0f), lh = lw * logo_.h / logo_.w;
-        sprite(logo_, w - mx - lw, U(26), lw, lh);
+    if (const Picture& lg = logo(); lg.w > 0) {
+        int lw = U(wide ? 300.0f : 240.0f), lh = lw * lg.h / lg.w;
+        sprite(lg, w - mx - lw, U(26), lw, lh);
     }
 
     hit_.assign(size_t(n), RECT{});

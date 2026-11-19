@@ -19,25 +19,42 @@ finished yet: every race so far ended with the time running out.
 
 ## Build
 
-- `./build.sh [roms/dayto2pe.zip]` (the zip only the first time)
-  1. `tools/romtool.py` extracts the ROM to `data/`, recognising the set by
-     its chips' CRCs and writing `data/game.txt` (`dayto2pe`; the script
-     stops if it is anything else).
-  2. `tools/recomp.py data/crom.bin build/gen` translates the PowerPC code
-     to C++ (the set's settings in `tools/games.py`; functions only reached
-     through pointers in `tools/extra_entries_dayto2pe.txt`).
-  3. CMake builds `build/` with `GEN_DIR` set to `build/gen`.
-  4. The program, `build/Daytona2`, is copied to `./Daytona2`; then the unit
-     tests are built and run (`ctest`).
+- Two ROM sets, one program each (`src/runtime/game_set.h`): `dayto2pe`
+  (Power Edition) is `Daytona2PE`, `daytona2` (Battle on the Edge) is
+  `Daytona2BOTE`. CMake's `D2_SET` picks the set: the program's name, the
+  `D2_SET` define (its ROM folder `data/<set>/`, its EEPROM
+  `save/eeprom_<set>.bin`, its missing-functions log, the 315-5881 key) and
+  `GEN_DIR` (`build/gen_<set>`).
+- `./build.sh [pe] [bote] [all] [zips]`: with no game named, every set whose
+  ROM is in `data/<set>/` or `roms/<set>.zip`. For each set:
+  1. `tools/romtool.py` extracts the ROM to `data/<set>/` (the first time),
+     recognising the set by its chips' CRCs and writing `data/<set>/game.txt`
+     (`romtool.py --which zip` names a zip's set, so the zips given can be in
+     any order).
+  2. `tools/recomp.py data/<set>/crom.bin build/gen_<set>` translates the
+     PowerPC code to C++ (the set's settings in `tools/games.py`; functions
+     only reached through pointers in `tools/extra_entries_<set>.txt`).
+  3. CMake configures `build/<set>/` with `D2_SET` and `GEN_DIR`.
+  4. The program is copied to the project's folder; then (once per run) the
+     unit tests are built and run (`ctest`).
+  It also moves the earlier layouts' files once: a flat `data/` to
+  `data/<set>/`, `save/eeprom.bin` to `save/eeprom_dayto2pe.bin`, and the
+  former `daytona2/` run folder's ROM and EEPROM.
 - For a change to the runtime only (`src/`):
-  `cmake --build build --target Daytona2 && cp build/Daytona2 .`.
-  Re-run the whole script after a change to `tools/` (the analysis or the
+  `cmake --build build/dayto2pe --target Daytona2 && cp build/dayto2pe/Daytona2PE .`
+  (`build/daytona2`, `Daytona2BOTE` for the original), or `./build.sh pe`.
+  Re-run the script after a change to `tools/` (the analysis or the
   translation).
-- The project's folder is the run folder. Ignored by git: the extracted ROM
-  (`data/`), `Daytona2`, the settings and EEPROM (`save/`), the captures and
-  dumps (`out/`), `roms/`, `build/`. Every path the program uses is relative
-  to it; started from another folder, the program changes to its own folder
-  when `data/crom.bin` is there and not in the current one
+- The menu's GAME row (`Frontend::GAME`, shown when `other_game_program()`
+  finds the other set's program next to this one) picks the game; PLAY with
+  the other one chosen ends this program in order and starts the other with
+  `--play` (`start_other_game`: `execv`, `CreateProcess` on Windows), which
+  chooses PLAY at once. Each game's logo: `<set>_logo.png`, else `logo.png`.
+- The project's folder is the run folder of both. Ignored by git: the
+  extracted ROMs (`data/`), the programs, the settings and EEPROMs
+  (`save/`), the captures and dumps (`out/`), `roms/`, `build/`. Every path
+  a program uses is relative to it; started from another folder, a program
+  changes to its own folder when its `data/<set>/crom.bin` is there
   (`enter_game_folder`, `app_files.cpp`; not with `--data` or `--rom`).
 - Sega Rally 2 is gone from this repository: the game detection
   (`g_game`, `is_srally2()`), its ROM set, build scripts, HD HUD and livery
@@ -51,7 +68,7 @@ finished yet: every race so far ended with the time running out.
 
 | | Sega Rally 2 | Daytona USA 2 PE | Where |
 |---|---|---|---|
-| ROM set | `srally2` | `dayto2pe`, recognised by CRC | `tools/romtool.py` (writes `data/game.txt`, which `build.sh` checks) |
+| ROM set | `srally2` | `dayto2pe` and `daytona2`, recognised by CRC | `tools/romtool.py` (writes `data/<set>/game.txt`, which `build.sh` checks) |
 | Board | Model 3 Step 2.0 | Step 2.1 | |
 | Boot | copies 2 MB of the CROM to RAM | Sega's generic boot ROM: 1 MB from `0xFFE00000` | `tools/games.py` |
 | Program | runs as is | a small kernel: MMU (identity mapped), system calls, `rfi` into the program at `0x1540` | `rt_rfi`, `rt_sc`, `exception()` |
@@ -84,7 +101,7 @@ rest; the runtime's chip decrypts for real. The decryption is MAME's
 
 The EEPROM's defaults make it the master of a linked pair of cabinets. With
 no network board it shows an error and restarts for ever. The runtime sets
-LINK ID to SINGLE in `save/eeprom.bin` at start-up
+LINK ID to SINGLE in `save/eeprom_<set>.bin` at start-up
 (`dayto2pe_single_cabinet()`), as an operator would in the TEST menu.
 
 ### The black screen after the boot
@@ -113,7 +130,7 @@ functions. A replay of a 12,000-frame session then hit no untranslated code.
 Those the analysis still cannot see (a race's `0x3F7DC`, the pit stop's
 `0x89DC0`, ...) are listed in `tools/extra_entries_dayto2pe.txt`. If a new
 screen freezes, suspect this first: the runtime appends each call to an
-untranslated address to `out/missing.txt`; add it to that list and rebuild
+untranslated address to `out/missing_<set>.txt`; add it to that list and rebuild
 with the script.
 
 ### The select titles cut apart
@@ -293,7 +310,7 @@ At run time:
 ## Testing
 
 - **Captures need a window**: `--headless` never renders. Use
-  `./Daytona2 --no-menu --rt off --no-gi --msaa 1 --auto ... --shot N`
+  `./Daytona2PE --no-menu --rt off --no-gi --msaa 1 --auto ... --shot N`
   (ray tracing on this Intel iGPU stalls the run). A run is at real speed:
   frame 3800 takes about a minute.
 - **Scripted input**, `--auto name@frame,...` (`AutoInput`, `inputs.cpp`):
@@ -330,11 +347,13 @@ At run time:
   Not looked at yet.
 - The sun clamp is set per game, not decoded from the JTAG mode word.
 - Daytona's ROM is not read from the zip directly (`rom_zip.cpp`, `--rom`,
-  still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/`.
+  still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/<set>/`.
 
 ## Next
 
 - Menu art (the user's), and maybe a menu music from Daytona's music board.
+- Adjust the menu logos, they are almost square so need to be made bigger 
+  or repositioned on the menu screen to look good
 - Steering the race well enough to finish all its laps (by default 8 on the
   beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
 - How the controls and the drive board's force feedback feel; VIEW 2-4 have
@@ -354,8 +373,8 @@ At run time:
   finding how the course load picks its models (VROM) and textures (banked
   CROM) and pointing it at BOTE's, with no shared addresses to lean on.
   Booting BOTE as a ROM set of its own is the other way, and it works
-  (2026-11-19): `./build.sh --original roms/daytona2.zip` builds it in
-  `daytona2/` (`romtool.py`: its chips, the banked CROM mirrored as the board
+  (2026-11-19): `./build.sh bote` builds it as `Daytona2BOTE`
+  (`romtool.py`: its chips, the banked CROM mirrored as the board
   decodes it; `games.py`: its protection, its key 0x29250E16, `local_calls`
   for fn_000085B0; `analyze.py`: its absolute jump tables), and the scripted
   race above plays on Astro Waterfall Speedway with no missing functions.

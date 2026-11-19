@@ -4,7 +4,7 @@ PowerPC RAM addresses (big-endian, 32-bit words unless said otherwise) for the
 game's race state, found for statistics and achievements (src/runtime/stats.cpp
 still holds Star Wars Trilogy's table). "Confirmed" means seen changing in real
 runs, not just read in the disassembly. Addresses of code are the original
-PowerPC ones (fn_XXXXXXXX in build/gen).
+PowerPC ones (fn_XXXXXXXX in build/gen_<set>).
 
 How it was found:
 
@@ -245,7 +245,7 @@ VERY HARD.
 
 The DIFFICULTY option (OPTIONS > GAME, `--difficulty`) rewrites these three
 bits of the RAM copy every frame when they differ (runtime.cpp); the EEPROM
-itself (save/eeprom.bin) keeps the operator's setting.
+itself (save/eeprom_<set>.bin) keeps the operator's setting.
 
 ## Other fields seen (not needed so far)
 

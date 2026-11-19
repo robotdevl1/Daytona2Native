@@ -4,7 +4,7 @@ Generates one C++ function per PowerPC function discovered by analyze.py.
 All CPU state lives in Ctx, so a branch to another function is
 translated as "call + return" (tail call) without losing semantics.
 
-Usage: python tools/recomp.py [data/crom.bin] [build/gen]
+Usage: python tools/recomp.py [data/<set>/crom.bin] [build/gen_<set>]
 """
 import os
 import sys
@@ -512,10 +512,11 @@ class FuncGen:
 
 
 def main():
-    rom_path = sys.argv[1] if len(sys.argv) > 1 else "data/crom.bin"
-    outdir = sys.argv[2] if len(sys.argv) > 2 else "build/gen"
+    rom_path = sys.argv[1] if len(sys.argv) > 1 else "data/dayto2pe/crom.bin"
+    game = game_of(rom_path)
+    outdir = sys.argv[2] if len(sys.argv) > 2 else f"build/gen_{game}"
     os.makedirs(outdir, exist_ok=True)
-    mem = Memory(open(rom_path, "rb").read(), game_of(rom_path))
+    mem = Memory(open(rom_path, "rb").read(), game)
     print(GAMES[mem.game]["title"])
     d = discover(mem)
     entries = sorted(e for e in d["entries"] if mem.valid(e))

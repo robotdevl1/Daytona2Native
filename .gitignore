@@ -1,7 +1,10 @@
-# The run folder is the project's folder: the program and what it reads and
-# writes next to it. The ROM and anything extracted from it are never
-# committed or distributed
+# The run folder is the project's folder: the programs (Daytona2PE,
+# Daytona2BOTE) and what they read and write next to them. The ROM and
+# anything extracted from it are never committed or distributed
 /Daytona2
+/Daytona2PE
+/Daytona2BOTE
+/Daytona2*.exe
 /daytona2/
 /data/
 /save/

@@ -43,7 +43,7 @@ struct Config {
 const char* INI_TEXT =
     "; Daytona USA 2 Native: steering wheel settings (written on first use, edit freely).\n"
     "; Numbers of axes and buttons are SDL's, counted from 0. Run the game with\n"
-    "; SR2_WHEEL_LOG=1 (SR2_WHEEL_LOG=1 ./Daytona2)\n"
+    "; SR2_WHEEL_LOG=1 (SR2_WHEEL_LOG=1 ./Daytona2PE)\n"
     "; to see which axis or button moves as you use the wheel. -1 = not used.\n"
     "\n"
     "; The wheel: part of its name as the log shows it ([joystick] lines), for when\n"

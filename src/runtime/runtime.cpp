@@ -356,14 +356,9 @@ static uint8_t rtc_read(uint32_t a) {
 // sequence key at 0x18 (byte-reversed), then reads the stream at 0x1C. It
 // checks what comes back every frame and stops when it is wrong
 // The chip's key (MAME): Power Edition 0x29222CC4, Battle on the Edge
-// 0x29250E16 (data/game.txt names the set)
+// 0x29250E16 (the set this program is built for, game_set.h)
 static uint32_t crypt_key() {
-    char name[32] = {};
-    if (FILE* f = fopen((g_data_dir + "/game.txt").c_str(), "r")) {
-        if (fscanf(f, "%31s", name) != 1) name[0] = 0;
-        fclose(f);
-    }
-    return strcmp(name, "daytona2") == 0 ? 0x29250E16 : 0x29222CC4;
+    return this_game() == 1 ? 0x29250E16 : 0x29222CC4;
 }
 static Crypt5881 g_crypt;
 static uint8_t crypt_read(uint32_t a) {
@@ -748,6 +743,7 @@ void report() {
 
 }  // namespace
 
+
 bool load_rom(const std::string& name, std::vector<uint8_t>& out, bool required) {
     std::string path = g_data_dir + "/" + name;
     FILE* f = fopen(path.c_str(), "rb");
@@ -992,7 +988,7 @@ void rt_call(Ctx& c, uint32_t addr) {
     if (g_missing[addr]++ == 0) {
         fprintf(stderr, "[warning] call to %08X, not recompiled (from ~%08X)\n", addr, c.pc_hint);
         // recomp.py will include it in the next build
-        if (FILE* f = fopen("out/missing.txt", "a")) {
+        if (FILE* f = fopen("out/missing_" D2_SET ".txt", "a")) {
             fprintf(f, "%08X  # called from ~%08X\n", addr, c.pc_hint);
             fclose(f);
         }

@@ -34,7 +34,7 @@ int main() {
         CHECK(parse(o, {}));
         CHECK(o.msaa == 4 && !o.dlaa && o.aniso == 8 && near(o.bloom, 1) && near(o.ao, 1) && near(o.haze, 1));
         CHECK(near(o.saturation, 1.0f) && o.frame_limit == INT32_MAX && !o.headless);
-        CHECK(o.hdr && o.sun && o.shadows && o.menu && o.data_dir == "data" && o.rom_zip.empty());
+        CHECK(o.hdr && o.sun && o.shadows && o.menu && o.data_dir == "data/dayto2pe" && o.rom_zip.empty());
     }
     {   // the capture used to verify the renderer: values, optional strengths and plain flags
         Options o;

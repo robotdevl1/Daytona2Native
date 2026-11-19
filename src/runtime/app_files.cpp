@@ -186,25 +186,56 @@ static std::string full_path(const std::string& path) {
 }
 
 
-// Started from another folder (a desktop launcher, or the project's folder
-// for daytona2/Daytona2): everything the game reads and writes (data/,
-// save/, out/, res/, third_party/fonts, textures/) is relative to the
-// program's run folder, where build.sh puts it next to its data/. So with a
-// data/ next to the program, the program's folder becomes the current one
+// Started from another folder (a desktop launcher): everything the game
+// reads and writes (data/<set>/, save/, out/, res/, third_party/fonts,
+// textures/) is relative to the project's folder, where build.sh puts both
+// programs. So with this set's data/ next to the program, the program's
+// folder becomes the current one
 void enter_game_folder(int argc, char** argv) {
     for (int i = 1; i < argc; i++)
         if (strcmp(argv[i], "--data") == 0 || strcmp(argv[i], "--rom") == 0) return;   // paths given: as they are
     std::string exe = exe_folder();
-    if (exe.empty() || !file_exists(exe + "data/crom.bin")) return;
+    if (exe.empty() || !file_exists(exe + Options{}.data_dir + "/crom.bin")) return;
     std::error_code ec;
     if (std::filesystem::equivalent(exe, ".", ec)) return;
     std::filesystem::current_path(exe, ec);
     if (!ec) printf("Folder: %s\n", exe.c_str());
 }
 
+std::string other_game_program() {
+    std::string exe = exe_folder();
+    if (exe.empty()) return "";
+#ifdef _WIN32
+    std::string path = exe + GAME_SETS[1 - this_game()].program + ".exe";
+#else
+    std::string path = exe + GAME_SETS[1 - this_game()].program;
+#endif
+    return file_exists(path) ? path : "";
+}
+
+void start_other_game(const std::string& program) {
+    printf("Starting %s\n", program.c_str());
+    fflush(stdout);
+#ifdef _WIN32
+    std::string cmd = "\"" + program + "\" --play";
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessA(program.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        ExitProcess(0);
+    }
+#else
+    char* const args[] = {const_cast<char*>(program.c_str()), const_cast<char*>("--play"), nullptr};
+    execv(program.c_str(), args);   // the same process (and terminal) from here on
+#endif
+    fprintf(stderr, "Could not start %s\n", program.c_str());
+}
+
 // Loads the ROM from the first of: --rom or SR2_ROM_ZIP (a zip read
-// directly; Sega Rally 2's layout only), --data, data/ in the current folder
-// or next to the program (what build.sh extracts). If none is there, says
+// directly; Sega Rally 2's layout only), --data, data/<set>/ in the current
+// folder or next to the program (what build.sh extracts). If none is there, says
 // where it looked and how to build it
 bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& sound_samples,
                           std::vector<uint8_t>& dsb_program, std::vector<uint8_t>& dsb_mpeg) {
@@ -217,7 +248,7 @@ bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& so
     };
     if (zip.empty()) {
         std::vector<std::string> dirs = {g_opt.data_dir};
-        if (g_opt.data_dir == "data") dirs.push_back(exe_folder() + "data");   // --data not given
+        if (g_opt.data_dir == Options{}.data_dir) dirs.push_back(exe_folder() + g_opt.data_dir);   // --data not given
         for (const std::string& d : dirs) {
             if (file_exists(d + "/crom.bin")) {
                 g_data_dir = d;
@@ -236,8 +267,8 @@ bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& so
                     std::string msg =
                         "The ROM in " + full_path(d) + " has no drive_program.bin (the drive board's\n"
                         "program, for the wheel's force feedback).\n\n"
-                        "Extract it again from a complete dayto2pe.zip: delete data/ and run\n"
-                        "  ./build.sh path/to/dayto2pe.zip";
+                        "Extract it again from a complete " D2_SET ".zip: delete data/" D2_SET "/ and run\n"
+                        "  ./build.sh path/to/" D2_SET ".zip";
                     fprintf(stderr, "%s\n", msg.c_str());
                     if (!g_opt.headless) MessageBoxA(nullptr, msg.c_str(), "Daytona USA 2 Native", MB_OK | MB_ICONERROR);
                     return false;
@@ -265,11 +296,11 @@ bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& so
         }
         error = "Cannot load the ROM: " + error + ".\n";
     } else {
-        error = "Cannot find the extracted ROM (data/crom.bin). Looked in:\n";
+        error = "Cannot find the extracted ROM (data/" D2_SET "/crom.bin). Looked in:\n";
         for (const std::string& l : looked) error += "  " + l + "\n";
     }
-    error += "\nBuild the game from your dayto2pe.zip first:\n"
-             "  ./build.sh path/to/dayto2pe.zip\n"
+    error += "\nBuild the game from your " D2_SET ".zip first:\n"
+             "  ./build.sh path/to/" D2_SET ".zip\n"
              "or give the folder of an extracted ROM with --data DIR.";
     fprintf(stderr, "%s\n", error.c_str());
     if (!g_opt.headless) MessageBoxA(nullptr, error.c_str(), "Daytona USA 2 Native", MB_OK | MB_ICONERROR);

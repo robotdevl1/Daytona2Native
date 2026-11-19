@@ -1,12 +1,15 @@
-# Daytona USA 2 Power Edition
+# Daytona USA 2
 
-Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1), built on the
-recompiler and runtime of Sega Rally 2 Native. **Work in progress:** it boots, passes
+Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1) and the original,
+Battle on the Edge (`daytona2`, Step 2.1), built on the recompiler and
+runtime of Sega Rally 2 Native. Each set is a program of its own:
+`Daytona2PE` and `Daytona2BOTE`. **Work in progress:** Power Edition boots, passes
 its protection, runs its attract mode and plays through: a coin, START, the
 course, car and transmission selects, the rolling start, a race with its HUD
 and pit stops, the time running out, GAME OVER, the name entry and the
-results, and back to the attract. It starts on a menu (PLAY, OPTIONS, QUIT;
-Esc during the game pauses it). There is no HD HUD or achievements: those
+results, and back to the attract. Battle on the Edge does
+the same on its own course, Astro Waterfall Speedway. It starts on a menu
+(PLAY, GAME, OPTIONS, QUIT; Esc during the game pauses it). There is no HD HUD or achievements: those
 hook into Sega Rally 2's RAM.
 
 With the default settings the game is set to JAPAN, so its selects are in
@@ -15,25 +18,36 @@ Japanese: OPTIONS, GAME, COUNTRY USA gives English ones.
 ## Build (Linux)
 
 ```
-./build.sh path/to/dayto2pe.zip   # the zip only the first time (default: roms/dayto2pe.zip)
-./Daytona2
+./build.sh path/to/dayto2pe.zip path/to/daytona2.zip   # the zips only the first time (or in roms/)
+./Daytona2PE      # Power Edition
+./Daytona2BOTE    # Battle on the Edge
 ```
 
-The game lives in the project's folder (all ignored by git): the extracted
-ROM in `data/`, the program `Daytona2`, its settings and EEPROM in `save/`,
-captures in `out/`. It can be started from any folder: it finds its own.
+`./build.sh` (re)builds every game whose ROM is there; `./build.sh pe`,
+`./build.sh bote` or `./build.sh all` the ones named. A zip given is
+recognised by its chips, so the order and the file names do not matter.
+
+Both games live in the project's folder (all ignored by git): the extracted
+ROMs in `data/dayto2pe/` and `data/daytona2/`, the programs, the settings in
+`save/` (shared, but each game its own EEPROM: `save/eeprom_dayto2pe.bin`,
+`save/eeprom_daytona2.bin`), captures in `out/`. They can be started from any
+folder: they find their own.
 
 **Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
 Left / Right steer, A / Z shift up / down, V VIEW 1, F2 TEST, F3 SERVICE,
 F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc pauses. A pad or a
 wheel works as for Sega Rally 2.
 
-**The menu.** At launch: PLAY, OPTIONS, QUIT, while the game's power-on
+**The menu.** At launch: PLAY, GAME, OPTIONS, QUIT, while the game's power-on
 screens go by unseen behind it (PLAY before they are over shows the rest).
+GAME (when both programs are built) chooses POWER EDITION or BATTLE ON THE
+EDGE with Left / Right or Enter; the logo follows it and PLAY's line says
+which game it starts. PLAY with the other game chosen closes this one and
+starts the other's program straight into its game (`--play`).
 Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
 where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
 controls settings (saved in `save/settings.ini`; the command line
-still wins, `./Daytona2 --help`), and in GAME the arcade's own:
+still wins, `./Daytona2PE --help`), and in GAME the arcade's own:
 
 | GAME | |
 |---|---|
@@ -47,13 +61,15 @@ still wins, `./Daytona2 --help`), and in GAME the arcade's own:
 | WHEEL FORCE | the force feedback, 50-100% |
 
 They change at once and are kept where the arcade keeps them, in its EEPROM
-(`save/eeprom.bin`; deleting it brings back the defaults). The
+(`save/eeprom_<set>.bin`; deleting it brings back the defaults). The
 game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
 `--no-menu` starts the game straight away, as before.
 
 **Menu art.** For now a drawn placeholder: the backdrop and the title in
 letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with
-transparency) in `third_party/menu/dayto2pe/` replace them.
+transparency) in `third_party/menu/dayto2pe/` replace them; each set's own
+logo, `dayto2pe_logo.png` (Power Edition) or `daytona2_logo.png` (Battle on
+the Edge), comes before `logo.png`.
 
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4: the same colours, contrast and brightness within a few

@@ -9,13 +9,16 @@
 #include <string>
 #include <vector>
 
+#include "game_set.h"
+
 struct Options {
     // Run
     std::string rom_zip;             // --rom: srally2.zip, read directly (SR2_ROM_ZIP when not given)
-    std::string data_dir = "data";   // --data: the ROM files tools/romtool.py extracts
+    std::string data_dir = "data/" D2_SET;   // --data: the ROM files tools/romtool.py extracts
     int frame_limit = INT32_MAX;     // --frames; with --headless, 600 by default
     bool headless = false;           // --headless: no window, full speed, report at the end
     bool menu = true;                // the main menu and save/settings.ini; off in test runs
+    bool play = false;               // --play: the menu chooses PLAY at once (the GAME choice, app.cpp)
     bool show_boot = false;          // --boot: the power-on screens before the SEGA logo
     int difficulty = -1;             // --difficulty: the game's number (0 normal, 1 hard, 2 very hard,
                                      // 3 very easy, 4 easy) held in the operator settings; -1: as the EEPROM says

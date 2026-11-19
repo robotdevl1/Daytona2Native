@@ -6,7 +6,7 @@ following branches and calls, discovers functions and generates:
   out/functions.txt  functions (address, size, calls)
   out/report.txt     statistics for the recompiler
 
-Usage: python tools/analyze.py [data/crom.bin]
+Usage: python tools/analyze.py [data/<set>/crom.bin]
 """
 import bisect
 import collections
@@ -101,9 +101,9 @@ def discover(mem):
                 start = a - 4 if prev == 0x7C0802A6 else a
                 heuristic.add(start)
     func_entries |= heuristic
-    # Extra entries: those the runtime detected while running (out/missing.txt)
-    # and those added by hand (tools/extra_entries_dayto2pe.txt).
-    for extra in ("out/missing.txt", os.path.join(os.path.dirname(__file__), GAMES[mem.game]["extra_entries"])):
+    # Extra entries: those the runtime detected while running
+    # (out/missing_<set>.txt) and those added by hand (tools/extra_entries_<set>.txt).
+    for extra in (f"out/missing_{mem.game}.txt", os.path.join(os.path.dirname(__file__), GAMES[mem.game]["extra_entries"])):
         if os.path.exists(extra):
             for line in open(extra):
                 line = line.split("#")[0].strip()
@@ -456,7 +456,7 @@ def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else "data/crom.bin"
+    path = sys.argv[1] if len(sys.argv) > 1 else "data/dayto2pe/crom.bin"
     rom = open(path, "rb").read()
     mem = Memory(rom, game_of(path))
     print(GAMES[mem.game]["title"])

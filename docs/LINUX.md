@@ -18,11 +18,12 @@ You need your own `dayto2pe.zip` and:
 Then:
 
 ```
-./build.sh ~/roms/dayto2pe.zip   # the zip only the first time: it is extracted into data/
-./Daytona2
+./build.sh ~/roms/dayto2pe.zip ~/roms/daytona2.zip   # the zips only the first time: extracted into data/<set>/
+./Daytona2PE      # or ./Daytona2BOTE
 ```
 
-It reads `res/`, `textures/`, `data/` and `third_party/fonts/` in the
+`./build.sh pe` or `./build.sh bote` rebuilds only that game. A game reads
+`res/`, `textures/`, `data/<set>/` and `third_party/fonts/` in the
 project's folder and writes `save/` and `out/` there. Started from another
 folder it changes to its own first.
 

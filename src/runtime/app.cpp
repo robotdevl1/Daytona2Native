@@ -433,7 +433,7 @@ int main(int argc, char** argv) {
         g_frame_limit = 600;
     }
     g_collect_stats = g_frame_limit != INT32_MAX;   // report() prints them when the run ends
-    printf("%s Native - part 4 (%s)\n", "Daytona USA 2 Power Edition",
+    printf("%s Native - part 4 (%s)\n", GAME_SETS[this_game()].title,
            g_opt.headless ? "no window" : "Vulkan window, 3D + 2D");
     {
         std::vector<uint8_t> program, samples, dsb_program, dsb_mpeg;
@@ -462,8 +462,8 @@ int main(int argc, char** argv) {
     }
     g_ram = static_cast<uint8_t*>(calloc(RAM_SIZE + 8, 1));
     CreateDirectoryA("save", nullptr);
-    CreateDirectoryA("out", nullptr);   // dumps, screenshots, out/missing.txt
-    g_eeprom.load("save/eeprom.bin", false);
+    CreateDirectoryA("out", nullptr);   // dumps, screenshots, out/missing_<set>.txt
+    g_eeprom.load("save/eeprom_" D2_SET ".bin", false);   // each set its own (game_set.h)
     dayto2pe_single_cabinet();
     // Testing aid: SR2_STATS_TEST=1, records and achievements counted in scripted
     // runs too (--auto, --headless, SR2_POKE...); give them a save folder of their own
@@ -542,10 +542,9 @@ int main(int argc, char** argv) {
     R3DRenderer renderer;
     if (!renderer.init(presenter, g_opt.supersample, g_opt.msaa, g_opt.aniso, g_opt.dlaa, g_opt.dlss)) {
         fprintf(stderr, "Could not start the 3D renderer\n");
-        MessageBoxA(nullptr,
-                    "Could not start the 3D renderer: the graphics card or its driver lacks something the game needs. "
-                    "Run ./Daytona2 from a terminal to see the details.",
-                    "Daytona USA 2 Native", MB_OK | MB_ICONERROR);
+        std::string msg = std::string("Could not start the 3D renderer: the graphics card or its driver lacks something the game needs. "
+                                      "Run ./") + GAME_SETS[this_game()].program + " from a terminal to see the details.";
+        MessageBoxA(nullptr, msg.c_str(), "Daytona USA 2 Native", MB_OK | MB_ICONERROR);
         return 1;
     }
     renderer.set_max_aspect(g_opt.max_aspect);
@@ -699,11 +698,15 @@ int main(int argc, char** argv) {
     bool pad_in_menu = false;
     UiOverlay ui;
     std::vector<uint32_t> ui_pixels;
-    Dayto2Arcade arcade_written;   // Daytona's operator settings as the EEPROM has them
+    Dayto2Arcade arcade_written;
+    std::string switch_to;   // the menu's GAME choice: the other set's program, started at the exit   // Daytona's operator settings as the EEPROM has them
     float haze_strength = g_opt.haze > 0 ? g_opt.haze : 1;
     float ao_strength = g_opt.ao > 0 ? g_opt.ao : 1;
     if (g_opt.menu) {
         frontend.daytona = true;
+        frontend.game = frontend.game_choice = this_game();
+        // The menu's GAME choice: the other set's program, if it is built next to this one
+        frontend.other_game = !other_game_program().empty();
         dayto2pe_read_arcade(frontend.arcade);
         arcade_written = frontend.arcade;
         if (!frontend.init("third_party/fonts")) printf("[menu] fonts missing: using the Windows ones\n");
@@ -735,6 +738,8 @@ int main(int argc, char** argv) {
             frontend.open_splash();
             frontend.check_for_news();   // news.txt on GitHub while the logo plays
         }
+        // --play: started by the other game's menu (its GAME choice), so PLAY is chosen already
+        if (g_opt.play) frontend.request(Frontend::Action::StartArcade);
         g_menu_open = true;
         presenter.input_hook = [&](UINT msg, WPARAM wp, LPARAM lp) -> bool {
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
@@ -1170,6 +1175,10 @@ int main(int argc, char** argv) {
                     break;
                 }
                 case Frontend::Action::Quit: presenter.close(); break;
+                case Frontend::Action::SwitchGame:   // the other set's program, once this one has shut down
+                    switch_to = other_game_program();
+                    presenter.close();
+                    break;
                 case Frontend::Action::ToggleFullscreen: presenter.toggle_fullscreen(); break;
                 case Frontend::Action::SettingsChanged:
                     g_sound.set_volume(float(s.volume));
@@ -1783,6 +1792,7 @@ int main(int argc, char** argv) {
     renderer.shutdown();
     presenter.shutdown();
     g_pads.shutdown();
+    if (!switch_to.empty()) start_other_game(switch_to);   // (returns only if it failed)
     console_prompt();
     ExitProcess(0);
 }

@@ -44,11 +44,12 @@ to load its data; the repository never contains ROM data (`data/` is in
 ## Pipeline
 
 ```
-dayto2pe.zip ──romtool.py──▶ data/*.bin, data/game.txt
-data/crom.bin ──analyze.py──▶ out/listing.asm, functions.txt, report.txt
-              ──recomp.py──▶ build/gen/*.cpp  (one C++ function per PPC function)
-build/gen/*.cpp + src/ (memory, Real3D, SCSP, input) ──CMake──▶ build/Daytona2 ──▶ ./Daytona2
-(build.sh runs all of it)
+<set>.zip ──romtool.py──▶ data/<set>/*.bin, data/<set>/game.txt
+data/<set>/crom.bin ──analyze.py──▶ out/listing.asm, functions.txt, report.txt
+                    ──recomp.py──▶ build/gen_<set>/*.cpp  (one C++ function per PPC function)
+build/gen_<set>/*.cpp + src/ (memory, Real3D, SCSP, input)
+                    ──CMake (D2_SET=<set>)──▶ build/<set>/Daytona2PE or Daytona2BOTE ──▶ ./
+(build.sh runs all of it, for each set: dayto2pe, daytona2)
 ```
 
 ## Status

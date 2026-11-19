@@ -94,7 +94,8 @@ class Frontend {
 public:
     enum class Screen { None, Splash, Main, Options, Pause, Records, Debug, Play };
     enum class Action { None, StartArcade, Resume, Quit, ToggleFullscreen, SettingsChanged,
-                        QuitToMenu, StartDebug, ArcadeChanged };
+                        QuitToMenu, StartDebug, ArcadeChanged,
+                        SwitchGame };   // PLAY with the other game chosen (GAME): its program instead
 
     bool init(const std::string& font_dir);
     void shutdown();
@@ -129,6 +130,12 @@ public:
     // records or DEBUG, PLAY straight into the game, and its operator
     // settings in the GAME tab (ArcadeChanged when one changes)
     bool daytona = false;
+    // Daytona: the game this program runs (game_set.h: 0 Power Edition, 1
+    // Battle on the Edge), the one chosen on the main menu's GAME row (shown
+    // only when the other's program is built, other_game), and its logo
+    // (<set>_logo.png, else logo.png)
+    int game = 0, game_choice = 0;
+    bool other_game = false;
     Dayto2Arcade arcade;
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
     bool rt_available = false;   // the GPU can trace rays (RAY TRACING option)
@@ -167,7 +174,7 @@ public:
 
 private:
     enum Id {
-        PLAY, OPTIONS, QUIT, BACK, RESUME, SETTINGS, QUIT_TO_MENU, TABS,
+        PLAY, GAME, OPTIONS, QUIT, BACK, RESUME, SETTINGS, QUIT_TO_MENU, TABS,
         RECORDS, ARCADE, GHOST,   // ARCADE, GHOST: PLAY's page
         DEBUG, DEBUG_COURSE, DEBUG_CAR, DEBUG_GEARS, DEBUG_TIME, DEBUG_GO,
         OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SUN, OPT_SHADOWS, OPT_SOFT, OPT_HDR, OPT_SHARPEN, OPT_HUD, OPT_LIVERIES,
@@ -234,7 +241,8 @@ private:
         std::vector<uint32_t> px;   // BGRA, straight alpha
         int w = 0, h = 0;
     };
-    Picture backdrop_, logo_, credit_;   // (backdrop_: always one, the drawn placeholder if no picture)
+    Picture backdrop_, logos_[2], credit_;
+    const Picture& logo() const { return logos_[daytona ? game_choice : 0]; }   // (backdrop_: always one, the drawn placeholder if no picture)
     void picture(const Picture& p, int x0, int y0, int x1, int y1, float anchor_x = 0.5f);   // covering the box, opaque
     void sprite(const Picture& p, int x0, int y0, int w, int h);      // with its transparency
     // The gamepad's buttons in the key help (res/pad/<button>.png, CC0); w = 0:
