@@ -460,9 +460,32 @@ bool VkPresenter::create_swapchain() {
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_, surface_, &fn, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(fn);
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_, surface_, &fn, formats.data());
+    // 8-bit BGRA in the standard sRGB colour space, what the image is drawn
+    // for. On Wayland, Mesa also offers the same format in HDR and wide-gamut
+    // colour spaces (BT.2020, HDR10, extended sRGB); taking the last BGRA
+    // entry got one of those, and the compositor showed the picture
+    // over-saturated and washed out (blue skies cyan, roads white)
     VkSurfaceFormatKHR format = formats[0];
+    bool found = false;
     for (auto& f : formats)
-        if (f.format == VK_FORMAT_B8G8R8A8_UNORM) format = f;
+        if (f.format == VK_FORMAT_B8G8R8A8_UNORM && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+            format = f;
+            found = true;
+            break;
+        }
+    if (!found)   // (no sRGB BGRA: as before, any BGRA)
+        for (auto& f : formats)
+            if (f.format == VK_FORMAT_B8G8R8A8_UNORM) {
+                format = f;
+                break;
+            }
+    static bool listed = false;
+    if (!listed) {
+        listed = true;
+        printf("[video] swapchain: format %d, colour space %d (%u offered:", int(format.format), int(format.colorSpace), fn);
+        for (auto& f : formats) printf(" %d/%d", int(f.format), int(f.colorSpace));
+        printf(")\n");
+    }
     format_ = format.format;
 
     VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
