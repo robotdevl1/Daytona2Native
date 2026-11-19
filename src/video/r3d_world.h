@@ -35,6 +35,10 @@ public:
     // this frame (one list per viewport, in build order), fills its world
     // fields and tags its vertices (R3D_WORLD, R3D_ACTOR)
     void track(const std::vector<std::vector<R3DInstance>>& viewport_instances, R3DScene& out);
+    // Sega Rally 2's fixes: models that move tagged R3D_ACTOR (the shading of
+    // its cars' paint, a fill light), cars, people and scenery set down on the
+    // ground. Off for other games: the world is found and tagged, nothing moved
+    bool sr2_fixes = true;
 
 private:
     struct Placement {   // a model in view space: origin, then its x, y, z axes

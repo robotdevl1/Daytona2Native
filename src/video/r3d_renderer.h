@@ -99,6 +99,9 @@ public:
     // Bloom (not in the original): soft glow around the bright parts of
     // luminous surfaces (fire, explosions, lights); 0 = off, 1 = default
     void set_bloom(float strength) { bloom_strength_ = strength; }
+    // Sega Rally 2's stages: a gentle S-curve of contrast over the 3D image of
+    // a game world (compose.frag); 0 for other games, which keep their own
+    void set_world_contrast(float k) { world_contrast_ = k; }
     // Picture settings over the final image: colour saturation (0 = grey,
     // 1 = original) and gamma (1 = original, higher = brighter mid-tones)
     void set_picture(float saturation, float gamma) {
@@ -224,6 +227,7 @@ private:
     Image glow_, glow_ms_;      // bloom source written by the 3D pass (glow_ms_: MSAA, resolved into glow_)
     Image bloom_a_, bloom_b_, bloom_c_;   // bloom at a quarter of the size: reduced and blurred (wide in bloom_a_, tight in bloom_c_)
     float bloom_strength_ = 0;
+    float world_contrast_ = 0.22f;
     float saturation_ = 1, gamma_ = 1;
     Image depth_resolved_;   // MSAA: sample 0 of the world's depth, for the ambient occlusion
     Image ao_;               // raw ambient occlusion (R8)

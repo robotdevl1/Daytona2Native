@@ -23,15 +23,18 @@ cd dayto2pe && ./Daytona2
 Everything of its own goes in `dayto2pe/` (ignored by git): the extracted ROM,
 `save/` (its EEPROM), `out/` and the program.
 
-**Picture.** Daytona starts from the original's picture: the looks added for
-Sega Rally 2 (its warmer sun, HDR, bloom, haze, ambient occlusion, global
-illumination, traced shadows and reflections) are off by default, as they
-were tuned on Sega Rally 2's scenes; with them, Daytona's colours came out
-washed out and pale in the distance. Each can be turned on again: `--sun`,
-`--hdr`, `--bloom`, `--haze`, `--rt ao`, `--gi low`. On a small GPU,
-`--msaa 1` helps. The pastel, checkered backgrounds of the selects are the
-game's own: their polygons' colours and texture formats are handled as
-Supermodel handles them.
+**Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
+with Supermodel 0.4, the attract and the selects: the same colours, contrast
+and brightness within a few percent). The looks added for Sega Rally 2 are off
+for it: its warmer sun, HDR, bloom, haze, ambient occlusion, global
+illumination, traced shadows and reflections (each can be turned on again:
+`--sun`, `--hdr`, `--bloom`, `--haze`, `--rt ao`, `--gi low`), and its fixes to
+its own scenes (`set_sr2_tweaks`: the paint's shine layer left out, which took
+Daytona's fire and explosions away; its car and its rivals found, lit with a
+fill light and a clear coat, set down on the road; the blob shadows; the
+contrast curve). The Real3D's sun clamp is off, as on Daytona's hardware:
+surfaces turned away from the sun get less than the ambient light
+(`R3D_UNCLAMPED_SUN`). On a small GPU, `--msaa 1` helps.
 
 ## What differs from Sega Rally 2
 
@@ -83,6 +86,8 @@ Debugging aids, set when generating the code (`tools/recomp.py`):
   has been tried).
 - How the controls and the drive board's force feedback feel; VIEW 2-4
   have no keys yet.
+- The sun clamp is set per game; the hardware takes it from a JTAG mode word
+  (Supermodel: the Mars ASIC's, bit 0x40000), which the runtime does not decode.
 - Daytona's ROM read from the zip directly (`rom_zip.cpp` knows only `srally2`).
 - Controls (the wheel and the pedals' ADC channels, the VR buttons), the
   drive board, and the sound checked against the hardware.

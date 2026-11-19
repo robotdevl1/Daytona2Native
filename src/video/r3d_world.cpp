@@ -697,13 +697,15 @@ void R3DWorldTracker::track(const std::vector<std::vector<R3DInstance>>& viewpor
     for (uint32_t i = v.trans_first; i < v.trans_first + v.trans_count; i++) out.vertices[i].flags |= R3D_WORLD;
     // Models not aligned with the scenery move on their own (dinosaurs, people,
     // vehicles): the rim light outlines them, never the scenery
-    for (const R3DInstance& in : viewport_instances[best]) {
-        if (same_axes(in.axes, axes)) continue;
-        for (uint32_t i = in.opaque[0]; i < in.opaque[1]; i++) out.vertices[v.opaque_first + i].flags |= R3D_ACTOR;
-        for (uint32_t i = in.trans[0]; i < in.trans[1]; i++) out.vertices[v.trans_first + i].flags |= R3D_ACTOR;
+    if (sr2_fixes) {
+        for (const R3DInstance& in : viewport_instances[best]) {
+            if (same_axes(in.axes, axes)) continue;
+            for (uint32_t i = in.opaque[0]; i < in.opaque[1]; i++) out.vertices[v.opaque_first + i].flags |= R3D_ACTOR;
+            for (uint32_t i = in.trans[0]; i < in.trans[1]; i++) out.vertices[v.trans_first + i].flags |= R3D_ACTOR;
+        }
+        settle_actors(viewport_instances[best], axes, out, v);
+        settle_scenery(viewport_instances[best], axes, out, v);
     }
-    settle_actors(viewport_instances[best], axes, out, v);
-    settle_scenery(viewport_instances[best], axes, out, v);
     // SR2_TINT (debugging aid): the models' polygons coloured by kind, to tell
     // bodywork from glass: magenta specular untextured, green luminous
     // untextured, cyan textured with a specular coefficient, yellow the rest textured

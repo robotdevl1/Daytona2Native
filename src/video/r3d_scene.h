@@ -46,6 +46,7 @@ enum : uint32_t {
     R3D_WORLD = 1 << 16,       // part of the game world (the atmosphere applies)
     R3D_CAR = 1 << 17,         // a car drawn in a viewport of its own: the player's, the rivals near it (clear coat, glass)
     R3D_ACTOR = 1 << 18,       // a model of the world turned its own way: the other cars, people (r3d_world.cpp)
+    R3D_UNCLAMPED_SUN = 1 << 19,   // opaque, the sun's term may go below 0 (the Real3D's sun clamp off: Daytona USA 2)
     R3D_NO_SHADOW = 1 << 20,   // receives no sun shadows (the dust's particles)
     R3D_DUST = 1 << 23,        // DUST: ENHANCED: a particle drawn by r3d.frag's dust() (r3d_dust.cpp)
 };
@@ -123,6 +124,17 @@ public:
     // road) left out, where the traced sun shadows of the cars themselves
     // take their place
     void set_hide_blob_shadows(bool on) { hide_blob_shadows_ = on; }
+    // Sega Rally 2's own fixes to its scenes (its player's car found and lit,
+    // set down and smoothed, its paint's shine layer left out, its blob
+    // shadows, its dust). Off for other games: Daytona USA 2's fire and
+    // explosions are self-lit see-through polygons in a full-screen viewport,
+    // which the shine layer's removal took away
+    void set_sr2_tweaks(bool on) { sr2_tweaks_ = on, world_.sr2_fixes = on; }
+    // The Real3D's sun clamp (its Mars ASIC's mode word, bit 0x40000 clear =
+    // on; set through JTAG): off, a surface turned away from the sun gets less
+    // than the ambient light. Supermodel: on, except in Daytona USA 2 and
+    // L.A. Machineguns
+    void set_sun_clamp(bool on) { sun_clamp_ = on; }
     // Replacement textures (nullptr = none)
     void set_texture_pack(TexturePack* pack, R3DTextureRam* ram) {
         pack_ = pack;
@@ -206,6 +218,8 @@ private:
     std::unordered_map<uint32_t, uint32_t> instance_count_;
     uint32_t node_key_ = 0, viewport_key_ = 0;
     bool hide_blob_shadows_ = false;
+    bool sr2_tweaks_ = true;
+    bool sun_clamp_ = true;
     // settle_player_car: how far above the road the game keeps the player's car (-1: not known yet)
     void settle_player_car(R3DScene& out);
     struct CarLift {

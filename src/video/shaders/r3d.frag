@@ -517,7 +517,9 @@ void main() {
     if ((flags & LUMINOUS) == 0u) {
         s = (flags & FIXED_SHADE) != 0u ? fixed_shade : dot(vp.sun.xyz, n);
         s = clamp(s, -1.0, 1.0);
-        s = max(s, 0.0);
+        // (the sun clamp off: below 0 on opaque surfaces, as the Real3D does;
+        // see-through ones are always clamped. R3D_UNCLAMPED_SUN, Daytona USA 2)
+        if ((flags & UNCLAMPED_SUN) == 0u || c.a < 0.999) s = max(s, 0.0);
         sunlit = (flags & FIXED_SHADE) == 0u && s > 0.0;
 #ifdef RAY_TRACING
         if (sunlit && sun_traced()) sun_count = sun_probe(n);
@@ -541,7 +543,7 @@ void main() {
             s *= sun_shadow(n);
 #endif
         }
-        vec3 light = vec3(s * vp.sun.w + ambient);
+        vec3 light = vec3(max(s * vp.sun.w + ambient, 0.0));
         // Clear outdoor scenes (SUN): a stronger, warmer sun and a softer,
         // slightly bluer ambient (light from the sky) for more contrast
         if (atm.sunlight.z > 0.0 && (flags & WORLD) != 0u) {

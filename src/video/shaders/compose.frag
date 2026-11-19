@@ -37,7 +37,8 @@ layout(push_constant) uniform Compose {
                       // 3 = scene mode: the picture behind the HUD (backdrop and 3D), for the diffusion;
                       // 4 = a black picture
     vec4 effects;     // x: bloom strength (0 = off); y: colour saturation (1 = original);
-                      // z: gamma (1 = original, higher = brighter mid-tones)
+                      // z: gamma (1 = original, higher = brighter mid-tones);
+                      // w: the game world's S-curve of contrast (Sega Rally 2's 0.22; 0 = none)
     vec4 motion;      // x: interpolation of the back layers: the fraction of each row's scroll
                       // since the previous game frame (in sky_coords) to draw them back by;
                       // w: where the race HUD's bands split (R3DRenderer::compose_push)
@@ -435,10 +436,10 @@ void main() {
         // the added lighting each take a little of it, and beside the
         // arcade's hard, clean picture the stages looked flat. Under the HUD;
         // not the menus and selection screens (no game world)
-        if (atm.view.x != 0.0) {
+        if (atm.view.x != 0.0 && pc.effects.w > 0.0) {
             vec3 s_curve = clamp(c, 0.0, 1.0);
             s_curve = s_curve * s_curve * (3.0 - 2.0 * s_curve);
-            c = mix(c, s_curve, 0.22);
+            c = mix(c, s_curve, pc.effects.w);
         }
         // 2D replacement pictures of the foreground: above the 3D image, below
         // what changed in the 2D layer

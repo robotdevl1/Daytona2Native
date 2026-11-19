@@ -139,7 +139,7 @@ void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     // without ray tracing they are the cars' shadow, as in the arcade.
     // SR2_BLOB_SHADOW=F: F of their opacity where they show (to compare)
     static const float blob_keep = getenv("SR2_BLOB_SHADOW") ? float(atof(getenv("SR2_BLOB_SHADOW"))) : 0.7f;
-    if (hide_blob_shadows_ || blob_keep != 1.0f)
+    if (sr2_tweaks_ && (hide_blob_shadows_ || blob_keep != 1.0f))
         for (R3DVertex& x : out.vertices)
             if ((x.flags & (R3D_WORLD | R3D_LUMINOUS | R3D_TEXTURED)) == (R3D_WORLD | R3D_LUMINOUS) &&
                 (x.color & 0x00FFFFFFu) == 0 && (x.color >> 24) < 255)
@@ -155,20 +155,20 @@ void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     for (const R3DViewport& v : out.viewports)
         if (v.world) world_vp = &v;
     for (const R3DViewport& v : out.viewports) {
-        if (v.world || v.x > 0.5f || v.w < 495.5f || v.opaque_count < 200 || v.sun_intensity <= 0) continue;
+        if (!sr2_tweaks_ || v.world || v.x > 0.5f || v.w < 495.5f || v.opaque_count < 200 || v.sun_intensity <= 0) continue;
         // Without a world viewport (menus: the course select's 3D frames round
         // the pictures) there is no car to light
         if (!world_vp || v.priority != world_vp->priority) continue;
         for (uint32_t i = v.opaque_first; i < v.opaque_first + v.opaque_count; i++) out.vertices[i].flags |= R3D_CAR;
         for (uint32_t i = v.trans_first; i < v.trans_first + v.trans_count; i++) out.vertices[i].flags |= R3D_CAR;
     }
-    settle_player_car(out);
+    if (sr2_tweaks_) settle_player_car(out);
     static const float shine = getenv("SR2_SHINE") ? float(atof(getenv("SR2_SHINE"))) : 0.0f;   // the cars' painted shine layer, F of its strength: left out (it veiled the paint, a grey box over the roof); SR2_SHINE=F brings it back
     // (Not the glows the game draws with a texture alpha too, alpha tested,
     // which the shine layer never is: the spectators' camera flashes, turned
     // their own way to face an outside camera, are actors, and went with it:
     // none was ever seen behind the car; the cars' own exhaust flames too)
-    if (shine != 1.0f)
+    if (sr2_tweaks_ && shine != 1.0f)
         for (R3DVertex& x : out.vertices)
             if ((x.flags & (R3D_CAR | R3D_ACTOR)) && (x.flags & (R3D_LUMINOUS | R3D_TEX_ALPHA)) == (R3D_LUMINOUS | R3D_TEX_ALPHA) &&
                 !(x.flags & R3D_ALPHA_TEST))
@@ -181,10 +181,10 @@ void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     link_previous(out);
     static const bool no_smooth = getenv("SR2_NO_SMOOTH") != nullptr, no_sync = getenv("SR2_NO_SYNC") != nullptr;
     auto t4b = clock::now();
-    if (!no_smooth) smooth_car_normals(out);
+    if (sr2_tweaks_ && !no_smooth) smooth_car_normals(out);
     auto t4c = clock::now();
-    if (!no_sync) sync_car_layers(out);
-    r3d_sr2_dust(out, viewport_instances_, texture_ram_);   // adds vertices: after the pairing
+    if (sr2_tweaks_ && !no_sync) sync_car_layers(out);
+    if (sr2_tweaks_) r3d_sr2_dust(out, viewport_instances_, texture_ram_);   // adds vertices: after the pairing
     auto t5 = clock::now();
     stage_ms_[0] = ms(t0, t1), stage_ms_[1] = ms(t1, t2), stage_ms_[2] = ms(t2, t3), stage_ms_[3] = ms(t3, t4), stage_ms_[4] = ms(t4, t4b), stage_ms_[5] = ms(t4b, t4c), stage_ms_[6] = ms(t4c, t5);
 }
@@ -1195,12 +1195,16 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
                 if (h[3] & 0x80) flags |= R3D_SMOOTH_U;
                 if (h[3] & 0x40) flags |= R3D_SMOOTH_V;
                 if (h[6] & 0x10000) flags |= R3D_LUMINOUS;
-                if (fixed_shading) flags |= R3D_FIXED_SHADE;
+                // (luminous and fixed shading: r3d.frag brightens them by the fixed shade and
+                // the ambient, as Step 1.5 boards do; Step 2.x ones do not (Supermodel). Kept
+                // for Sega Rally 2, whose look was tuned with it)
+                if (fixed_shading && (sr2_tweaks_ || !(h[6] & 0x10000))) flags |= R3D_FIXED_SHADE;
                 if (specular) flags |= R3D_SPECULAR;
                 if (tex_alpha) flags |= R3D_TEX_ALPHA;
                 flags |= ((h[6] >> 5) & 3) << R3D_SHININESS_SHIFT;
                 if (((h[6] >> 24) & 0x7F) == 2) flags |= R3D_INVERT_RGB;
                 if (h[4] & 0x80) flags |= R3D_TRANSLATOR;
+                if (!sun_clamp_ && alpha >= 0.999f) flags |= R3D_UNCLAMPED_SUN;
                 float fog = float((h[6] >> 11) & 0x1F) / 16.0f;
                 float spec_coef = float(h[0] >> 26) / 63.0f;
 

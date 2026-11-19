@@ -560,6 +560,9 @@ int main(int argc, char** argv) {
         printf("[video] light x%.2f on the sun and the ambient light\n", g_opt.light_gain);
     }
     R3DSceneBuilder builder;
+    builder.set_sr2_tweaks(is_srally2());
+    builder.set_sun_clamp(is_srally2());
+    if (!is_srally2()) renderer.set_world_contrast(0);
     builder.set_remove_letterbox(!g_opt.letterbox);
     TexturePack pack;
     // (save/clean_textures: the originals of the replaced textures, seen once and kept, so a car's livery
