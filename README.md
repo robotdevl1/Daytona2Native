@@ -98,6 +98,7 @@ sharp, about 30% lighter on the GPU than DLAA: the one to try first at 1440p, 4K
 - `SegaRally2.exe --help` lists the command-line options (`--aspect 21:9`, `--hud-centre`...).
 - Textures of your own: `--dump-textures` writes the game's to `out\textures\`; a redrawn one
   in `textures\` with the same name replaces it.
+- Daytona USA 2 Power Edition (experimental): building, keys and settings in [docs/DAYTONA2.md](docs/DAYTONA2.md).
 - [How it works](docs/ARCHITECTURE.md): the PowerPC to C++ recompiler and the hardware.
 - Other recompiled arcade games: [The Lost World](https://github.com/snicolast/LostWorldNative)
   and [Star Wars Trilogy](https://github.com/snicolast/StarWarsTrilogyNative).
