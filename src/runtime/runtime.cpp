@@ -142,17 +142,6 @@ double qpc_seconds() {
     return double(now.QuadPart) / double(freq.QuadPart);
 }
 
-Game g_game = Game::SRally2;
-
-Game detect_game(const std::string& data_dir) {
-    char name[32] = {};
-    if (FILE* f = fopen((data_dir + "/game.txt").c_str(), "r")) {
-        if (fscanf(f, "%31s", name) != 1) name[0] = 0;
-        fclose(f);
-    }
-    return strcmp(name, "dayto2pe") == 0 ? Game::Dayto2pe : Game::SRally2;
-}
-
 namespace {
 
 constexpr uint64_t CPU_HZ = 166666667;      // PowerPC 603ev at 166 MHz (Step 2.1). TODO: DEC and TB still tick every 4 cycles, as tuned for Lost World
@@ -257,8 +246,7 @@ static uint8_t g_c3_bank = 0;
 // bit 0 picks the half, bit 1 is a mirror. Its system call 0x16 turns the
 // program's bank b (0-7) into the hardware's (b & 3) * 4 + (b >> 2)
 static size_t bank_offset(uint32_t bank) {
-    if (g_game == Game::Dayto2pe) return size_t(bank >> 2) * 0x1000000 + size_t(bank & 1) * 0x800000;
-    return size_t(bank) * 0x800000;
+    return size_t(bank >> 2) * 0x1000000 + size_t(bank & 1) * 0x800000;
 }
 
 const uint8_t* rom_ptr(uint32_t a) {
@@ -272,7 +260,7 @@ const uint8_t* rom_ptr(uint32_t a) {
         size_t off = bank_offset(bank) + (a - 0xFF000000);
         return &g_banked[off % g_banked.size()];
     }
-    if (a >= 0xC3000000 && a < 0xC3800000 && g_game == Game::Dayto2pe && !g_banked.empty()) {
+    if (a >= 0xC3000000 && a < 0xC3800000 && !g_banked.empty()) {
         size_t off = bank_offset(g_c3_bank) + (a - 0xC3000000);
         return &g_banked[off % g_banked.size()];
     }
@@ -356,16 +344,7 @@ static uint8_t rtc_read(uint32_t a) {
     }
 }
 
-// Security board (315-5881 crypto chip) at 0xF01A0000. The game reads 112
-// bytes through the data register (0x1C, two bytes per word in its high half,
-// low byte first) and compares them with its copyright text at RAM 0x1B1E80
-// ("===== STAR WARS =====..."); a mismatch prints "not correct" and a screen
-// of numbers (fn_000A3600). The chip decrypts data stored on the board; here
-// it hands back the text the game expects. The first read after the address
-// registers (0x10/0x14) are written returns 0xFFFF.
-static bool g_security_first = true;
-static uint32_t g_security_pos = 0;
-
+// Security board (315-5881 crypto chip) at 0xF01A0000.
 // Daytona USA 2 Power Edition's board decrypts for real (crypt5881.cpp): the
 // program writes the encrypted words to the chip's RAM at 0xF0180000 (one
 // 16-bit word, big-endian, every 4 bytes), the start address at 0x10 and the
@@ -389,27 +368,9 @@ static uint8_t crypt_read(uint32_t a) {
     return 0;   // status (0x00): not busy
 }
 
-static uint8_t security_read(uint32_t a) {
-    if (g_game == Game::Dayto2pe) return crypt_read(a);
-    static uint8_t word[4] = {0xFF, 0xFF, 0, 0};
-    if (a == 0xF01A001C) {
-        if (g_security_first) {
-            g_security_first = false;
-            word[0] = word[1] = 0xFF;
-        } else {
-            uint32_t p = 0x1B1E80 + 2 * (g_security_pos++ % 0x38);
-            word[1] = rd8(p);       // byte stored first (bits 16-23)
-            word[0] = rd8(p + 1);   // then bits 24-31
-        }
-    }
-    if (a >= 0xF01A001C && a < 0xF01A0020) return word[a - 0xF01A001C];
-    if (a < 0xF01A0004) return 0;   // status: ready
-    return 0xFF;
-}
-
 uint8_t dev_read8(uint32_t a) {
     a = io_addr(a);
-    if ((a >> 8) == 0xF01A00) return security_read(a);
+    if ((a >> 8) == 0xF01A00) return crypt_read(a);
     if (a == 0xF0100018) return g_irq_state;
     if (a == 0xF0100014) return g_irq_enable;
     if (a == 0xF010001C) return 0xFF;
@@ -451,8 +412,7 @@ uint8_t dev_read8(uint32_t a) {
 
 void dev_write8(uint32_t a, uint8_t v) {
     a = io_addr(a);
-    if (a >= 0xF01A0010 && a < 0xF01A0018) { g_security_first = true; g_security_pos = 0; }
-    if (g_game == Game::Dayto2pe && (a >> 8) == 0xF01A00) {
+    if ((a >> 8) == 0xF01A00) {
         *dev_ptr(a) = v;
         if (a == 0xF01A0011) g_crypt.set_address(uint32_t(dev_ptr(0xF01A0010)[0] << 8 | v));   // the low half
         if (a == 0xF01A0019) {   // big-endian on the bus, the key byte-reversed
@@ -1091,7 +1051,7 @@ bool d2_eeprom_valid() {
 
 // The game thread, once a frame: the menu's changes
 void d2_apply_settings() {
-    if (g_game != Game::Dayto2pe || g_frame < kD2BootDone) return;
+    if (g_frame < kD2BootDone) return;
     std::vector<std::pair<int, uint8_t>> todo;
     {
         std::lock_guard<std::mutex> lock(g_d2_mutex);
@@ -1379,8 +1339,6 @@ static void attract_guard_frame() {
     g_game_over_menu = true;
 }
 
-static void trigger_frame(float shake);
-
 // The wheel's force feedback, from what the game asks of the drive board's
 // servo (drive_board.cpp): a force that turns the wheel, and a vibration.
 // For the pads (app_input.cpp) it becomes rumble: the vibration, and the
@@ -1406,40 +1364,6 @@ static void ffb_frame() {
     static float force = 0;
     force += 0.5f * (-f - force);
     wheel_set_force(std::clamp(force, -1.0f, 1.0f), shake);
-    trigger_frame(shake);
-}
-
-// The triggers' rumble (Xbox One / Series pads, app_input.cpp): each one
-// feels what its pedal does. The brake trembles while it slows the car,
-// harder the harder it brakes at speed; the accelerator trembles while the
-// wheels spin pulling away (full throttle, slow) and both carry the road's
-// bumps from the force feedback, as much as the pedal is pressed. From the
-// player's speed (0x22F3A8, m/s) and the pedals the game reads; nothing in
-// the attract
-static void trigger_frame(float shake) {
-    if (!is_srally2()) return;   // the player's speed below is Sega Rally 2's
-    constexpr uint32_t SPEED = 0x22F3A8;
-    static float prev_speed = 0, decel = 0;
-    uint32_t bits = rd32(SPEED);
-    float speed;
-    memcpy(&speed, &bits, 4);
-    if (!std::isfinite(speed) || speed < 0 || speed > 150) speed = 0;
-    // Slowing down in m/s per second, smoothed over a few frames
-    float d = (prev_speed - speed) * float(FRAME_HZ);
-    prev_speed = speed;
-    decel += 0.3f * (std::clamp(d, -40.0f, 40.0f) - decel);
-    if (g_in_attract) return;
-    float gas = std::clamp(float(g_inputs.accel) / 255.0f, 0.0f, 1.0f);
-    float brake = std::clamp(float(g_inputs.brake) / 255.0f, 0.0f, 1.0f);
-    float bumps = std::min(1.0f, shake * 2.5f);
-    float left = 0, right = 0;
-    if (brake > 0.05f && speed > 3.0f)
-        left = brake * std::min(1.0f, speed / 25.0f) * (0.2f + 0.8f * std::clamp(decel / 15.0f, 0.0f, 1.0f));
-    left = std::max(left, 0.7f * brake * bumps);
-    if (gas > 0.8f && speed < 14.0f) right = 0.45f * (gas - 0.8f) / 0.2f * (1.0f - speed / 14.0f);
-    right = std::max(right, 0.7f * gas * bumps);
-    if (left > g_trigger_rumble[0].load()) g_trigger_rumble[0] = left;
-    if (right > g_trigger_rumble[1].load()) g_trigger_rumble[1] = right;
 }
 
 void rt_event(Ctx& c) {
@@ -1475,48 +1399,6 @@ void rt_event(Ctx& c) {
                 fflush(stdout);
             }
             g_auto.apply(g_frame);
-            if (is_srally2()) {   // The rivals' detail. The game sorts the cars in view by their size on
-                // screen (fn_00015FA4: 0x225960 + 0xF0 the cars, + 0x110 the sizes) and
-                // draws them (fn_00013B90) with the first of four models whose size
-                // threshold (0xEB538: 0.09, 0.018, 0.0054, 0.0027) the car passes while
-                // fewer cars than its count (0xEB514: 2, 3, 4, 5) are drawn already: the
-                // full model (wheels that turn, its dust, the dark patch under it) only
-                // for two cars within some 30 m, a plain box of a car beyond, swapped in
-                // one frame. The thresholds are divided by 3 (the full car to some 90 m,
-                // where the swap is a few pixels), and every car drawn may be a full one.
-                // SR2_CAR_LOD=F: another factor (1: as the game). Only over the game's
-                // own values (written once the boot code has copied them to RAM)
-                static const float far_cars = [] {
-                    const char* e = getenv("SR2_CAR_LOD");
-                    float f = e ? float(atof(e)) : 3.0f;
-                    return f >= 1.0f ? f : 1.0f;
-                }();
-                static const uint32_t sizes[4] = {0x3DB851EB, 0x3C9374BD, 0x3BB0F27C, 0x3B30F27C}, counts[4] = {2, 3, 4, 5};
-                if (far_cars > 1.0f && rd32(0xEB538) == sizes[0] && rd32(0xEB53C) == sizes[1] && rd32(0xEB514) == counts[0] &&
-                    rd32(0xEB520) == counts[3]) {
-                    for (int i = 0; i < 4; i++) {
-                        float f;
-                        memcpy(&f, &sizes[i], 4);
-                        f /= far_cars;
-                        uint32_t w;
-                        memcpy(&w, &f, 4);
-                        wr32(0xEB538 + 4 * uint32_t(i), w);
-                        wr32(0xEB514 + 4 * uint32_t(i), counts[3]);
-                    }
-                }
-            }
-            if (is_srally2()) {   // DIFFICULTY (menu, --difficulty): bits 19-21 of the operator settings word, the
-                // EEPROM's copy in RAM (docs/game_ram.md). The game reads it at each new game
-                // (into 0x22CF18) and picks the time table's row with it. Only the RAM copy:
-                // the EEPROM keeps the operator's own setting
-                const int d = g_opt.difficulty;
-                if (d >= 0 && d <= 4) {
-                    constexpr uint32_t kSettings = 0x4A9D18, kMask = 0x00380000;
-                    uint32_t w = rd32(kSettings);
-                    uint32_t want = (w & ~kMask) | (uint32_t(d) << 19);
-                    if (w != want) wr32(kSettings, want);
-                }
-            }
             {   // SR2_POKE=ADDR=VALUE[@FROM[-TO]],...: a RAM word written every frame (from that frame on, or
                 // up to TO; finding the game's state, testing the achievements)
                 struct Poke { uint32_t addr, value; uint64_t from, to; };
@@ -1565,20 +1447,11 @@ void rt_event(Ctx& c) {
                     }
                 }
             }
-            if (is_srally2()) {
-                debug_time_frame();
-                attract_guard_frame();   // before the frame's picture is taken
-                g_in_attract = in_attract();
-                stats_frame();
-            }
-            // Sega Rally 2's picture is taken here. Other games' at the end of VBlank:
-            // what the screen shows. Daytona USA 2 rewrites its 2D layers in the VBlank
-            // interrupt (a line before this), some screens after clearing all four
-            // (the TEST menu's GAME ASSIGNMENTS): here they would be caught blank
-            if (is_srally2()) video_snapshot();
+            // The picture is taken at the end of VBlank (what the screen shows):
+            // Daytona USA 2 rewrites its 2D layers in the VBlank interrupt, some
+            // screens after clearing all four (the TEST menu's GAME ASSIGNMENTS)
             d2_apply_settings();
-            bool boot_done = !is_srally2() ? g_frame > kD2BootDone || g_boot_reveal.exchange(false)
-                           : g_arcade_entry ? arcade_entry_frame() : (g_frame % 4 == 0 && boot_logo_up()) || g_frame > 3000;
+            bool boot_done = g_frame > kD2BootDone || g_boot_reveal.exchange(false);
             if (g_boot_skip && boot_done) {
                 g_boot_skip = g_fast_idle = false;
                 g_sound.set_dsp_enabled(true);
@@ -1621,7 +1494,7 @@ void rt_event(Ctx& c) {
             break;
         }
         case 1:   // end of VBlank
-            if (!is_srally2()) video_snapshot();
+            video_snapshot();
             g_irq_state |= 0x0D;
             g_midi_pulses = 0;
             g_phase = 2;

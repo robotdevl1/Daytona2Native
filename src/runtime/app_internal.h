@@ -30,6 +30,7 @@ void poll_keyboard(HWND hwnd);
 bool poll_gamepads(HWND hwnd);   // true: a pad asked for the pause menu
 
 // app_files.cpp
+void enter_game_folder(int argc, char** argv);
 bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& sound_samples,
                    std::vector<uint8_t>& dsb_program, std::vector<uint8_t>& dsb_mpeg);
 void save_snapshot(const char* path, const R3DFrameState& state, const std::vector<uint8_t>& vram);

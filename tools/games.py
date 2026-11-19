@@ -1,5 +1,5 @@
 """What the tools need to know per ROM set (romtool.py writes the set's name to
-data/game.txt next to crom.bin; srally2 when it is missing)."""
+data/game.txt next to crom.bin)."""
 import os
 import struct
 
@@ -9,11 +9,6 @@ import struct
 # runtime_code: a function(ram) that writes into the RAM image the code the
 # program itself builds at run time (decrypted), so it is translated too.
 GAMES = {
-    # 0xFFF00000: bl 0xFFF01618 (PCI setup), bl 0xFFF018D0 (copy), ba 0x100
-    "srally2": dict(
-        title="Sega Rally 2",
-        boot_copies=[(0xFF800000, 0x00000000, 0x200000)],
-        extra_entries="extra_entries.txt"),
     # Sega's generic Step 2.x boot ROM: 0xFFF00100 probes for the MPC106
     # (0xFEC00000) or the MPC105, sets it up from a table, clears RAM
     # (0xFFF0365C) and copies 0x40000 words from 0xFFE00000 to RAM 0
@@ -58,4 +53,4 @@ def game_of(crom_path):
         name = open(p).read().strip()
         if name in GAMES:
             return name
-    return "srally2"
+    return "dayto2pe"

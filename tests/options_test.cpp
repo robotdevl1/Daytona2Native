@@ -21,7 +21,7 @@ static bool near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
 
 // Parses a list of arguments; returns whether the game would run
 static bool parse(Options& o, std::vector<const char*> args, int* code = nullptr, ExtraOption extra = nullptr) {
-    args.insert(args.begin(), "SegaRally2.exe");
+    args.insert(args.begin(), "Daytona2");
     int exit_code = -1;
     bool run = parse_options(o, int(args.size()), const_cast<char**>(args.data()), extra, exit_code);
     if (code) *code = exit_code;

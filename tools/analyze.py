@@ -31,7 +31,7 @@ RAM_VECTORS = list(range(0x100, 0x1500, 0x100))
 class Memory:
     """Fixed CROM at 0xFF800000 + RAM image rebuilt the same way the boot code does."""
 
-    def __init__(self, rom, game="srally2"):
+    def __init__(self, rom, game="dayto2pe"):
         self.rom = rom
         self.game = game
         self.ram = bytearray(RAM_SIZE)
@@ -102,7 +102,7 @@ def discover(mem):
                 heuristic.add(start)
     func_entries |= heuristic
     # Extra entries: those the runtime detected while running (out/missing.txt)
-    # and those added by hand (tools/extra_entries.txt).
+    # and those added by hand (tools/extra_entries_dayto2pe.txt).
     for extra in ("out/missing.txt", os.path.join(os.path.dirname(__file__), GAMES[mem.game]["extra_entries"])):
         if os.path.exists(extra):
             for line in open(extra):

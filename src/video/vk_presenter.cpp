@@ -192,7 +192,7 @@ bool VkPresenter::init(const char* title, int width, int height, bool with_ngx) 
     wc.hInstance = inst;
     wc.hIcon = LoadIconA(inst, MAKEINTRESOURCEA(1));  // res/app.rc
     wc.hCursor = LoadCursor(nullptr, IDC_CROSS);
-    wc.lpszClassName = "SegaRally2Native";
+    wc.lpszClassName = "Daytona2Native";
     RegisterClassA(&wc);
     RECT r{0, 0, width, height};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -222,7 +222,7 @@ bool VkPresenter::init(const char* title, int width, int height, bool with_ngx) 
     if (!check(volkInitialize(), "volkInitialize (is the Vulkan driver missing?)")) return false;
 
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.pApplicationName = "Sega Rally 2 Native";
+    app.pApplicationName = "Daytona USA 2 Native";
     app.apiVersion = VK_API_VERSION_1_3;
 #ifdef _WIN32
     std::vector<std::string> inst_names = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};

@@ -8,8 +8,7 @@ It is built on [Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Nati
 by snicolast: its recompiler, runtime, renderer and front end, extended for
 Daytona USA 2 (its kernel and system calls, banked ROM, the 315-5881
 security chip, its controls, its 2D and colours, its operator settings).
-Sega Rally 2 Native's own README is in [docs/SR2_README.md](docs/SR2_README.md);
-the licence and its additional terms are in [LICENSE](LICENSE).
+The licence and its additional terms are in [LICENSE](LICENSE).
 
 ## What works
 
@@ -24,12 +23,17 @@ colours match Supermodel's.
 
 You need your own ROM set, `dayto2pe.zip`. Python 3.10+, CMake 3.27+, Ninja,
 a C++20 compiler, a Vulkan 1.3 driver and SDL3's build dependencies
-(docs/LINUX.md).
+([docs/LINUX.md](docs/LINUX.md)).
 
 ```
-tools/build_dayto2pe.sh path/to/dayto2pe.zip   # the zip only the first time
-cd dayto2pe && ./Daytona2
+./build.sh path/to/dayto2pe.zip   # the zip only the first time (default: roms/dayto2pe.zip)
+./Daytona2
 ```
+
+The project's folder is the game's folder: `build.sh` extracts the ROM to
+`data/` and puts `Daytona2` here, and the game keeps its settings and EEPROM
+in `save/` and its captures in `out/` (all ignored by git). Started from
+elsewhere (`~/src/Daytona2Native/Daytona2`), it finds its folder by itself.
 
 Keys, the menu, the settings and the picture options:
 [docs/DAYTONA2.md](docs/DAYTONA2.md).

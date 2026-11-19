@@ -1,24 +1,24 @@
-# Data extracted from the ROM: never committed or distributed
-data/
+# The run folder is the project's folder: the program and what it reads and
+# writes next to it. The ROM and anything extracted from it are never
+# committed or distributed
+/Daytona2
+/data/
+/save/
+/out/
+/achievements/
+/roms/
+*.zip
 build/
-out/
+dist/
 __pycache__/
 *.pyc
-SegaRally2.exe
-save/
-/achievements/
 *.dll
 *.spv
 third_party/ngx/
 third_party/downloads/
+third_party/menu/
 # Jurassic Park font: free for personal use, not redistributed
 third_party/fonts/Jurassic_Park.ttf
-third_party/menu/
-
-# The ROM
-*.zip
-/SegaRally2
-dist/
-
-# Daytona USA 2 Power Edition run folder (data, save, out, the binary)
-/dayto2pe/
+# The reference emulator (docs/DAYTONA2_TECH.md, Testing)
+/supermodel/
+/supermodel-*/

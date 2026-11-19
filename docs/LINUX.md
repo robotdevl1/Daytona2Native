@@ -1,12 +1,12 @@
 # Linux
 
-The game builds and runs natively on Linux (x86-64): the same recompiled
-code and Vulkan renderer, with SDL3 for the window, the sound and the
+The game builds and runs natively on Linux (x86-64): the recompiled code
+and the Vulkan renderer, with SDL3 for the window, the sound and the
 controls. Tested on Arch Linux (Wayland, Intel and Mesa).
 
 ## Build
 
-You need your own `srally2.zip`, as on Windows, and:
+You need your own `dayto2pe.zip` and:
 
 - Python 3.10 or later, CMake 3.27 or later, Ninja (or make), GCC or clang with C++20
 - the development headers SDL builds its window and sound against. SDL
@@ -18,42 +18,22 @@ You need your own `srally2.zip`, as on Windows, and:
 Then:
 
 ```
-./build.sh ~/roms/srally2.zip   # the zip only the first time: it is extracted into data/
-./SegaRally2
+./build.sh ~/roms/dayto2pe.zip   # the zip only the first time: it is extracted into data/
+./Daytona2
 ```
 
-Run it from the project's folder: it reads `res/`, `textures/`, `data/` and
-`third_party/fonts/` there and writes `save/`.
-
-## A build for another machine
-
-A rolling distribution (Arch, Tumbleweed) has a newer glibc than most, and a
-program built there asks for it. `tools/build_portable_linux.sh` builds in an
-Ubuntu 24.04 container instead (Docker or Podman), so the game needs glibc
-2.38 or newer (Fedora 39, Ubuntu 24.04, Bazzite and later), and
-packages it with what it reads:
-
-```
-tools/build_portable_linux.sh ~/roms/srally2.zip
-```
-
-Copy `dist/SegaRally2Native-linux/` (or `dist/SegaRally2Native-linux.tar.gz`)
-over and start `sega-rally-2.sh`. The package holds your ROM's data and the
-program recompiled from it: it is for your own use, not for sharing.
-
-To add it to Steam (Game Mode on a Steam Deck or Bazzite): Steam, Add a Game,
-Add a Non-Steam Game, Browse, pick `sega-rally-2.sh`. Leave Proton off: it is a
-Linux program.
+It reads `res/`, `textures/`, `data/` and `third_party/fonts/` in the
+project's folder and writes `save/` and `out/` there. Started from another
+folder it changes to its own first.
 
 ## What is different from Windows
 
-- **No splash video**: the logo picture is shown instead (Media Foundation
-  plays the video on Windows).
+The code still builds for Windows (CMake with MSVC or clang), as Sega Rally 2
+Native did, but only Linux is built and tested here.
+
 - **No DLAA / DLSS**: NVIDIA's NGX libraries for Linux are not used.
   Anti-aliasing is MSAA. Ray tracing works on any GPU whose driver offers ray
   queries (RADV on RX 6000 and newer, NVIDIA RTX, Intel Arc).
-- **UPDATE NOW** in the news window opens the GitHub page in the browser:
-  pull and run `build.sh` again. The news itself is fetched with `curl`.
 - The menus' text is drawn with stb_truetype (GDI on Windows) from the same
   fonts, measured the way GDI measures, so the layout is the same.
 - Gamepads and wheels are read by SDL as on Windows. A keyboard or mouse that

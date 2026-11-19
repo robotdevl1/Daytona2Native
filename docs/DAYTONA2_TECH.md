@@ -19,32 +19,39 @@ finished yet: every race so far ended with the time running out.
 
 ## Build
 
-- `tools/build_dayto2pe.sh [roms/dayto2pe.zip]` (the zip only the first time)
-  1. `tools/romtool.py` extracts the ROM to `dayto2pe/data/`, recognising the
-     set by its chips' CRCs and writing `data/game.txt` (`dayto2pe`).
-  2. `tools/recomp.py data/crom.bin build/gen_dayto2pe` translates the
-     PowerPC code to C++ (per-game settings in `tools/games.py`; functions
-     only reached through pointers in `tools/extra_entries_dayto2pe.txt`).
-  3. CMake builds `build/dayto2pe` with `GEN_DIR` set to that folder.
-  4. The program, `SegaRally2`, is copied to `dayto2pe/Daytona2`.
+- `./build.sh [roms/dayto2pe.zip]` (the zip only the first time)
+  1. `tools/romtool.py` extracts the ROM to `data/`, recognising the set by
+     its chips' CRCs and writing `data/game.txt` (`dayto2pe`; the script
+     stops if it is anything else).
+  2. `tools/recomp.py data/crom.bin build/gen` translates the PowerPC code
+     to C++ (the set's settings in `tools/games.py`; functions only reached
+     through pointers in `tools/extra_entries_dayto2pe.txt`).
+  3. CMake builds `build/` with `GEN_DIR` set to `build/gen`.
+  4. The program, `build/Daytona2`, is copied to `./Daytona2`; then the unit
+     tests are built and run (`ctest`).
 - For a change to the runtime only (`src/`):
-  `cmake --build build/dayto2pe --target SegaRally2 && cp build/dayto2pe/SegaRally2 dayto2pe/Daytona2`.
+  `cmake --build build --target Daytona2 && cp build/Daytona2 .`.
   Re-run the whole script after a change to `tools/` (the analysis or the
   translation).
-- `dayto2pe/` (ignored by git) holds the extracted ROM (`data/`), the EEPROM
-  (`save/eeprom.bin`), the captures (`out/`), and links to `res/` and
-  `third_party/`.
-- The runtime knows the game from `g_game` (`Game::Dayto2pe`) and
-  `is_srally2()`. Everything tuned for Sega Rally 2 (its RAM hooks, HD HUD,
-  achievements, scene fixes, picture defaults) is behind that. Sega Rally 2
-  is no longer built or tested here: that code can be removed when it is in
-  the way (PROMPT.md).
+- The project's folder is the run folder. Ignored by git: the extracted ROM
+  (`data/`), `Daytona2`, the settings and EEPROM (`save/`), the captures and
+  dumps (`out/`), `roms/`, `build/`. Every path the program uses is relative
+  to it; started from another folder, the program changes to its own folder
+  when `data/crom.bin` is there and not in the current one
+  (`enter_game_folder`, `app_files.cpp`; not with `--data` or `--rom`).
+- Sega Rally 2 is gone from this repository: the game detection
+  (`g_game`, `is_srally2()`), its ROM set, build scripts, HD HUD and livery
+  textures and their tools were removed on 2026-11-19. Code tuned for Sega
+  Rally 2 that Daytona turns off by its settings is still there (the HD
+  HUD's `Pack2D`, the liveries' `TexturePack`, the dust, `stats.cpp` and the
+  achievements, the news and update check, the splash video): it can be
+  removed when it is in the way (PROMPT.md).
 
 ## What differs from Sega Rally 2
 
 | | Sega Rally 2 | Daytona USA 2 PE | Where |
 |---|---|---|---|
-| ROM set | `srally2` | `dayto2pe`, recognised by CRC | `tools/romtool.py` (writes `data/game.txt`) |
+| ROM set | `srally2` | `dayto2pe`, recognised by CRC | `tools/romtool.py` (writes `data/game.txt`, which `build.sh` checks) |
 | Board | Model 3 Step 2.0 | Step 2.1 | |
 | Boot | copies 2 MB of the CROM to RAM | Sega's generic boot ROM: 1 MB from `0xFFE00000` | `tools/games.py` |
 | Program | runs as is | a small kernel: MMU (identity mapped), system calls, `rfi` into the program at `0x1540` | `rt_rfi`, `rt_sc`, `exception()` |
@@ -297,7 +304,7 @@ At run time:
     select, 3200 the load, 3800 the rolling start.
   - GAME ASSIGNMENTS: `test@300`, then `service` 8 times every 20 frames
     from 360, then `test@540` (the arrow starts on EXIT).
-- **Supermodel 0.4** is in `dayto2pe/supermodel-0.4-*/`, its NVRAM patched
+- **Supermodel 0.4** is in `supermodel-0.4-*/` (ignored by git), its NVRAM patched
   to LINK ID SINGLE (or it loops on "network board not present"). It is the
   reference for the picture. To capture it: run it under XWayland
   (`SDL_VIDEODRIVER=x11`) and read its window with `XGetImage`; to press its
@@ -321,8 +328,8 @@ At run time:
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
   Not looked at yet.
 - The sun clamp is set per game, not decoded from the JTAG mode word.
-- Daytona's ROM is not read from the zip directly (`rom_zip.cpp` knows only
-  `srally2`).
+- Daytona's ROM is not read from the zip directly (`rom_zip.cpp`, `--rom`,
+  still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/`.
 
 ## Next
 

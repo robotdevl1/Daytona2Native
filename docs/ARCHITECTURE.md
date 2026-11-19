@@ -1,10 +1,11 @@
 # Native port architecture
 
-Goal: a PC executable that runs the original logic of Star Wars Trilogy
-translated to C++, with its own engine for graphics, sound and controls. The
-game still needs your `srally2.zip` to load its data; the repository never
-contains ROM data (`data/` is in `.gitignore`). The code base is the finished
-Lost World port (Model 3 Step 1.5); this file lists what changed for Step 2.1.
+Inherited from Sega Rally 2 Native (whose own notes, written on Star Wars
+Trilogy and Lost World, are kept as they were below the pipeline): a PC
+executable that runs the original logic translated to C++, with its own
+engine for graphics, sound and controls. The game needs your `dayto2pe.zip`
+to load its data; the repository never contains ROM data (`data/` is in
+`.gitignore`). What is Daytona's own is in `DAYTONA2_TECH.md`.
 
 ## Original hardware (Model 3 Step 2.1) and what changes from Lost World
 
@@ -43,10 +44,11 @@ Lost World port (Model 3 Step 1.5); this file lists what changed for Step 2.1.
 ## Pipeline
 
 ```
-srally2.zip ──romtool.py──▶ data/*.bin   (SegaRally2.exe also reads the zip directly: rom_zip.cpp)
+dayto2pe.zip ──romtool.py──▶ data/*.bin, data/game.txt
 data/crom.bin ──analyze.py──▶ out/listing.asm, functions.txt, report.txt
               ──recomp.py──▶ build/gen/*.cpp  (one C++ function per PPC function)
-gen/*.cpp + runtime/ (memory, Real3D, SCSP, input) ──CMake/MSVC──▶ SegaRally2.exe
+build/gen/*.cpp + src/ (memory, Real3D, SCSP, input) ──CMake──▶ build/Daytona2 ──▶ ./Daytona2
+(build.sh runs all of it)
 ```
 
 ## Status

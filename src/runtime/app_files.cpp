@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -170,7 +171,7 @@ void save_bmp(const char* path, const uint32_t* px, int w, int h) {
     fclose(f);
 }
 
-// The folder of SegaRally2.exe, with its trailing backslash
+// The folder of the program, with its trailing slash
 static std::string exe_folder() {
     char path[MAX_PATH];
     DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
@@ -185,10 +186,25 @@ static std::string full_path(const std::string& path) {
 }
 
 
-// Loads the ROM from the first of: --rom or SR2_ROM_ZIP (srally2.zip read
-// directly), --data, data\ in the current folder or next to the exe (what
-// build.bat extracts), srally2.zip next to the exe or in the current folder.
-// If none is there, says where it looked and how to give the path
+// Started from another folder (dayto2pe/Daytona2, or a desktop launcher):
+// everything the game reads and writes (data/, save/, out/, res/,
+// third_party/fonts, textures/) is relative to the project's folder, where
+// build.sh puts the program. So with no data/ here and one next to the
+// program, the program's folder becomes the current one
+void enter_game_folder(int argc, char** argv) {
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "--data") == 0 || strcmp(argv[i], "--rom") == 0) return;   // paths given: as they are
+    std::string exe = exe_folder();
+    if (exe.empty() || file_exists("data/crom.bin") || !file_exists(exe + "data/crom.bin")) return;
+    std::error_code ec;
+    std::filesystem::current_path(exe, ec);
+    if (!ec) printf("Folder: %s\n", exe.c_str());
+}
+
+// Loads the ROM from the first of: --rom or SR2_ROM_ZIP (a zip read
+// directly; Sega Rally 2's layout only), --data, data/ in the current folder
+// or next to the program (what build.sh extracts). If none is there, says
+// where it looked and how to build it
 bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& sound_samples,
                           std::vector<uint8_t>& dsb_program, std::vector<uint8_t>& dsb_mpeg) {
     std::string zip = g_opt.rom_zip;
@@ -217,28 +233,19 @@ bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& so
                     // epr-21119: say so here, not with the game's own
                     // FAILED FEEDBACK LEVER INITIALIZE
                     std::string msg =
-                        "The ROM in " + full_path(d) + " has no drive_program.bin (epr-21119.ic8, the force\n"
-                        "feedback board of the joystick). Without it the game stops at FAILED FEEDBACK LEVER\n"
-                        "INITIALIZE.\n\n"
-                        "Your srally2.zip is probably an older set that lacks that chip. Get a current,\n"
-                        "complete srally2.zip (Rev. A), put it next to build.bat and run build.bat again.";
+                        "The ROM in " + full_path(d) + " has no drive_program.bin (the drive board's\n"
+                        "program, for the wheel's force feedback).\n\n"
+                        "Extract it again from a complete dayto2pe.zip: delete data/ and run\n"
+                        "  ./build.sh path/to/dayto2pe.zip";
                     fprintf(stderr, "%s\n", msg.c_str());
-                    if (!g_opt.headless) MessageBoxA(nullptr, msg.c_str(), "Sega Rally 2 Native", MB_OK | MB_ICONERROR);
+                    if (!g_opt.headless) MessageBoxA(nullptr, msg.c_str(), "Daytona USA 2 Native", MB_OK | MB_ICONERROR);
                     return false;
                 }
                 printf("ROM: %s\n", d.c_str());
                 return true;
             }
-            missing(d + "\\crom.bin");
+            missing(d + "/crom.bin");
         }
-        if (g_opt.data_dir == "data")
-            for (const std::string& z : {exe_folder() + "srally2.zip", std::string("srally2.zip")}) {
-                if (file_exists(z)) {
-                    zip = z;
-                    break;
-                }
-                missing(z);
-            }
     }
     std::string error;
     if (!zip.empty()) {
@@ -257,13 +264,13 @@ bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& so
         }
         error = "Cannot load the ROM: " + error + ".\n";
     } else {
-        error = "Cannot find the Star Wars Trilogy ROM (srally2.zip). Looked in:\n";
+        error = "Cannot find the extracted ROM (data/crom.bin). Looked in:\n";
         for (const std::string& l : looked) error += "  " + l + "\n";
     }
-    error += "\nPut srally2.zip next to SegaRally2.exe, or give its path with\n"
-             "  SegaRally2.exe --rom D:\\roms\\srally2.zip\n"
-             "or in the SR2_ROM_ZIP environment variable.";
+    error += "\nBuild the game from your dayto2pe.zip first:\n"
+             "  ./build.sh path/to/dayto2pe.zip\n"
+             "or give the folder of an extracted ROM with --data DIR.";
     fprintf(stderr, "%s\n", error.c_str());
-    if (!g_opt.headless) MessageBoxA(nullptr, error.c_str(), "Sega Rally 2 Native", MB_OK | MB_ICONERROR);
+    if (!g_opt.headless) MessageBoxA(nullptr, error.c_str(), "Daytona USA 2 Native", MB_OK | MB_ICONERROR);
     return false;
 }

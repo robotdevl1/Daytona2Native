@@ -159,7 +159,7 @@ const Entry* find(const char* name) {
 
 void print_usage(FILE* out) {
     fprintf(out,
-            "Usage: SegaRally2.exe [options]\n"
+            "Usage: Daytona2 [options]\n"
             "  no options: main menu and a Vulkan window at real speed (Esc pauses,\n"
             "              F11 or Alt+Enter full screen)\n");
     for (const Entry& e : table()) {
