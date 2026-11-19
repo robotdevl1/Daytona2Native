@@ -108,6 +108,25 @@ void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     auto t1 = clock::now();
     world_.track(viewport_instances_, out);
     auto t2 = clock::now();
+    // A frame no Real3D could draw (some 16000 polygons a frame at 60 Hz;
+    // Daytona USA 2's attract draws 20000) is the game loading the GPU's
+    // memories while it boots: Daytona USA 2's power-on tests leave 336739
+    // polygons of their patterns for a frame or two. Drawn, it held an Intel
+    // HD 620 long enough at 4x MSAA for the driver to reset the GPU and kill
+    // the program. Left out, as Supermodel stops at the end of a garbage model
+    constexpr size_t kMaxPolygons = 150000;
+    if (out.polygons > kMaxPolygons) {
+        static int reported = 0;
+        if (reported++ < 4)
+            printf("[video] frame %llu: %zu polygons, not drawn (the game is loading the 3D hardware)\n",
+                   (unsigned long long)out.frame, out.polygons);
+        out.vertices.clear();
+        out.viewports.clear();
+        out.backs.clear();
+        out.polygons = 0;
+        keys_.clear();
+        viewport_instances_.clear();
+    }
     // Draw order: priority 0..3, list order within a priority
     std::stable_sort(out.viewports.begin(), out.viewports.end(),
                      [](const R3DViewport& a, const R3DViewport& b) { return a.priority < b.priority; });
