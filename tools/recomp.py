@@ -60,7 +60,11 @@ class FuncGen:
         self.entries = entries
         self.jt = jumptables
         self.entry = entry
+        self.local_calls = GAMES[mem.game].get("local_calls", set())
         self.body = self._collect()
+        # (analyze.py, games.py: local_calls) the return points of the local
+        # calls in this function, where its plain blr may go back to
+        self.local_returns = sorted(a + 4 for a in self.body if a in self.local_calls)
         self.targets = None
         self.labels = set()
         self.lines = []
@@ -77,7 +81,7 @@ class FuncGen:
                 seen[a] = ins
                 if ins.mnem == ".word":
                     break
-                if ins.branch is not None and not ins.call:
+                if ins.branch is not None and (not ins.call or a in self.local_calls):
                     work.append(ins.branch)
                 if a in self.jt:
                     work.extend(self.jt[a])
@@ -182,6 +186,9 @@ class FuncGen:
 
         # ---- branches ----
         if op == 18:
+            if w & 1 and a in self.local_calls:
+                self.labels.add(a + 4)
+                return [f"c.lr = 0x{a + 4:08X};", self.goto(ins.branch, a)]
             if w & 1:
                 return [f"c.lr = 0x{a + 4:08X};", self.call(ins.branch, a)]
             return [self.goto(ins.branch, a)]
@@ -204,6 +211,9 @@ class FuncGen:
                         act = f"{{ uint32_t t = c.lr; c.lr = 0x{a + 4:08X}; rt_call(c, t); }}"
                     elif a in self.jt:   # a computed jump (analyze.py: constant_lr, computed_lr)
                         act = self.switch_lr(a)
+                    elif self.local_returns:   # back to a local call, or a return (games.py: local_calls)
+                        cases = [f"case 0x{t:08X}u: {self.goto(t, a)}" for t in self.local_returns]
+                        act = "switch (c.lr) { " + " ".join(cases) + " default: return; }"
                     else:
                         act = "return;"
                 else:

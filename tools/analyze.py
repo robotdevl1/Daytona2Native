@@ -174,6 +174,8 @@ def discover(mem):
                 break
             continue
 
+    # A local call's target is part of its function, whatever else found it
+    func_entries -= {insns[a].branch for a in GAMES[mem.game].get("local_calls", ()) if a in insns}
     return dict(insns=insns, entries=func_entries, callers=callers, heuristic=heuristic,
                 outside=outside, indirect=indirect, jumptables=jumptables)
 
@@ -305,6 +307,88 @@ def computed_lr(mem, a):
     return [(base + m * n) & 0xFFFFFFFF for n in range(1, 5)]
 
 
+def absolute_jump_table(mem, a):
+    """A bctr through a table of absolute addresses: "lis rB,hi ; addi rB,rB,lo
+    ; lwzx rT,rB,rI ; mtctr rT ; bctr", rI = index * 4. The index range from
+    "cmpwi rN,MIN" and "cmpwi rN,MAX" before it (the index clamped, and
+    maybe negative: Battle on the Edge's fn_000085B0 switches on a signed
+    character, -0x61 to 0x20, through the table at 0xAA934), else from the
+    table's start up to the first word that is not code near the bctr.
+    The targets, or []."""
+    seq = [mem.r32(a - 4 * k) for k in range(1, 5)]
+    mtctr, lwzx, lo, hi = seq
+    if mtctr & 0xFC1FFFFF != 0x7C0903A6:
+        return []
+    rt = (mtctr >> 21) & 31
+    if lwzx >> 26 != 31 or (lwzx >> 1) & 0x3FF != 23 or (lwzx >> 21) & 31 != rt:
+        return []
+    ra, ri = (lwzx >> 16) & 31, (lwzx >> 11) & 31
+    rb = (lo >> 21) & 31
+    if rb == ri:
+        ri = ra
+    if lo >> 26 != 14 or rb not in (ra, (lwzx >> 11) & 31) or (lo >> 16) & 31 != rb:
+        return []
+    if hi >> 26 != 15 or (hi >> 21) & 31 != rb or (hi >> 16) & 31:
+        return []
+    base = (((hi & 0xFFFF) << 16) + sx(lo & 0xFFFF, 16)) & 0xFFFFFFFF
+    near = lambda t: t % 4 == 0 and abs(t - a) <= 0x1000 and mem.valid(t)   # noqa: E731
+    bounds = []
+    for k in range(5, 20):   # cmpwi crN, rX, imm (rX the index before it is scaled)
+        w = mem.r32(a - 4 * k)
+        if w >> 26 == 11:
+            bounds.append(sx(w & 0xFFFF, 16))
+    if len(bounds) >= 2:
+        first, last = min(bounds[:2]), max(bounds[:2])
+        if last - first > 1024:
+            return []
+        targets = [mem.r32(base + 4 * n) for n in range(first, last + 1) if mem.valid(base + 4 * n)]
+        return targets if targets and all(near(t) for t in targets) else []
+    targets = []
+    for n in range(256):
+        if not mem.valid(base + 4 * n) or not near(mem.r32(base + 4 * n)):
+            break
+        targets.append(mem.r32(base + 4 * n))
+    return targets
+
+
+def table_lr(mem, a):
+    """A blr that jumps through a table of absolute addresses: "rlwinm rI,rN,2
+    ; lis rB,hi ; addi rB,rB,lo ; lwzx rL,rI,rB ; [twi] ; mtlr rL ; blr".
+    Daytona USA 2 (Battle on the Edge)'s fn_00008AAC handles a string's control
+    characters this way (the table at 0xAA9B8): taken as a return, it left
+    without restoring r28-r31. The targets: the table's words up to the first
+    that is not code within 0x400 bytes of the blr, or []."""
+    seq = [mem.r32(a - 4 * k) for k in range(1, 7)]
+    for i, w in enumerate(seq):
+        if w & 0xFC1FFFFF == 0x7C0803A6:   # mtlr rL
+            rl = (w >> 21) & 31
+            rest = [x for x in seq[i + 1:] if x >> 26 != 3]   # (twi: a trap the program never takes)
+            break
+    else:
+        return []
+    if len(rest) < 3:
+        return []
+    lwzx, lo, hi = rest[0], rest[1], rest[2]
+    if lwzx >> 26 != 31 or (lwzx >> 1) & 0x3FF != 23 or (lwzx >> 21) & 31 != rl:
+        return []
+    ra, rb = (lwzx >> 16) & 31, (lwzx >> 11) & 31
+    rt = (lo >> 21) & 31
+    if lo >> 26 != 14 or rt not in (ra, rb) or (lo >> 16) & 31 != rt:
+        return []
+    if hi >> 26 != 15 or (hi >> 21) & 31 != rt or (hi >> 16) & 31:
+        return []
+    base = (((hi & 0xFFFF) << 16) + sx(lo & 0xFFFF, 16)) & 0xFFFFFFFF
+    targets = []
+    for n in range(256):
+        if not mem.valid(base + 4 * n):
+            break
+        t = mem.r32(base + 4 * n)
+        if t % 4 or abs(t - a) > 0x400 or not mem.valid(t):
+            break
+        targets.append(t)
+    return targets
+
+
 def looks_like_function(mem, t, built_at=None):
     """Plausible function start: aligned, within the code copied to RAM,
     and right after a function end (blr, b, rfi or padding).
@@ -332,6 +416,7 @@ def looks_like_function(mem, t, built_at=None):
 
 def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables):
     word = mem.r32
+    local_calls = GAMES[mem.game].get("local_calls", set())
     while work:
         a = work.pop()
         while mem.valid(a) and a not in insns:
@@ -342,7 +427,7 @@ def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables
             if ins.branch is not None:
                 t = ins.branch
                 if mem.valid(t):
-                    if ins.call:
+                    if ins.call and a not in local_calls:
                         func_entries.add(t)
                         callers[t].add(a)
                     work.append(t)
@@ -350,7 +435,7 @@ def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables
                     outside[t] += 1
             if ins.indirect and not ins.call and not ins.cond and ins.mnem.startswith("bctr"):
                 indirect.append(a)
-                tg = jump_table(mem, insns, a)
+                tg = jump_table(mem, insns, a) or absolute_jump_table(mem, a)
                 jumptables[a] = tg
                 work.extend(tg)
             if ins.mnem == "blr" and a not in jumptables:
@@ -361,7 +446,7 @@ def _walk(mem, work, insns, func_entries, callers, outside, indirect, jumptables
                     callers[t].add(a)
                     work.append(t)
                 else:
-                    tg = [t for t in computed_lr(mem, a) if mem.valid(t)]
+                    tg = [t for t in computed_lr(mem, a) or table_lr(mem, a) if mem.valid(t)]
                     if tg:
                         jumptables[a] = tg   # jumps inside the function
                         work.extend(tg)

@@ -68,11 +68,13 @@ void rt_trace(Ctx& c, uint32_t fn) {
     }
     auto it = g_trace_hits.find(fn);
     if (it == g_trace_hits.end()) return;   // filter collision
-    // Full detail only for 3 calls: the first ones, or the first from frame LW_TRACE_FROM on
+    // Full detail only for 3 calls (LW_TRACE_MAX): the first ones, or the first
+    // from video frame LW_TRACE_FROM on
     static const uint64_t from = getenv("LW_TRACE_FROM") ? strtoull(getenv("LW_TRACE_FROM"), nullptr, 10) : 0;
+    static const int max_shown = getenv("LW_TRACE_MAX") ? atoi(getenv("LW_TRACE_MAX")) : 3;
     static std::map<uint32_t, int> shown;
     ++it->second;
-    if (g_video_frame < from || ++shown[fn] > 3) return;
+    if (g_video_frame < from || ++shown[fn] > max_shown) return;
     printf("[trace] fn_%08X lr=%08X frame %llu\n", fn, c.lr, (unsigned long long)g_video_frame);
     for (int i = 0; i < 32; i++) printf("  r%-2d=%08X%s", i, c.r[i], i % 4 == 3 ? "\n" : "");
     for (int i = 3; i <= 10; i++) {
@@ -240,12 +242,15 @@ uint8_t* dev_ptr(uint32_t a) {
 // its bank the inverted low nibble of the byte written at 0xC3800000
 static uint8_t g_c3_bank = 0;
 
-// Where an 8 MB bank (the hardware's number, 0-15) starts in g_banked. Sega
-// Rally 2: one after the other. Daytona USA 2's board decodes 32 MB per group
-// of four chips (bank bits 3-2), of which its 32 Mbit chips fill 16 MB: bank
-// bit 0 picks the half, bit 1 is a mirror. Its system call 0x16 turns the
-// program's bank b (0-7) into the hardware's (b & 3) * 4 + (b >> 2)
+// Where an 8 MB bank (the hardware's number, 0-15) starts in g_banked. The
+// board decodes 32 MB per group of four chips (bank bits 3-2). Power
+// Edition's 32 Mbit chips fill 16 MB of it: bank bit 0 picks the half, bit 1
+// is a mirror, and romtool.py packs the groups 16 MB apart (64 MB). Battle on
+// the Edge's banked CROM (128 MB) is extracted as the board decodes it, its
+// half-filled groups mirrored: bank b at b * 8 MB. The system call 0x16 turns
+// the program's bank b (0-7) into the hardware's (b & 3) * 4 + (b >> 2)
 static size_t bank_offset(uint32_t bank) {
+    if (g_banked.size() > 0x4000000) return size_t(bank) * 0x800000;
     return size_t(bank >> 2) * 0x1000000 + size_t(bank & 1) * 0x800000;
 }
 
@@ -345,19 +350,28 @@ static uint8_t rtc_read(uint32_t a) {
 }
 
 // Security board (315-5881 crypto chip) at 0xF01A0000.
-// Daytona USA 2 Power Edition's board decrypts for real (crypt5881.cpp): the
+// Daytona USA 2's board decrypts for real (crypt5881.cpp): the
 // program writes the encrypted words to the chip's RAM at 0xF0180000 (one
 // 16-bit word, big-endian, every 4 bytes), the start address at 0x10 and the
 // sequence key at 0x18 (byte-reversed), then reads the stream at 0x1C. It
 // checks what comes back every frame and stops when it is wrong
-constexpr uint32_t kDayto2peKey = 0x29222CC4;   // 317-5045-COM (MAME)
+// The chip's key (MAME): Power Edition 0x29222CC4, Battle on the Edge
+// 0x29250E16 (data/game.txt names the set)
+static uint32_t crypt_key() {
+    char name[32] = {};
+    if (FILE* f = fopen((g_data_dir + "/game.txt").c_str(), "r")) {
+        if (fscanf(f, "%31s", name) != 1) name[0] = 0;
+        fclose(f);
+    }
+    return strcmp(name, "daytona2") == 0 ? 0x29250E16 : 0x29222CC4;
+}
 static Crypt5881 g_crypt;
 static uint8_t crypt_read(uint32_t a) {
     static bool init = false;
     static uint16_t v = 0;
     if (!init) {
         init = true;
-        g_crypt.init(kDayto2peKey, [](uint32_t n) {
+        g_crypt.init(crypt_key(), [](uint32_t n) {
             const uint8_t* p = dev_ptr(0xF0180000 + 4 * (n & 0x7FFF));
             return uint16_t(p[0] << 8 | p[1]);
         });

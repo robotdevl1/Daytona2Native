@@ -186,17 +186,18 @@ static std::string full_path(const std::string& path) {
 }
 
 
-// Started from another folder (dayto2pe/Daytona2, or a desktop launcher):
-// everything the game reads and writes (data/, save/, out/, res/,
-// third_party/fonts, textures/) is relative to the project's folder, where
-// build.sh puts the program. So with no data/ here and one next to the
-// program, the program's folder becomes the current one
+// Started from another folder (a desktop launcher, or the project's folder
+// for daytona2/Daytona2): everything the game reads and writes (data/,
+// save/, out/, res/, third_party/fonts, textures/) is relative to the
+// program's run folder, where build.sh puts it next to its data/. So with a
+// data/ next to the program, the program's folder becomes the current one
 void enter_game_folder(int argc, char** argv) {
     for (int i = 1; i < argc; i++)
         if (strcmp(argv[i], "--data") == 0 || strcmp(argv[i], "--rom") == 0) return;   // paths given: as they are
     std::string exe = exe_folder();
-    if (exe.empty() || file_exists("data/crom.bin") || !file_exists(exe + "data/crom.bin")) return;
+    if (exe.empty() || !file_exists(exe + "data/crom.bin")) return;
     std::error_code ec;
+    if (std::filesystem::equivalent(exe, ".", ec)) return;
     std::filesystem::current_path(exe, ec);
     if (!ec) printf("Folder: %s\n", exe.c_str());
 }

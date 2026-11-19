@@ -2,6 +2,7 @@
 # writes next to it. The ROM and anything extracted from it are never
 # committed or distributed
 /Daytona2
+/daytona2/
 /data/
 /save/
 /out/

@@ -1,7 +1,8 @@
-"""Extracts the memory regions of the Model 3 Step 2.1 ROM set from the original
+"""Extracts the memory regions of a Daytona USA 2 ROM set (Model 3 Step 2.1) from the original
 zip, without modifying it. Writes flat binaries to data/ and the set's name to
 data/game.txt. The set is recognised by its chips' CRCs:
   dayto2pe  Daytona USA 2 Power Edition (Step 2.1)
+  daytona2  Daytona USA 2, Battle on the Edge (Step 2.1)
 
 Usage: python tools/romtool.py <path to the zip> [output folder]
 """
@@ -76,8 +77,67 @@ DAYTO2PE = {
         ("epr-20985.bin", 0xB139481D, 0x0000000)]),
 }
 
+# Daytona USA 2 (Battle on the Edge, Rev A): the same boards as Power
+# Edition; its banked CROM is 8 chips of 64 Mbit and 8 of 32 Mbit (96 MB)
+DAYTONA2 = {
+    "crom": dict(stride=8, chunk=2, swap=True, files=[
+        ("epr-20864a.20", 0x5250F3A8, 0x0000000),
+        ("epr-20863a.19", 0x1DEB4686, 0x0000002),
+        ("epr-20862a.18", 0xE1B2CA61, 0x0000004),
+        ("epr-20861a.17", 0x89BA8E78, 0x0000006)]),
+    # Four groups of four chips, each group in a 32 MB slot of the bank
+    # space as the board decodes it (bank bits 3-2 the group, 1-0 the 8 MB
+    # within): the 64 Mbit chips fill their slot, the 32 Mbit ones half of
+    # it and are mirrored in the other half. So bank b is at b * 8 MB
+    "banked_crom": dict(stride=8, chunk=2, swap=True, slot=0x2000000, files=[
+        ("mpr-20848.4", 0x5B6C8B7D, 0x0000000),
+        ("mpr-20847.3", 0xEDA966EE, 0x0000002),
+        ("mpr-20846.2", 0xF44C5C7A, 0x0000004),
+        ("mpr-20845.1", 0x6037712C, 0x0000006),
+        ("mpr-20852.8", 0xD606AD38, 0x2000000),
+        ("mpr-20851.7", 0x6E7A64B7, 0x2000002),
+        ("mpr-20850.6", 0xCB73758A, 0x2000004),
+        ("mpr-20849.5", 0x50DEE4AF, 0x2000006),
+        ("mpr-20856.12", 0x0367A242, 0x4000000),
+        ("mpr-20855.11", 0xF1FF0794, 0x4000002),
+        ("mpr-20854.10", 0x68D94CDF, 0x4000004),
+        ("mpr-20853.9", 0x3245EE68, 0x4000006),
+        ("mpr-20860.16", 0xE5CE2939, 0x6000000),
+        ("mpr-20859.15", 0xE14F5C46, 0x6000002),
+        ("mpr-20858.14", 0x407FBAD5, 0x6000004),
+        ("mpr-20857.13", 0x1EAB9C62, 0x6000006)]),
+    "vrom": dict(stride=32, chunk=2, swap=False, files=[
+        ("mpr-20870.26", 0x7C9E573D, 0x0000000),
+        ("mpr-20871.27", 0x47A1B789, 0x0000002),
+        ("mpr-20872.28", 0x2F55B423, 0x0000004),
+        ("mpr-20873.29", 0xC9000E48, 0x0000006),
+        ("mpr-20874.30", 0x26A9CCA2, 0x0000008),
+        ("mpr-20875.31", 0xBFEFD21E, 0x000000A),
+        ("mpr-20876.32", 0xFA701B87, 0x000000C),
+        ("mpr-20877.33", 0x2CD072F1, 0x000000E),
+        ("mpr-20878.34", 0xE6D5BC01, 0x0000010),
+        ("mpr-20879.35", 0xF1D727EC, 0x0000012),
+        ("mpr-20880.36", 0x8B370602, 0x0000014),
+        ("mpr-20881.37", 0x397322E7, 0x0000016),
+        ("mpr-20882.38", 0x9185BE51, 0x0000018),
+        ("mpr-20883.39", 0xD1E39E83, 0x000001A),
+        ("mpr-20884.40", 0x63C4639A, 0x000001C),
+        ("mpr-20885.41", 0x61C292CA, 0x000001E)]),
+    "sound_program": dict(stride=1, chunk=1, swap=True, files=[
+        ("epr-20865.21", 0xB70C2699, 0x0000000)]),
+    "sound_samples": dict(stride=1, chunk=1, swap=True, files=[
+        ("mpr-20866.22", 0x91F40C1C, 0x0000000),
+        ("mpr-20868.24", 0xFA0C7EC0, 0x0400000),
+        ("mpr-20867.23", 0xA579C884, 0x0800000),
+        ("mpr-20869.25", 0x1F338832, 0x0C00000)]),
+    "dsb_program": DAYTO2PE["dsb_program"],
+    "dsb_mpeg": DAYTO2PE["dsb_mpeg"],
+    "drive_program": DAYTO2PE["drive_program"],
+}
+
 GAMES = {
     "dayto2pe": ("Daytona USA 2 Power Edition", DAYTO2PE),
+    "daytona2": ("Daytona USA 2 (Battle on the Edge)", DAYTONA2),
 }
 
 
@@ -105,6 +165,9 @@ def build_region(zf, by_crc, spec):
         parts.append((off, data))
     stride, chunk = spec["stride"], spec["chunk"]
     size = max(off - off % stride + len(d) * stride // chunk for off, d in parts)
+    slot = spec.get("slot")
+    if slot:
+        size = (size + slot - 1) // slot * slot
     out = bytearray(size)
     for off, data in parts:
         base, lane = off - off % stride, off % stride
@@ -114,6 +177,12 @@ def build_region(zf, by_crc, spec):
         for i in range(0, len(data), chunk):
             p = base + (i // chunk) * stride + lane
             out[p:p + chunk] = data[i:i + chunk]
+    if slot:   # a slot its chips fill only partly: mirrored, as the board decodes it
+        for base in range(0, size, slot):
+            filled = max((off - off % stride + len(d) * stride // chunk) - base
+                         for off, d in parts if base <= off < base + slot)
+            for p in range(base + filled, base + slot, filled):
+                out[p:p + filled] = out[base:base + filled]
     return bytes(out)
 
 

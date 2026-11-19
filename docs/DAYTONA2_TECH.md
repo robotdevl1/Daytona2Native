@@ -274,7 +274,8 @@ At run time:
 - `--trace A,B` (hex addresses) counts the calls, and prints the registers of
   the first 3 of each and the callers (the LRs saved in the stack's back
   chain: this ABI saves LR at 4 in the function's own frame).
-  `LW_TRACE_FROM=N`: the first 3 from frame N on.
+  `LW_TRACE_FROM=N`: the first 3 from video frame N on; `LW_TRACE_MAX=N`:
+  N of them instead of 3.
 - A call made through a system call (`sc`, `fn_0000624C`) shows the kernel's
   stack (callers `00800000`): the program's return address is in r31 (SRR0)
   and its LR in r27.
@@ -341,4 +342,20 @@ At run time:
   drive board and the sound checked against the hardware.
 - The other course from the original Daytona USA 2 (Battle on the Edge,
   `roms/daytona2.zip`): its own loop as an extra course, from that ROM set's
-  data.
+  data. What is known (2026-11-19): its beginner course is Astro Waterfall
+  Speedway (indoors, a greenhouse), the same layout as Power Edition's Sega
+  International Speedway (outdoors). Same boards and chip map (CROM 4x2 MB,
+  VROM 16x4 MB, the same DSB and drive programs), but the banked CROM is 8
+  chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit it).
+  Compared in 4 KB pieces found anywhere in PE's: of the VROM only 53 pieces
+  out of 13,000 non-blank ones are in PE's (PE rebuilt it); of the banked CROM
+  about 22% are, 39 MB is not. PE's CROM adds a fourth course (MIX,
+  "challenge"). So swapping only that course's data into PE's program means
+  finding how the course load picks its models (VROM) and textures (banked
+  CROM) and pointing it at BOTE's, with no shared addresses to lean on.
+  Booting BOTE as a ROM set of its own is the other way, and it works
+  (2026-11-19): `./build.sh --original roms/daytona2.zip` builds it in
+  `daytona2/` (`romtool.py`: its chips, the banked CROM mirrored as the board
+  decodes it; `games.py`: its protection, its key 0x29250E16, `local_calls`
+  for fn_000085B0; `analyze.py`: its absolute jump tables), and the scripted
+  race above plays on Astro Waterfall Speedway with no missing functions.

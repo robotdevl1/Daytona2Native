@@ -1,0 +1,8 @@
+# Daytona USA 2 (Battle on the Edge): functions only reached through pointers the static walk does not see
+# (found by the runtime: out/missing.txt)
+000A24DC  # called from ~000A24F4
+000A238C  # called from ~000A26BC
+000513F0  # called from ~0005145C
+00017EC4  # called from ~00097ED8
+00051DB0  # called from ~00051D9C
+00017F40  # called from ~00097ED8
