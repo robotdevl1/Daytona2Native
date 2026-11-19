@@ -65,6 +65,7 @@ surfaces turned away from the sun get less than the ambient light
 | Return addresses | | a function keeps an address inside its own loop in a register and goes back with `mtlr rX ; bgelr` | `analyze.py`: `saved_constant_lr` |
 | FPSCR | never read | its square root and atan2 read the result class (FPRF) with `mcrfs` | `recomp.py`: `fprf_before`; `set_fprf` |
 | Controls | VIEW, hand brake, shifter as an index | four VIEW buttons, a bit per gear (MAME) | `Inputs::player_port` |
+| 2D layers | copied at the start of VBlank | copied at its end: the VBlank interrupt rewrites them (below) | `rt_event`, `video_snapshot` |
 | Function pointers | after a blr, `stwu` prologue | objects keep callbacks that start with `addi r1,r1,-N` or right after a stack pop, and "go on from here" pointers | `analyze.py`: `looks_like_function` |
 
 The protection: at power on, `fn_0007BA18` builds code at `0x55D000` (XOR
@@ -88,11 +89,28 @@ Three translation gaps, each found with a debugging aid now in the tools:
 3. With atan2's signs wrong, the camera's left/right and top/bottom angles
    came out equal and its projection infinite (found with `LW_WATCH_STORES`).
 
+Later, the TEST menu's GAME ASSIGNMENTS was black. Daytona draws its 2D
+layers from a queue of calls (`fn_0000C154`, the queue at `0x735EEC`) run in
+the VBlank interrupt, raised a line before VBlank. That screen clears all
+four layers each frame (`fn_0000ADBC`) before it writes its text again, and
+the runtime copied the layers at the start of VBlank, in the middle of the
+clearing: always blank. Daytona's copy is now taken at the end of VBlank, as
+the screen shows them (Sega Rally 2's stays where it was).
+
 Debugging aids, set when generating the code (`tools/recomp.py`):
 - `LW_SP_CHECK=1`: every call reports a stack pointer that comes back changed (`[sp]`).
 - `LW_WATCH_STORES=1`: then `LW_WATCH=lo,hi` at run time prints the stores
   into that range with the instruction that made them (`[store]`).
 - `tools/diff_unicorn.py` with `--diff FN@FRAME` works on Daytona too.
+
+At run time:
+- `--trace A,B` prints the registers of the first 3 calls of each, and the
+  callers (the saved LRs of the stack's back chain); `LW_TRACE_FROM=N`: the
+  first 3 from frame N on. A call through the kernel's system calls
+  (`sc`, `fn_0000624C`) shows the kernel's stack: the program's return
+  address is in r31 (SRR0), its LR in r27.
+- F12 or `--shot N` also saves the 2D layers' memory, as the screen showed it,
+  to `out/2d/capture_N_vram.bin` (registers at `0x180000`, tilegen.h).
 
 ## Next
 

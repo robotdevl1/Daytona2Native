@@ -68,8 +68,12 @@ void rt_trace(Ctx& c, uint32_t fn) {
     }
     auto it = g_trace_hits.find(fn);
     if (it == g_trace_hits.end()) return;   // filter collision
-    if (++it->second > 3) return;            // full detail only for the first 3
-    printf("[trace] fn_%08X lr=%08X\n", fn, c.lr);
+    // Full detail only for 3 calls: the first ones, or the first from frame LW_TRACE_FROM on
+    static const uint64_t from = getenv("LW_TRACE_FROM") ? strtoull(getenv("LW_TRACE_FROM"), nullptr, 10) : 0;
+    static std::map<uint32_t, int> shown;
+    ++it->second;
+    if (g_video_frame < from || ++shown[fn] > 3) return;
+    printf("[trace] fn_%08X lr=%08X frame %llu\n", fn, c.lr, (unsigned long long)g_video_frame);
     for (int i = 0; i < 32; i++) printf("  r%-2d=%08X%s", i, c.r[i], i % 4 == 3 ? "\n" : "");
     for (int i = 3; i <= 10; i++) {
         uint32_t p = c.r[i];
@@ -79,6 +83,12 @@ void rt_trace(Ctx& c, uint32_t fn) {
             printf("\n");
         }
     }
+    // The callers: the stack's back chain, each frame's LR saved at 4 in it
+    // (the caller's frame on entry, before this function's own stwu)
+    printf("  callers:");
+    uint32_t sp = c.r[1];
+    for (int i = 0; i < 12 && sp && sp < RAM_SIZE - 8; i++, sp = rd32(sp)) printf(" %08X", rd32(sp + 4));
+    printf("\n");
 }
 
 // ---- Shared with the window side (app.cpp): see runtime.h ----
@@ -1506,7 +1516,11 @@ void rt_event(Ctx& c) {
                 g_in_attract = in_attract();
                 stats_frame();
             }
-            video_snapshot();
+            // Sega Rally 2's picture is taken here. Other games' at the end of VBlank:
+            // what the screen shows. Daytona USA 2 rewrites its 2D layers in the VBlank
+            // interrupt (a line before this), some screens after clearing all four
+            // (the TEST menu's GAME ASSIGNMENTS): here they would be caught blank
+            if (is_srally2()) video_snapshot();
             bool boot_done = !is_srally2() ? g_frame > 3000
                            : g_arcade_entry ? arcade_entry_frame() : (g_frame % 4 == 0 && boot_logo_up()) || g_frame > 3000;
             if (g_boot_skip && boot_done) {
@@ -1551,6 +1565,7 @@ void rt_event(Ctx& c) {
             break;
         }
         case 1:   // end of VBlank
+            if (!is_srally2()) video_snapshot();
             g_irq_state |= 0x0D;
             g_midi_pulses = 0;
             g_phase = 2;

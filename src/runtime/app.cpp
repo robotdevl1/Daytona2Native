@@ -825,6 +825,10 @@ int main(int argc, char** argv) {
             Pack2D::save_capture(front_raw_top.data(), path + "_layer_a");   // only the texts' layers
             Pack2D::save_capture(back_raw.data(), path + "_back");          // the layers below the 3D image
             Pack2D::save_capture(back_raw_top.data(), path + "_back_layer_a");
+            if (FILE* f = fopen((path + "_vram.bin").c_str(), "wb")) {   // the layer memory, for tools
+                fwrite(out.vram.data(), 1, out.vram.size(), f);
+                fclose(f);
+            }
             printf("2D layer saved to %s.png\n", path.c_str());
         }
         {
