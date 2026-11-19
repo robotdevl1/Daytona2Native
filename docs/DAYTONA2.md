@@ -33,6 +33,10 @@ ROMs in `data/dayto2pe/` and `data/daytona2/`, the programs, the settings in
 `save/eeprom_daytona2.bin`), captures in `out/`. They can be started from any
 folder: they find their own.
 
+For Bazzite (or another machine with an older glibc), build a release with
+`tools/build_bazzite.sh` and copy `dist/Daytona2Native-bazzite/` over
+([LINUX.md](LINUX.md#for-bazzite-or-another-machine)).
+
 **Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
 Left / Right steer, A / Z shift up / down, V VIEW 1, F2 TEST, F3 SERVICE,
 F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc pauses. A pad or a

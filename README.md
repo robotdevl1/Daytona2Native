@@ -44,6 +44,10 @@ a game finds its folder by itself.
 Keys, the menu, the settings and the picture options:
 [docs/DAYTONA2.md](docs/DAYTONA2.md).
 
+For Bazzite or another Linux with an older glibc than the build machine's,
+`tools/build_bazzite.sh` builds both games in a container and packages them
+to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).
+
 ## Working on it
 
 Start with [PROMPT.md](PROMPT.md) (how the work is done) and

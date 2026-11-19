@@ -1,6 +1,7 @@
-# Daytona USA 2 PE: technical notes
+# Daytona USA 2: technical notes
 
-The working log of the Daytona USA 2 Power Edition port: how it is built,
+The working log of the Daytona USA 2 port (Power Edition, and the original,
+Battle on the Edge): how it is built,
 what was found, how to test it, and what is next. **Read it in every new
 session, after `PROMPT.md`**, and add each finding here as it is made.
 Until 2026-11-19 the work was the `daytona2pe` branch of SegaRally2Native;
@@ -16,6 +17,14 @@ results, and back to the attract. The TEST menu works, all its screens
 included. A launch menu (placeholder art) with the picture, sound and
 controls settings and the arcade's operator settings. The colours match Supermodel 0.4 within about 3%. No race has been
 finished yet: every race so far ended with the time running out.
+
+Battle on the Edge (`daytona2`, the original) boots as a set of its own,
+`Daytona2BOTE`, next to Power Edition's `Daytona2PE` (2026-11-19): its
+attract, and a race on Astro Waterfall Speedway, with no missing functions.
+The main menu's GAME row switches between the two programs, the last game
+played opens at the next start, and each has its own logo. A container
+build for Bazzite (`tools/build_bazzite.sh`) packages both for a machine
+with an older glibc.
 
 ## Build
 
@@ -61,6 +70,24 @@ finished yet: every race so far ended with the time running out.
   a program uses is relative to it; started from another folder, a program
   changes to its own folder when its `data/<set>/crom.bin` is there
   (`enter_game_folder`, `app_files.cpp`; not with `--data` or `--rom`).
+- **Bazzite (or another distribution) release**, `tools/build_bazzite.sh
+  [pe|bote|all|zips]`, kept apart from `build.sh` and run only for a
+  release. A program asks for the glibc it was built against: built on this
+  Arch machine (glibc 2.44) it needs `GLIBC_2.43` (`acosf`, `sqrtf`... moved
+  to a new version), more than Bazzite's Fedora base has, and it would not
+  start there. So `build.sh` runs in an Ubuntu 24.04 container (Docker or
+  Podman; glibc 2.39, GCC 13, CMake 3.28) with `D2_BUILD_DIR=build/bazzite`
+  and `D2_INSTALL=0` (its own build and generated-code folders; this
+  machine's programs are not replaced). The programs link only `libc`,
+  `libm` and `ld-linux` (libstdc++ and SDL3 are inside; Vulkan, X11/Wayland,
+  PipeWire/Pulse are opened at run time), so glibc 2.39 is all a machine
+  needs, with a Vulkan 1.3 driver. The package, `dist/Daytona2Native-bazzite/`
+  and its `.tar.gz`: the programs (stripped), `data/<set>/` (the ROMs:
+  for your own use, not for sharing), `res/`, `textures/`,
+  `third_party/fonts/` and `third_party/menu/` (the art), and
+  `daytona-usa-2.sh`, which starts the game last played from its own folder
+  (Steam: Add a Non-Steam Game). Adapted from Sega Rally 2 Native's
+  `tools/build_portable_linux.sh`.
 - Sega Rally 2 is gone from this repository: the game detection
   (`g_game`, `is_srally2()`), its ROM set, build scripts, HD HUD and livery
   textures and their tools were removed on 2026-11-19. Code tuned for Sega
@@ -344,8 +371,16 @@ At run time:
   screen reports BACKUP RAM: BROKEN DATA HAS DETECTED. CLEAR.. every start.
   The settings are in the EEPROM, so nothing is lost that we know of; the
   bookkeeping and records may live there.
-- No Daytona menu art or menu music yet (placeholders; the music board's
-  tracks are not looked at).
+- No menu music yet (the music board's tracks are not looked at). The menu
+  art is the user's own, in `third_party/menu/dayto2pe/` (not in git):
+  without it the menu draws its placeholder.
+- Battle on the Edge's operator settings are taken to be Power Edition's:
+  the same EEPROM block and the same RAM copies (`0x10018C`, and the second
+  at `0x1001C6`: the EEPROM's block matched there byte for byte at frame
+  1500), so the GAME tab writes the same offsets. That each offset means the
+  same in BOTE (its TEST menu's GAME ASSIGNMENTS) is not checked yet.
+- The Bazzite package is built and checked here (its glibc needs, the files
+  in it); it has not been run on a Bazzite machine yet.
 
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
@@ -356,17 +391,27 @@ At run time:
 
 ## Next
 
-- Menu art (the user's), and maybe a menu music from Daytona's music board.
-- Adjust the menu logos, they are almost square so need to be made bigger 
-  or repositioned on the menu screen to look good
+- Done 2026-11-19: Battle on the Edge as a program of its own; both games'
+  programs in the project's folder (`Daytona2PE`, `Daytona2BOTE`, `build.sh
+  pe|bote|all`); the menu's GAME choice, the last game played opening at
+  the start, PLAY saying which game it starts; each game's logo, fitted to
+  its shape (the square ones larger, the entries under them); the Bazzite
+  container build.
+- Run the Bazzite package on the Bazzite machine: the desktop and Steam's
+  Game Mode (gamescope), a pad or wheel there, the GAME switch (the second
+  program starting from the first's folder).
+- Battle on the Edge: its TEST menu's GAME ASSIGNMENTS against the GAME tab
+  (Open issues), its advanced and expert courses, a race finished, and the
+  pictures compared with Supermodel as Power Edition's were.
+- A menu music from Daytona's music board.
 - Steering the race well enough to finish all its laps (by default 8 on the
   beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
 - How the controls and the drive board's force feedback feel; VIEW 2-4 have
   no keys yet. The wheel and the pedals' ADC channels, the VR buttons, the
   drive board and the sound checked against the hardware.
-- The other course from the original Daytona USA 2 (Battle on the Edge,
-  `roms/daytona2.zip`): its own loop as an extra course, from that ROM set's
-  data. What is known (2026-11-19): its beginner course is Astro Waterfall
+- Maybe later: Battle on the Edge's course inside Power Edition's game, as
+  an extra course (the two programs side by side already play both). What
+  is known (2026-11-19): its beginner course is Astro Waterfall
   Speedway (indoors, a greenhouse), the same layout as Power Edition's Sega
   International Speedway (outdoors). Same boards and chip map (CROM 4x2 MB,
   VROM 16x4 MB, the same DSB and drive programs), but the banked CROM is 8

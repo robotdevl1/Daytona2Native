@@ -27,6 +27,31 @@ Then:
 project's folder and writes `save/` and `out/` there. Started from another
 folder it changes to its own first.
 
+## For Bazzite (or another machine)
+
+A program built here needs this machine's glibc or newer: built on a
+rolling distribution (Arch: glibc 2.44) it asks for `GLIBC_2.43`, and
+Bazzite, on Fedora's older glibc, would refuse it. A release for Bazzite is
+built in a container instead, apart from the normal build:
+
+```
+tools/build_bazzite.sh            # both games (their ROMs already in data/), or pe / bote / zips
+```
+
+It needs Docker or Podman. It runs `build.sh` inside Ubuntu 24.04 (glibc
+2.39), in `build/bazzite/` (this machine's `./Daytona2PE` and
+`./Daytona2BOTE` are left as they are), and packages
+`dist/Daytona2Native-bazzite/` and `dist/Daytona2Native-bazzite.tar.gz`: both
+programs, the ROMs' data, the art and fonts, and `daytona-usa-2.sh`. The
+package holds your ROMs: it is for your own machines, not for sharing.
+
+On the Bazzite machine: copy the folder (or unpack the `.tar.gz`) anywhere
+in your home and run `daytona-usa-2.sh`. It opens the game last played; the
+main menu's GAME choice switches. For Steam's Game Mode, add
+`daytona-usa-2.sh` with Add a Non-Steam Game. Nothing needs installing: the
+programs need only glibc 2.39 or newer and a Vulkan 1.3 driver, which
+Bazzite has. The settings and EEPROMs are kept in `save/` in that folder.
+
 ## What is different from Windows
 
 The code still builds for Windows (CMake with MSVC or clang), as Sega Rally 2

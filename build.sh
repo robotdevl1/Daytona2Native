@@ -13,7 +13,9 @@
 #   ./build.sh ~/roms/daytona2.zip   a zip is recognised by its chips; it is
 #                                 extracted (the first time) and its game built
 # The zips are only needed the first time: after that, data/<set>/ is used.
-# D2_BUILD_DIR: the folder the build folders go in (build).
+# D2_BUILD_DIR: the folder the build folders go in (build): build/<set> and
+# build/gen_<set>. D2_INSTALL=0: the programs stay in the build folders, not
+# copied here (tools/build_bazzite.sh builds in a container that way).
 #
 # Needs: Python 3.10+, CMake 3.27+, Ninja (or make), a C++20 compiler, and the
 # development headers SDL builds its window and sound with (docs/LINUX.md).
@@ -119,7 +121,7 @@ for set in "${SETS[@]}"; do
     fi
     grep -qx "$set" "data/$set/game.txt" 2>/dev/null || fail "data/$set/ is not the $set set (its game.txt): delete it and run ./build.sh again with $set.zip"
     BUILD_DIR="$BUILD_ROOT/$set"
-    GEN_DIR="$PWD/build/gen_$set"
+    GEN_DIR="$PWD/$BUILD_ROOT/gen_$set"
     echo "[2/4] Recompiling the PowerPC code"
     # (the translation adds what an earlier run logged in out/missing_<set>.txt)
     "$PY" tools/recomp.py "data/$set/crom.bin" "$GEN_DIR" || fail "see the message above."
@@ -127,8 +129,12 @@ for set in "${SETS[@]}"; do
     cmake -S . -B "$BUILD_DIR" "${GENERATOR[@]}" -DCMAKE_BUILD_TYPE=Release -DD2_SET="$set" -DGEN_DIR="$GEN_DIR" || fail "see the message above."
     echo "[4/4] Building"
     cmake --build "$BUILD_DIR" --target Daytona2 --parallel || fail "see the message above."
-    cp -f "$BUILD_DIR/$prog" "$prog"
-    BUILT+=("$prog")
+    if [ "${D2_INSTALL:-1}" = 0 ]; then
+        BUILT+=("$BUILD_DIR/$prog")
+    else
+        cp -f "$BUILD_DIR/$prog" "$prog"
+        BUILT+=("./$prog")
+    fi
     # The tests (they do not depend on the game: once) after the game: one
     # that does not build or pass is reported but does not take the game away
     if [ -z "$TESTED" ]; then
@@ -137,7 +143,7 @@ for set in "${SETS[@]}"; do
     fi
 done
 echo
-for prog in "${BUILT[@]}"; do echo "Done: ./$prog"; done
+for prog in "${BUILT[@]}"; do echo "Done: $prog"; done
 echo "(docs/DAYTONA2.md: the keys, the menu, and the options that help on a small GPU.
 With both built, the main menu's GAME choice switches between them.)"
 [ -n "$TESTS_OK" ] || echo "Warning: the tests did not build or did not pass (see above). The game is built and can be played."
