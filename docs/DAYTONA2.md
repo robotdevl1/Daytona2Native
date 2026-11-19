@@ -5,11 +5,12 @@ recompiler and runtime as Sega Rally 2. **Work in progress:** it boots, passes
 its protection, runs its attract mode and plays through: a coin, START, the
 course, car and transmission selects, the rolling start, a race with its HUD
 and pit stops, the time running out, GAME OVER, the name entry and the
-results, and back to the attract. There is no menu, HD HUD or
-achievements: those hook into Sega Rally 2's RAM.
+results, and back to the attract. It starts on a menu (PLAY, OPTIONS, QUIT;
+Esc during the game pauses it). There is no HD HUD or achievements: those
+hook into Sega Rally 2's RAM.
 
 With the default settings the game is set to JAPAN, so its selects are in
-Japanese (TEST menu, GAME ASSIGNMENTS, to change it).
+Japanese: OPTIONS, GAME, COUNTRY USA gives English ones.
 
 ## Build (Linux)
 
@@ -23,17 +24,36 @@ Everything of its own goes in `dayto2pe/` (ignored by git): the extracted ROM,
 
 **Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
 Left / Right steer, A / Z shift up / down, V VIEW 1, F2 TEST, F3 SERVICE,
-F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc quits (there is no
-pause menu for Daytona). A pad or a wheel works as for Sega Rally 2.
+F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc pauses. A pad or a
+wheel works as for Sega Rally 2.
 
-**Settings.** The arcade's own settings (there are no DIP switches for them:
-Model 3 keeps them in the EEPROM) are in its TEST menu: F2 opens it, F3 moves
-the arrow, F2 picks. GAME ASSIGNMENTS holds the game's settings (the
-difficulty, the country and with it the language, LINK ID...), COIN
-ASSIGNMENTS the credits. They are kept in `dayto2pe/save/eeprom.bin`; deleting
-it brings back the defaults (LINK ID is set to SINGLE again on the next
-start). The picture and sound options are on the command line
-(`./Daytona2 --help`).
+**The menu.** At launch: PLAY, OPTIONS, QUIT, while the game's power-on
+screens go by unseen behind it (PLAY before they are over shows the rest).
+Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
+where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
+controls settings (saved in `dayto2pe/save/settings.ini`; the command line
+still wins, `./Daytona2 --help`), and in GAME the arcade's own:
+
+| GAME | |
+|---|---|
+| DIFFICULTY | EASY, NORMAL, HARD, HARDEST |
+| GAME MODE | SPRINT, GRAND PRIX, 100 to 500 MILES |
+| BEGINNER / ADVANCED / EXPERT LAPS | 8-16, 4-12, 2-8 (SPRINT) |
+| COUNTRY | JAPAN (Japanese selects), USA, EXPORT, AUSTRALIA, KOREA |
+| VOCAL | DENNIS or MITSUYOSHI |
+| ATTRACT SOUND | the demo's sound |
+| FREE PLAY | START without a coin |
+| WHEEL FORCE | the force feedback, 50-100% |
+
+They change at once and are kept where the arcade keeps them, in its EEPROM
+(`dayto2pe/save/eeprom.bin`; deleting it brings back the defaults). The
+game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
+`--no-menu` starts the game straight away, as before.
+
+**Menu art.** For now a drawn placeholder: the backdrop and the title in
+letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with
+transparency) in `third_party/menu/dayto2pe/` replace them; Sega Rally 2's
+in `res/menu/` are not used for Daytona.
 
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4: the same colours, contrast and brightness within a few

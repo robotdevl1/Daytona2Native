@@ -288,13 +288,17 @@ bool Frontend::init(const std::string& font_dir) {
 #endif
     // The splash video, else the splash picture; logo, credit and background:
     // your own in third_party/menu/ first, else the ones in res/menu/
+    // Daytona USA 2: its own folders (placeholders until there is art: the
+    // drawn backdrop and the title in letters), no splash
+    const std::vector<const wchar_t*> dirs = daytona ? std::vector<const wchar_t*>{L"third_party/menu/dayto2pe/", L"res/menu/dayto2pe/"}
+                                                     : std::vector<const wchar_t*>{L"third_party/menu/", L"res/menu/"};
     for (const wchar_t* p : {L"third_party/menu/splash_snicolast.mp4", L"res/menu/splash_snicolast.mp4"})
-        if (video_.open(p)) {
+        if (!daytona && video_.open(p)) {
             printf("[menu] splash video %ls\n", p);
             break;
         }
     auto load = [&](const wchar_t* name, Picture& pic) {
-        for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"}) {
+        for (const wchar_t* dir : dirs) {
             std::wstring path = std::wstring(dir) + name;
             if (!load_image(path, pic.px, pic.w, pic.h)) continue;
             printf("[menu] %ls (%dx%d)\n", path.c_str(), pic.w, pic.h);
@@ -303,9 +307,10 @@ bool Frontend::init(const std::string& font_dir) {
         return false;
     };
     Picture splash;
-    if (load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
+    if (!daytona && load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
     load(L"logo.png", logo_);
-    load(L"snicolast.png", credit_);
+    for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the port's credit, for both games
+        if (load_image(std::wstring(dir) + L"snicolast.png", credit_.px, credit_.w, credit_.h)) break;
     if (!load(L"background.png", backdrop_) && !load(L"background.jpg", backdrop_)) placeholder_backdrop();
     return ok;
 }
@@ -394,7 +399,21 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_SPEAKERS, AUDIO_TAB, L"SOUND"}, {OPT_REAR, AUDIO_TAB}, {OPT_SAMPLES, AUDIO_TAB},
     {OPT_CONNECTED, CONTROLS_TAB, L"DEVICES"}, {OPT_VIBRATION, CONTROLS_TAB, L"GAMEPAD"}, {OPT_TRIGGERS, CONTROLS_TAB},
     {OPT_DIFFICULTY, GAME_TAB, L"ARCADE"},
+    {OPT_D2_DIFFICULTY, GAME_TAB, L"RACE"}, {OPT_D2_MODE, GAME_TAB}, {OPT_D2_LAPS_BEGINNER, GAME_TAB},
+    {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB},
+    {OPT_D2_COUNTRY, GAME_TAB, L"LANGUAGE AND VOICE"}, {OPT_D2_VOCAL, GAME_TAB}, {OPT_D2_ADVERTISE, GAME_TAB},
+    {OPT_D2_FREE_PLAY, GAME_TAB, L"CABINET"}, {OPT_D2_MOTOR, GAME_TAB},
 };
+
+// Daytona USA 2 has none of Sega Rally 2's additions to its game (the dust,
+// the HD HUD and liveries, its difficulty in RAM), no menu music yet and no
+// update check; Sega Rally 2 none of Daytona's operator settings
+bool Frontend::shown_for_game(Id id) const {
+    bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
+    if (!daytona) return !d2;
+    return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
+                   id == OPT_UPDATES || id == OPT_MENU_MUSIC);
+}
 
 // Under each section's name in the column at the left
 static const wchar_t* const TAB_ABOUT[] = {L"Screen, smoothing, picture", L"Lighting, ray tracing, arcade art",
@@ -455,6 +474,10 @@ std::vector<Frontend::Item> Frontend::items() const {
         L"Two ears: gentle crossfeed, and the rear sound placed behind you"};
     switch (screen_) {
     case Screen::Main: {
+        if (daytona)
+            return {{PLAY, L"PLAY", L"", L"The original arcade game"},
+                    {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
+                    {QUIT, L"QUIT", L"", L"Close the game"}};
         std::vector<Item> list = {{PLAY, L"PLAY", L"", L"The original arcade game"},
                                   {OPTIONS, L"OPTIONS", L"", L"Display, sound and controls"},
                                   {RECORDS, L"RECORDS", L"", L"Achievements and statistics"},
@@ -483,7 +506,8 @@ std::vector<Frontend::Item> Frontend::items() const {
     case Screen::Pause:
         return {{RESUME, L"RESUME", L"", L"Back to the game"},
                 {SETTINGS, L"SETTINGS", L"", L"Display, sound and controls"},
-                {QUIT_TO_MENU, L"QUIT TO MAIN MENU", L"", L"Leave this game and go back to the main menu"}};
+                daytona ? Item{QUIT_TO_MENU, L"MAIN MENU", L"", L"The main menu; PLAY carries on from here"}
+                        : Item{QUIT_TO_MENU, L"QUIT TO MAIN MENU", L"", L"Leave this game and go back to the main menu"}};
     case Screen::Options: {
         std::wstring aa_hint = settings.aa != aa_at_launch
                                    ? L"Edge smoothing.  Takes effect the next time the game starts"
@@ -580,11 +604,41 @@ std::vector<Frontend::Item> Frontend::items() const {
                 {OPT_TRIGGERS, L"TRIGGER RUMBLE", settings.trigger_rumble ? std::to_wstring(settings.trigger_rumble) + L"%" : std::wstring(L"OFF"),
                  L"Xbox One / Series pads: the brake trigger trembles as you slow down, the accelerator as the wheels spin, "
                  L"both over bumps (a share of VIBRATION)"}};
+        if (daytona) {   // its operator settings (Dayto2Arcade)
+            static const wchar_t* const D2_DIFFICULTY[4] = {L"EASY", L"NORMAL", L"HARD", L"HARDEST"};
+            static const wchar_t* const D2_MODES[7] = {L"SPRINT", L"GRAND PRIX", L"100 MILES", L"200 MILES",
+                                                       L"300 MILES", L"400 MILES", L"500 MILES"};
+            static const wchar_t* const D2_COUNTRIES[6] = {L"INTERNATIONAL", L"JAPAN", L"USA", L"EXPORT", L"AUSTRALIA", L"KOREA"};
+            const Dayto2Arcade& a = arcade;
+            bool sprint = a.game_mode == 0;
+            auto laps = [&](int n) { return std::to_wstring(n) + L" LAPS"; };
+            const wchar_t* sprint_only = L"  (SPRINT only)";
+            all.push_back({OPT_D2_DIFFICULTY, L"DIFFICULTY", D2_DIFFICULTY[std::clamp(a.difficulty, 0, 3)],
+                           L"How hard the rivals drive and how much time you get"});
+            all.push_back({OPT_D2_MODE, L"GAME MODE", D2_MODES[std::clamp(a.game_mode, 0, 6)],
+                           L"SPRINT: the laps below.  GRAND PRIX and the MILES races: the arcade's longer races"});
+            all.push_back({OPT_D2_LAPS_BEGINNER, L"BEGINNER LAPS", laps(a.laps[0]),
+                           std::wstring(L"Laps of the beginner course, 8 to 16") + (sprint ? L"" : sprint_only), sprint});
+            all.push_back({OPT_D2_LAPS_ADVANCED, L"ADVANCED LAPS", laps(a.laps[1]),
+                           std::wstring(L"Laps of the advanced course, 4 to 12") + (sprint ? L"" : sprint_only), sprint});
+            all.push_back({OPT_D2_LAPS_EXPERT, L"EXPERT LAPS", laps(a.laps[2]),
+                           std::wstring(L"Laps of the expert course, 2 to 8") + (sprint ? L"" : sprint_only), sprint});
+            all.push_back({OPT_D2_COUNTRY, L"COUNTRY", D2_COUNTRIES[std::clamp(a.country, 0, 5)],
+                           L"The arcade's country: JAPAN has Japanese text on the selects, the others English"});
+            all.push_back({OPT_D2_VOCAL, L"VOCAL", a.vocal ? L"MITSUYOSHI" : L"DENNIS", L"Who sings the songs"});
+            all.push_back({OPT_D2_ADVERTISE, L"ATTRACT SOUND", a.advertise ? L"ON" : L"OFF",
+                           L"Sound while the game shows its demo"});
+            all.push_back({OPT_D2_FREE_PLAY, L"FREE PLAY", a.coin == Dayto2Arcade::FREE_PLAY ? L"ON" : L"OFF",
+                           a.coin == Dayto2Arcade::FREE_PLAY ? L"START begins a game, no coin needed"
+                                                             : L"OFF: a coin (5) for each credit, then START"});
+            all.push_back({OPT_D2_MOTOR, L"WHEEL FORCE", std::to_wstring(50 + 10 * std::clamp(a.motor, 0, 5)) + L"%",
+                           L"Strength of the steering wheel's force feedback (the arcade's MOTOR POWER)"});
+        }
         std::vector<Item> list = {{TABS, L"", L"", pad_prompts ? L"LB / RB change the section"
                                                                : L"Q / E or Tab change the section, or click one"}};
         for (const OptionTab& o : OPTION_TABS)   // the tab's options in their order, then any not listed
             for (const Item& it : all)
-                if (it.id == o.id && o.tab == tab_) list.push_back(it);
+                if (it.id == o.id && o.tab == tab_ && shown_for_game(it.id)) list.push_back(it);
         list.push_back(
             {BACK, L"BACK", L"", options_from_pause_ ? L"Return to the pause menu" : L"Return to the main menu"});
         return list;
@@ -675,7 +729,10 @@ void Frontend::select(int index) {
 void Frontend::activate(const Item& it, int dir) {
     dirty_ = true;
     switch (it.id) {
-    case PLAY: slide_to(Screen::Play, 0); break;
+    case PLAY:
+        if (daytona) push(Action::StartArcade);   // no page of modes: the arcade game
+        else slide_to(Screen::Play, 0);
+        break;
     case ARCADE: push(Action::StartArcade); break;   // the arcade game as it was
     case GHOST: break;                               // coming soon
     case OPTIONS: options_from_pause_ = false; tab_ = 0; open(Screen::Options); selected_ = 1; break;
@@ -765,6 +822,25 @@ void Frontend::activate(const Item& it, int dir) {
         break;
     }
     case OPT_CONNECTED: break;   // shows what is plugged in, nothing to change
+    case OPT_D2_DIFFICULTY: arcade.difficulty = (arcade.difficulty + dir + 4) % 4; push(Action::ArcadeChanged); break;
+    case OPT_D2_MODE: arcade.game_mode = (arcade.game_mode + dir + 7) % 7; push(Action::ArcadeChanged); break;
+    case OPT_D2_LAPS_BEGINNER: case OPT_D2_LAPS_ADVANCED: case OPT_D2_LAPS_EXPERT: {
+        if (arcade.game_mode != 0) break;   // laps only count in SPRINT
+        static const int LO[3] = {8, 4, 2}, HI[3] = {16, 12, 8};
+        int c = it.id - OPT_D2_LAPS_BEGINNER;
+        int n = HI[c] - LO[c] + 1;
+        arcade.laps[c] = LO[c] + ((std::clamp(arcade.laps[c], LO[c], HI[c]) - LO[c] + dir + n) % n);
+        push(Action::ArcadeChanged);
+        break;
+    }
+    case OPT_D2_COUNTRY: arcade.country = 1 + ((std::clamp(arcade.country, 1, 5) - 1 + dir + 5) % 5); push(Action::ArcadeChanged); break;
+    case OPT_D2_VOCAL: arcade.vocal ^= 1; push(Action::ArcadeChanged); break;
+    case OPT_D2_ADVERTISE: arcade.advertise ^= 1; push(Action::ArcadeChanged); break;
+    case OPT_D2_FREE_PLAY:   // off: 1 coin 1 credit
+        arcade.coin = arcade.coin == Dayto2Arcade::FREE_PLAY ? 1 : Dayto2Arcade::FREE_PLAY;
+        push(Action::ArcadeChanged);
+        break;
+    case OPT_D2_MOTOR: arcade.motor = (std::clamp(arcade.motor, 0, 5) + dir + 6) % 6; push(Action::ArcadeChanged); break;
     case OPT_VIBRATION: settings.vibration = (settings.vibration + dir + 4) % 4; push(Action::SettingsChanged); break;
     case OPT_TRIGGERS:   // 0..100 % in steps of 10; a click past the top starts again from OFF
         settings.trigger_rumble = dir > 0 && settings.trigger_rumble >= 100 && wrap_
@@ -865,7 +941,7 @@ bool Frontend::key(int vk) {
 // ---- UPDATE AVAILABLE ----
 
 void Frontend::check_for_news() {
-    if (!settings.check_updates || news_download_) return;
+    if (daytona || !settings.check_updates || news_download_) return;
     auto d = std::make_shared<NewsDownload>();
     news_download_ = d;
     if (const char* file = getenv("SR2_NEWS_FILE")) {   // testing aid: this file in place of GitHub's news.txt
@@ -1762,9 +1838,10 @@ void Frontend::shade_backdrop() {
     } else {   // no logo picture yet: the title in letters, where the logo goes
         auto U = [&](float v) { return int(v * u_ + 0.5f); };
         int cx = int(w_ - LOGO_FROM_RIGHT * u_), top = int(LOGO_TOP * h_) + U(40);
-        text(TITLE, U(120), L"SEGA RALLY 2", cx, top, 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(6), 1, U(8)});
+        text(TITLE, U(120), daytona ? L"DAYTONA USA 2" : L"SEGA RALLY 2", cx, top, 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(6), 1, U(8)});
         fill(cx - U(300), top + U(170), cx + U(300), top + U(174), 0xF0F4FF, 0.85f);
-        text(MONO, U(32), L"C H A M P I O N S H I P", cx, top + U(188), 1, {0xFFFFFF, 0xD8E4F4, EDGE, U(2)});
+        text(MONO, U(32), daytona ? L"P O W E R   E D I T I O N" : L"C H A M P I O N S H I P", cx, top + U(188), 1,
+             {0xFFFFFF, 0xD8E4F4, EDGE, U(2)});
     }
 }
 
@@ -1849,7 +1926,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         text(MONO, U(24), sub, tx, y0, 2, Style{0xFF8A7A, 0xD8402E});
         y0 += U(50);
     }
-    if (screen_ == Screen::Main) {   // how far the player has got, at the top left
+    if (screen_ == Screen::Main && !daytona) {   // how far the player has got, at the top left (Sega Rally 2's records)
         int got = 0;
         for (int64_t t : records.unlocked) got += t != 0;
         int best = records.stats.best_champ_position;
@@ -1937,7 +2014,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
     vgrad(0, h - U(130), w, h, 0x000000, 0.0f, 0.85f);
     int fy = h - U(58);
     text(ITEM, U(19), L"ORIGINAL ARCADE GAME © 1998 SEGA", U(70), fy - U(14), 0, {0xA8B4C4, 0x8E9AAC});
-    text(ITEM, U(19), L"SEGA RALLY 2 © SEGA", U(70), fy + U(14), 0, {0x8E9AAC, 0x7A889A});
+    text(ITEM, U(19), daytona ? L"DAYTONA USA 2 © SEGA" : L"SEGA RALLY 2 © SEGA", U(70), fy + U(14), 0, {0x8E9AAC, 0x7A889A});
     if (credit_.w > 0) {   // on every side menu
         int lw = U(250), lh = lw * credit_.h / credit_.w, ly = h - U(34) - lh;
         sprite(credit_, (w - lw) / 2, ly, lw, lh);
@@ -2143,7 +2220,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
         }
         text(TITLE, U(44), TAB_NAMES[t], rail_x + U(26), y - U(6), 0,
              {open_tab ? 0xFFFFFFu : PAGE_DIM, open_tab ? 0xE2EAF4u : PAGE_DIM, 0, 0, 1, U(2)});
-        text(BODY, U(17), TAB_ABOUT[t], rail_x + U(28), y + U(46), 0,
+        text(BODY, U(17), daytona && t == GAME_TAB ? L"Race, language, cabinet" : daytona && t == LIGHTING_TAB ? L"Lighting, ray tracing" : TAB_ABOUT[t], rail_x + U(28), y + U(46), 0,
              {open_tab ? 0xD2DAE6u : PAGE_FAINT, open_tab ? 0xD2DAE6u : PAGE_FAINT});
         tab_rects_.push_back(r);
     }

@@ -119,6 +119,7 @@ std::atomic<uint64_t> g_game_frames{0};
 // at full speed with nothing on screen: the game appears at the SEGA logo.
 std::atomic<bool> g_boot_skip{false};
 std::atomic<int> g_arcade_entry{0};
+std::atomic<bool> g_boot_reveal{false};
 std::atomic<int> g_debug_jump{-1};
 std::atomic<bool> g_debug_freeze_time{false};
 std::atomic<bool> g_skip_attract{false}, g_game_over_menu{false}, g_in_attract{false};
@@ -1074,6 +1075,60 @@ void rt_rfi(Ctx& c) {
     rt_call(c, c.spr[26]);
 }
 
+// ---- Daytona USA 2's operator settings (runtime.h) ----
+namespace {
+constexpr int kD2Copy1 = 0x0C, kD2Copy2 = 0x46, kD2Size = 0x3A;
+constexpr uint64_t kD2BootDone = 900;   // the game has read the EEPROM into RAM, and is in its attract
+std::mutex g_d2_mutex;
+std::vector<std::pair<int, uint8_t>> g_d2_pending;
+
+bool d2_eeprom_valid() {
+    static const char kMagic[] = "M3SEGA";
+    for (int i = 0; i < 6; i++)
+        if (g_eeprom.byte(i) != uint8_t(kMagic[i])) return false;
+    return true;
+}
+
+// The game thread, once a frame: the menu's changes
+void d2_apply_settings() {
+    if (g_game != Game::Dayto2pe || g_frame < kD2BootDone) return;
+    std::vector<std::pair<int, uint8_t>> todo;
+    {
+        std::lock_guard<std::mutex> lock(g_d2_mutex);
+        todo.swap(g_d2_pending);
+    }
+    for (auto [offset, value] : todo) {
+        wr8(DAYTO2PE_SETTINGS + uint32_t(offset), value);
+        dayto2pe_eeprom_set(offset, value);
+        printf("[settings] Daytona setting 0x%02X = %u\n", offset, unsigned(value));
+    }
+}
+}  // namespace
+
+int dayto2pe_eeprom_setting(int offset) {
+    if (!d2_eeprom_valid() || offset < 0 || offset >= kD2Size) return -1;
+    return g_eeprom.byte(kD2Copy1 + offset);
+}
+
+void dayto2pe_eeprom_set(int offset, uint8_t value) {
+    if (!d2_eeprom_valid() || offset < 0 || offset >= kD2Size) return;
+    if (g_eeprom.byte(kD2Copy1 + offset) == value && g_eeprom.byte(kD2Copy2 + offset) == value) return;
+    g_eeprom.set_byte(kD2Copy1 + offset, value);
+    g_eeprom.set_byte(kD2Copy2 + offset, value);
+    uint16_t crc = 0;   // CRC-16 (XMODEM) of the block, at 6
+    for (int i = kD2Copy1; i < kD2Copy1 + kD2Size; i++) {
+        crc ^= uint16_t(g_eeprom.byte(i) << 8);
+        for (int b = 0; b < 8; b++) crc = (crc & 0x8000) ? uint16_t(crc << 1 ^ 0x1021) : uint16_t(crc << 1);
+    }
+    g_eeprom.set_byte(6, uint8_t(crc >> 8));
+    g_eeprom.set_byte(7, uint8_t(crc));
+}
+
+void dayto2pe_queue_setting(int offset, uint8_t value) {
+    std::lock_guard<std::mutex> lock(g_d2_mutex);
+    g_d2_pending.push_back({offset, value});
+}
+
 // ---- Events: frames, vblank, decrementer, sampling ----
 // ---- Video: copy of the 2D layer on every vblank for the window thread ----
 namespace {
@@ -1521,7 +1576,8 @@ void rt_event(Ctx& c) {
             // interrupt (a line before this), some screens after clearing all four
             // (the TEST menu's GAME ASSIGNMENTS): here they would be caught blank
             if (is_srally2()) video_snapshot();
-            bool boot_done = !is_srally2() ? g_frame > 3000
+            d2_apply_settings();
+            bool boot_done = !is_srally2() ? g_frame > kD2BootDone || g_boot_reveal.exchange(false)
                            : g_arcade_entry ? arcade_entry_frame() : (g_frame % 4 == 0 && boot_logo_up()) || g_frame > 3000;
             if (g_boot_skip && boot_done) {
                 g_boot_skip = g_fast_idle = false;

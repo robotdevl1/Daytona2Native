@@ -27,6 +27,21 @@ extern Game g_game;
 Game detect_game(const std::string& data_dir);
 inline bool is_srally2() { return g_game == Game::SRally2; }
 
+// Daytona USA 2's operator settings (docs/DAYTONA2_TECH.md): offsets of its
+// settings block, kept twice in the EEPROM (under one CRC) and in RAM at
+// DAYTO2PE_SETTINGS while the game runs.
+constexpr uint32_t DAYTO2PE_SETTINGS = 0x10018C;
+// The block's byte in the EEPROM (-1: no settings there yet, a blank EEPROM)
+int dayto2pe_eeprom_setting(int offset);
+// Sets it in both copies and the CRC (nothing on a blank EEPROM)
+void dayto2pe_eeprom_set(int offset, uint8_t value);
+// From the window thread: the game thread writes the setting into the EEPROM
+// and the game's RAM copy (it takes effect as the game next reads it), once
+// the game's boot has read the EEPROM
+void dayto2pe_queue_setting(int offset, uint8_t value);
+// PLAY while the power-on screens go by unseen behind the menu: shown from here
+extern std::atomic<bool> g_boot_reveal;
+
 // ROMs, loaded by main() from g_data_dir
 extern std::vector<uint8_t> g_crom, g_banked, g_vrom;
 extern std::vector<uint8_t> g_drive_rom;   // force feedback board program (epr-21119), optional

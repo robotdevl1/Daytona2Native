@@ -311,21 +311,44 @@ void console_prompt() {
 // 1 MASTER, 2... the slaves). A blank EEPROM is left alone: the game writes
 // its defaults on its first run, and this takes them on the next start
 static void dayto2pe_single_cabinet() {
-    static const char kMagic[] = "M3SEGA";
-    for (int i = 0; i < 6; i++)
-        if (g_eeprom.byte(i) != uint8_t(kMagic[i])) return;
-    constexpr int kCopy1 = 0x0C, kCopy2 = 0x46, kSize = 0x3A, kLinkId = 0x12;
-    if (g_eeprom.byte(kCopy1 + kLinkId) == 0 && g_eeprom.byte(kCopy2 + kLinkId) == 0) return;
-    printf("[eeprom] LINK ID was %u: set to SINGLE (no network board)\n", unsigned(g_eeprom.byte(kCopy1 + kLinkId)));
-    g_eeprom.set_byte(kCopy1 + kLinkId, 0);
-    g_eeprom.set_byte(kCopy2 + kLinkId, 0);
-    uint16_t crc = 0;
-    for (int i = kCopy1; i < kCopy1 + kSize; i++) {
-        crc ^= uint16_t(g_eeprom.byte(i) << 8);
-        for (int b = 0; b < 8; b++) crc = (crc & 0x8000) ? uint16_t(crc << 1 ^ 0x1021) : uint16_t(crc << 1);
-    }
-    g_eeprom.set_byte(6, uint8_t(crc >> 8));
-    g_eeprom.set_byte(7, uint8_t(crc));
+    constexpr int kLinkId = 0x12;
+    int link = dayto2pe_eeprom_setting(kLinkId);
+    if (link <= 0) return;
+    printf("[eeprom] LINK ID was %d: set to SINGLE (no network board)\n", link);
+    dayto2pe_eeprom_set(kLinkId, 0);
+}
+
+// The menu's copy of Daytona USA 2's operator settings, from the EEPROM
+// (a blank one, before the game's first run: the game's defaults)
+static void dayto2pe_read_arcade(Dayto2Arcade& a) {
+    auto get = [](int offset, int& v) {
+        int b = dayto2pe_eeprom_setting(offset);
+        if (b >= 0) v = b;
+    };
+    get(0x15, a.difficulty);
+    get(0x17, a.game_mode);
+    for (int i = 0; i < 3; i++) get(0x1F + i, a.laps[i]);
+    get(0x0C, a.country);
+    get(0x1B, a.vocal);
+    get(0x16, a.advertise);
+    get(0x0B, a.coin);
+    get(0x1A, a.motor);
+}
+
+// Each setting the menu changed (against `was`) to the game thread
+static void dayto2pe_write_arcade(const Dayto2Arcade& a, Dayto2Arcade& was) {
+    auto put = [](int offset, int v, int& old) {
+        if (v != old) dayto2pe_queue_setting(offset, uint8_t(v));
+        old = v;
+    };
+    put(0x15, a.difficulty, was.difficulty);
+    put(0x17, a.game_mode, was.game_mode);
+    for (int i = 0; i < 3; i++) put(0x1F + i, a.laps[i], was.laps[i]);
+    put(0x0C, a.country, was.country);
+    put(0x1B, a.vocal, was.vocal);
+    put(0x16, a.advertise, was.advertise);
+    put(0x0B, a.coin, was.coin);
+    put(0x1A, a.motor, was.motor);
 }
 
 int main(int argc, char** argv) {
@@ -335,20 +358,12 @@ int main(int argc, char** argv) {
     // those always start from the same defaults
     g_opt.menu = !options_disable_menu(argc, argv);
     FrontendSettings ini;
-    bool aa_auto = false;   // the first run: the anti-aliasing chosen for the GPU and the screen (nvidia_card above)
-    if (g_opt.menu) {   // save/settings.ini, written by the options menu; command-line options win
-        ini.load("save/settings.ini");
-        aa_auto = !ini.aa_saved && nvidia_card();
-        if (aa_auto) ini.aa = 1;   // DLAA; DLSS QUALITY or MSAA once the screen and the GPU are known
-        options_from_settings(g_opt, ini);
-        g_pad_rumble = ini.vibration;
-        g_trigger_share = ini.trigger_rumble / 100.0f;
-    }
     // Another game (Daytona USA 2) starts from the original's picture: the
     // looks added for Sega Rally 2 (its warmer sun, HDR, bloom, haze, ambient
     // occlusion, global illumination, traced shadows and reflections) were
-    // tuned on its scenes and change the colours of the others. The command
-    // line can still turn them on (--bloom, --rt ao, --gi low...)
+    // tuned on its scenes and change the colours of the others. They are the
+    // defaults of its settings too, so the menu (and then save/settings.ini)
+    // or the command line (--bloom, --rt ao, --gi low...) can still turn them on
     {
         std::string data_dir = g_opt.data_dir;
         for (int i = 1; i + 1 < argc; i++)
@@ -358,7 +373,19 @@ int main(int argc, char** argv) {
             g_opt.bloom = g_opt.haze = g_opt.ao = 0;
             g_opt.gi = g_opt.ray_tracing = 0;
             g_opt.reflections = g_opt.shadows = g_opt.sharpen = false;
+            ini.sun = ini.hdr = ini.haze = ini.ao = ini.shadows = ini.reflections = ini.sharpen = false;
+            ini.bloom = ini.gi = ini.ray_tracing = 0;
+            ini.menu_music = ini.check_updates = ini.splash = false;
         }
+    }
+    bool aa_auto = false;   // the first run: the anti-aliasing chosen for the GPU and the screen (nvidia_card above)
+    if (g_opt.menu) {   // save/settings.ini, written by the options menu; command-line options win
+        ini.load("save/settings.ini");
+        aa_auto = !ini.aa_saved && nvidia_card();
+        if (aa_auto) ini.aa = 1;   // DLAA; DLSS QUALITY or MSAA once the screen and the GPU are known
+        options_from_settings(g_opt, ini);
+        g_pad_rumble = ini.vibration;
+        g_trigger_share = ini.trigger_rumble / 100.0f;
     }
     int exit_code = 0;
     if (!parse_options(g_opt, argc, argv, nullptr, exit_code)) return exit_code;
@@ -369,10 +396,11 @@ int main(int argc, char** argv) {
     g_game = detect_game(g_data_dir);
     if (!is_srally2()) {
         // Another game on the same hardware (Daytona USA 2): its own attract and
-        // power-on screens, the ROM's own HUD and cars. The menu, the HD HUD,
-        // the liveries and the dust all hook into Sega Rally 2's RAM or textures
-        g_opt.menu = false;
-        g_opt.show_boot = true;
+        // power-on screens, the ROM's own HUD and cars. The HD HUD, the
+        // liveries and the dust hook into Sega Rally 2's RAM or textures. With
+        // the menu, the power-on screens go by unseen behind it (runtime.cpp:
+        // the boot is over at frame 900, in the attract)
+        g_opt.show_boot = !g_opt.menu;
         g_opt.classic_hud = true;
         g_opt.classic_liveries = true;
         g_opt.dust = false;
@@ -420,7 +448,7 @@ int main(int argc, char** argv) {
         char menu_wav[64];
         snprintf(menu_wav, sizeof menu_wav, "data/menu_title_%02d%c.wav", kMenuTrack, kMenuChannel ? 'R' : 'L');
         g_menu_music_path = menu_wav;
-        if (g_opt.menu && !g_opt.headless && GetFileAttributesA(menu_wav) == INVALID_FILE_ATTRIBUTES)
+        if (g_opt.menu && !g_opt.headless && is_srally2() && GetFileAttributesA(menu_wav) == INVALID_FILE_ATTRIBUTES)
             CreateDirectoryA("data", nullptr), Dsb2::extract_track(dsb_program, dsb_mpeg, kMenuTrack, kMenuChannel, menu_wav);
         if (!getenv("LW_NOSOUND")) {
             g_sound.init(std::move(program), std::move(samples), g_opt.headless ? nullptr : &g_audio);
@@ -462,7 +490,8 @@ int main(int argc, char** argv) {
     // SR2_WINDOW=WxH, the window's inside that size, e.g. 2560x720 for a 32:9 view)
     int win_w = int(SCREEN_H * 2 * std::clamp(g_opt.max_aspect, 4.0f / 3.0f, 16.0f / 9.0f)), win_h = SCREEN_H * 2;
     if (const char* e = getenv("SR2_WINDOW")) sscanf(e, "%dx%d", &win_w, &win_h);
-    if (!presenter.init("Sega Rally 2 Native by snicolast", win_w, win_h, g_opt.dlaa)) {
+    if (!presenter.init(is_srally2() ? "Sega Rally 2 Native by snicolast" : "Daytona USA 2 Power Edition (Sega Rally 2 Native)",
+                        win_w, win_h, g_opt.dlaa)) {
         fprintf(stderr, "Could not start Vulkan; try --headless\n");
         MessageBoxA(nullptr, "Could not start Vulkan. Update the graphics driver: the game needs Vulkan 1.3.",
                     "Sega Rally 2 Native", MB_OK | MB_ICONERROR);
@@ -506,7 +535,7 @@ int main(int argc, char** argv) {
         printf("Snapshot %s (frame %llu)\n", g_opt.replay.c_str(), (unsigned long long)g_video_frame);
     } else {
         // Records and achievements: real games only, never the scripted or cheated test runs
-        if (g_opt.menu && g_auto.events.empty() && !stats_test) stats_init();
+        if (g_opt.menu && g_auto.events.empty() && !stats_test && is_srally2()) stats_init();
         g_audio.start();
         g_hold = g_opt.menu;   // the main menu comes first
         g_skip_attract = g_opt.menu && g_auto.events.empty();   // the menu instead of the attract (runtime.cpp)
@@ -676,9 +705,13 @@ int main(int argc, char** argv) {
     bool pad_in_menu = false;
     UiOverlay ui;
     std::vector<uint32_t> ui_pixels;
+    Dayto2Arcade arcade_written;   // Daytona's operator settings as the EEPROM has them
     float haze_strength = g_opt.haze > 0 ? g_opt.haze : 1;
     float ao_strength = g_opt.ao > 0 ? g_opt.ao : 1;
     if (g_opt.menu) {
+        frontend.daytona = !is_srally2();
+        if (frontend.daytona) dayto2pe_read_arcade(frontend.arcade);
+        arcade_written = frontend.arcade;
         if (!frontend.init("third_party/fonts")) printf("[menu] fonts missing: using the Windows ones\n");
         if (!ui.init(presenter)) g_opt.menu = false;
         frontend.pause_blur = g_opt.menu && ui.can_freeze() && !getenv("SR2_PAUSE_DARK");   // SR2_PAUSE_DARK=1: the old nearly black shade
@@ -763,7 +796,8 @@ int main(int argc, char** argv) {
 
     // With the menu the game runs on to SELECT GAME behind it once booted (1 =
     // still to start that run), so PLAY shows it at once
-    int arcade_join = g_opt.menu ? 1 : 0;
+    // (Sega Rally 2's: Daytona's PLAY carries on from its attract)
+    int arcade_join = g_opt.menu && is_srally2() ? 1 : 0;
     bool arcade_entered = false;
     bool play_waits = false;   // PLAY pressed while the game still gets to SELECT GAME
 
@@ -1172,6 +1206,11 @@ int main(int argc, char** argv) {
                 FrontendSettings& s = frontend.settings;
                 switch (a) {
                 case Frontend::Action::StartArcade:
+                    if (!is_srally2()) {   // Daytona: on from where the game stands (still booting: shown from there)
+                        if (g_boot_skip) g_boot_reveal = true;
+                        close_menu();
+                        break;
+                    }
                     if (!arcade_entered) arcade_join = 1;
                     // The menu stays until SELECT GAME is up behind it (the game
                     // runs there unseen, at full speed)
@@ -1194,10 +1233,18 @@ int main(int argc, char** argv) {
                     frontend.invalidate();
                     break;
                 case Frontend::Action::QuitToMenu:   // the game over and back to SELECT GAME, unseen (runtime.cpp)
+                    if (!is_srally2()) {   // Daytona: the game stands still behind the menu; PLAY carries on
+                        frontend.open(Frontend::Screen::Main);
+                        break;
+                    }
                     arcade_join = 0;
                     run_unseen(3);
                     frontend.open(Frontend::Screen::Main);
                     break;
+                case Frontend::Action::ArcadeChanged: {   // Daytona's operator settings: EEPROM and RAM (runtime.cpp)
+                    dayto2pe_write_arcade(frontend.arcade, arcade_written);
+                    break;
+                }
                 case Frontend::Action::Quit: presenter.close(); break;
                 case Frontend::Action::ToggleFullscreen: presenter.toggle_fullscreen(); break;
                 case Frontend::Action::SettingsChanged:

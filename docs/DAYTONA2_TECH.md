@@ -12,7 +12,8 @@ A whole game cycle works: boot, the protection, the attract, a coin,
 START, the course, car and AT/MT selects, the rolling start, a race with its
 HUD and pit stops, the time running out, GAME OVER, the name entry, the
 results, and back to the attract. The TEST menu works, all its screens
-included. The colours match Supermodel 0.4 within about 3%. No race has been
+included. A launch menu (placeholder art) with the picture, sound and
+controls settings and the arcade's operator settings. The colours match Supermodel 0.4 within about 3%. No race has been
 finished yet: every race so far ended with the time running out.
 
 ## Build
@@ -153,6 +154,86 @@ and the runtime copied the layers at the start of VBlank, in the middle of
 the clearing: always blank. Daytona's copy is now taken at the end of
 VBlank, as the screen shows them.
 
+### The operator settings (GAME and COIN ASSIGNMENTS)
+
+The EEPROM (93C46, 128 bytes; `Eeprom93C46::byte(n)` gives the game's view)
+holds "M3SEGA" at 0, a CRC-16 (XMODEM, `0x1021`, from 0) of the settings
+block at 6-7, `A2 10 01 44` at 8, and the settings block (0x3A bytes) twice,
+at 0x0C and 0x46, identical (the one CRC covers both). At boot the game
+copies it to RAM at **`0x10018C`**; the TEST menu edits that copy and writes
+the EEPROM only on leaving the TEST menu, after which the board restarts.
+
+The GAME ASSIGNMENTS table (from `0xE5538`; COIN ASSIGNMENTS' around
+`0xE6400`) has a row of 0x18 bytes per setting: flags, handler, `0x13 type
+min max`, label, the RAM variable, the value names. Types: `0x23` a list,
+`0x25` laps, `0x27` a number. From it (offsets in the block, RAM =
+`0x10018C` + offset):
+
+| Offset | Setting | Values (default) |
+|---|---|---|
+| 0x01 | (counts the saves) | |
+| 0x03 | CREDIT TO START | 1.. (1) |
+| 0x04 | ADDITION (credits to continue) | 1..8 |
+| 0x0B | COIN (coins / credits) | 1 = 1 COIN 1 CREDIT, ...; the last, FREE PLAY (strings at `0xFB0BC`) |
+| 0x0C | COUNTRY | 0 INTERNATIONAL, 1 JAPAN, 2 USA, 3 EXPORT, 4 AUSTRALIA, 5 KOREA (1); the language: USA gives English selects. Not changeable in GAME ASSIGNMENTS (a COUNTRY ASSIGNMENTS screen exists) |
+| 0x12 | LINK ID | 0 SINGLE, 1 MASTER, 2 SLAVE, 3 LIVE (1; the runtime sets 0) |
+| 0x13 | CAR NUMBER (linked) | 0..15 |
+| 0x14 | CABINET TYPE | 0 DELUXE, 1 TWIN, 2 SPECIAL (1) |
+| 0x15 | DIFFICULTY | 0 EASY, 1 NORMAL, 2 HARD, 3 HARDEST (1) |
+| 0x16 | ADVERTISE SOUND | 0 OFF, 1 ON (1) |
+| 0x17 | GAME MODE | 0 NORMAL (SPRINT), 1 GRAND PRIX, 2-6 100-500 MILES (0); not SPRINT hides the laps |
+| 0x1A | MOTOR POWER | 0-5: 50-100% (3: 80%) |
+| 0x1B | VOCAL | 0 DENNIS, 1 MITSUYOSHI (1) |
+| 0x1C | RANKING MODE | 0 NORMAL, 1 CAMPAIGN, 2 INTERNET (0; the TEST menu does not change it here) |
+| 0x1F, 0x20, 0x21 | laps: BEGINNER 8-16, ADVANCED 4-12, EXPERT 2-8 | 8, 4, 2 |
+| 0x27, 0x28, 0x29 | COIN ASSIGNMENTS' per-course credits: BEGINNER 1-16, ADVANCED 1-8, EXPERT 1-4 | |
+
+COIN is a preset of the Sega coin table: COIN/CREDIT SETTING #1-#27, each a
+pair for the two chutes (#1: 1 coin 1 credit on both), **#27 FREE PLAY**
+(START alone starts a game). Writing the RAM copy while the game runs takes
+effect as it next reads it: COUNTRY USA changes the selects to English at
+once.
+
+Mapped by changing each in the TEST menu by script and diffing the EEPROM
+(GAME ASSIGNMENTS rows from EXIT: 1 LINK ID ... 6 GAME MODE, 7-9 the laps,
+10 MOTOR POWER, 11 RANKING MODE, 12 EXIT; then 5 SERVICE and TEST leave the
+TEST menu), and COUNTRY by writing the EEPROM.
+
+### The launch menu
+
+Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
+- Main: PLAY (straight into the game: `Action::StartArcade`), OPTIONS, QUIT;
+  no splash, news, records or DEBUG. Pause: RESUME, SETTINGS, MAIN MENU (the
+  game stays held behind it; `QuitToMenu` does not end the game).
+- Art from `third_party/menu/dayto2pe/` then `res/menu/dayto2pe/`
+  (`background.png`/`.jpg`, `logo.png`); without them
+  `placeholder_backdrop()` and the title in letters (`shade_backdrop()`).
+  The port's credit (`snicolast.png`) stays.
+- OPTIONS: `shown_for_game()` leaves out Sega Rally 2's dust, HD HUD,
+  liveries, difficulty, menu music and update check; the GAME tab is
+  `Dayto2Arcade` (frontend.h), read from the EEPROM at launch
+  (`dayto2pe_read_arcade`, app.cpp). A change (`Action::ArcadeChanged`)
+  queues the bytes (`dayto2pe_queue_setting`); the game thread writes them to
+  the RAM copy and the EEPROM (`dayto2pe_eeprom_set`: both copies, the CRC)
+  at a frame start, from frame 900 on (`kD2BootDone`, runtime.cpp: the boot
+  has read the EEPROM by then).
+- Launch: the power-on screens run unseen (`g_boot_skip`) until frame 900,
+  then the game is held while the menu is up. PLAY earlier sets
+  `g_boot_reveal`: the rest of the boot is shown. The unseen boot is only a
+  little faster than real time (12 s for 900 frames).
+- The look's defaults for Daytona (no Sega Rally 2 extras) are set on both
+  `g_opt` and the settings' defaults before `save/settings.ini` is read, so
+  the menu's choices are kept.
+- Sega Rally 2's PLAY preparation (`arcade_join` → `g_arcade_entry`) must stay
+  off for Daytona: `g_arcade_entry` makes the input code treat the game as
+  scripted (app_input.cpp), and nothing on Daytona's side ever clears it.
+
+Testing the menu: `LW_MENU_FILM=N,EVERY LW_MENU_FILM_NOW=1
+LW_MENU_FILM_KEYS="2:40,3:13,..."` (picture:virtual key; 13 Enter, 27 Esc,
+37-40 arrows, 81 Q the previous tab) films the window to `out/menu_film/`;
+`SR2_AUTO=start@F` presses game buttons with the menu on (`--auto` turns the
+menu off).
+
 ## Memory and code map
 
 What is known of the program, for finding things again:
@@ -167,13 +248,12 @@ What is known of the program, for finding things again:
 | `0x730668` | the text cursor: an address in the name tables (`fn_0000C0B0` sets it) |
 | `fn_0000A5C4`, `fn_0000A390` | print a string at the cursor (`lwbrx`/`stwbrx` into the name tables) |
 | `fn_0000ADBC` -> `fn_00012D28` | clear the four layers' name tables (a byte-reversed fill) |
-| `fn_0009CD14` | GAME ASSIGNMENTS, once a frame; bytes at `0x1001A3`, `0x1001A8` are among its settings |
+| `fn_0009CD14` | GAME ASSIGNMENTS, once a frame |
+| `0x10018C` | the operator settings (the EEPROM's block, above) |
+| `0xE5538`.. | GAME ASSIGNMENTS' rows; value names from `0xE536C` |
 | `fn_0007BA18` | builds the protection's code at `0x55D000` |
 | `fn_0000D358`, `fn_0000C6F0` | square root, atan2 (read FPRF) |
 
-The operator settings live in the EEPROM (`save/eeprom.bin`, a 93C46);
-their copy in RAM and its layout are not mapped yet (needed for the settings
-menu).
 
 ## Debugging aids
 
@@ -229,6 +309,13 @@ At run time:
 
 ## Open issues
 
+- The backup RAM (`0xF00C0000`) is not kept between runs: the power-on
+  screen reports BACKUP RAM: BROKEN DATA HAS DETECTED. CLEAR.. every start.
+  The settings are in the EEPROM, so nothing is lost that we know of; the
+  bookkeeping and records may live there.
+- No Daytona menu art or menu music yet (placeholders; the music board's
+  tracks are not looked at).
+
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
   Not looked at yet.
@@ -238,9 +325,7 @@ At run time:
 
 ## Next
 
-- An in-game menu, as Sega Rally 2 has: the TEST menu's game and coin
-  assignments (difficulty, country, laps or time...) and the command-line
-  picture and sound options, saved with the game.
+- Menu art (the user's), and maybe a menu music from Daytona's music board.
 - Steering the race well enough to finish all its laps (by default 8 on the
   beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
 - How the controls and the drive board's force feedback feel; VIEW 2-4 have

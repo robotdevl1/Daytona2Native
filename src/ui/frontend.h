@@ -74,11 +74,27 @@ struct FrontendSettings {
     std::string text() const;   // what save() writes: one "key = value" line per setting
 };
 
+// Daytona USA 2's operator settings (its TEST menu's GAME and COIN
+// ASSIGNMENTS), in the game's own numbering: offsets of its settings block in
+// docs/DAYTONA2_TECH.md. App reads them from the EEPROM and writes them back
+// (with the game's RAM copy) when the menu changes one
+struct Dayto2Arcade {
+    int difficulty = 1;          // 0x15: 0 EASY, 1 NORMAL, 2 HARD, 3 HARDEST
+    int game_mode = 0;           // 0x17: 0 SPRINT, 1 GRAND PRIX, 2-6 100-500 MILES
+    int laps[3] = {8, 4, 2};     // 0x1F-0x21: BEGINNER 8-16, ADVANCED 4-12, EXPERT 2-8
+    int country = 1;             // 0x0C: 1 JAPAN, 2 USA, 3 EXPORT, 4 AUSTRALIA, 5 KOREA
+    int vocal = 1;               // 0x1B: 0 DENNIS, 1 MITSUYOSHI
+    int advertise = 1;           // 0x16: the attract's sound, 0 OFF, 1 ON
+    int coin = 1;                // 0x0B: COIN/CREDIT SETTING #1-#27; #27 FREE PLAY
+    int motor = 3;               // 0x1A: the wheel's force feedback, 0-5: 50-100%
+    static constexpr int FREE_PLAY = 27;
+};
+
 class Frontend {
 public:
     enum class Screen { None, Splash, Main, Options, Pause, Records, Debug, Play };
     enum class Action { None, StartArcade, Resume, Quit, ToggleFullscreen, SettingsChanged,
-                        QuitToMenu, StartDebug };
+                        QuitToMenu, StartDebug, ArcadeChanged };
 
     bool init(const std::string& font_dir);
     void shutdown();
@@ -108,6 +124,12 @@ public:
     void request(Action a) { actions_.push_back(a); }   // as if chosen in the menu (SR2_AUTOQUIT)
 
     FrontendSettings settings;
+    // Daytona USA 2 (set before init()): its own title, art folder
+    // (third_party/menu/dayto2pe/, res/menu/dayto2pe/), no splash, news,
+    // records or DEBUG, PLAY straight into the game, and its operator
+    // settings in the GAME tab (ArcadeChanged when one changes)
+    bool daytona = false;
+    Dayto2Arcade arcade;
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
     bool rt_available = false;   // the GPU can trace rays (RAY TRACING option)
     std::wstring gamepads;  // the pads connected, for the CONTROLS tab ("" = none)
@@ -151,7 +173,11 @@ private:
         OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SUN, OPT_SHADOWS, OPT_SOFT, OPT_HDR, OPT_SHARPEN, OPT_HUD, OPT_LIVERIES,
         OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES,
         OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
+        // Daytona USA 2's operator settings
+        OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
+        OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
     };
+    bool shown_for_game(Id id) const;   // the option belongs to the game on (Sega Rally 2's or Daytona's)
     struct Item {
         Id id;
         std::wstring label, value, hint;
