@@ -23,6 +23,20 @@ cd dayto2pe && ./Daytona2
 Everything of its own goes in `dayto2pe/` (ignored by git): the extracted ROM,
 `save/` (its EEPROM), `out/` and the program.
 
+**Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
+Left / Right steer, A / Z shift up / down, V VIEW 1, F2 TEST, F3 SERVICE,
+F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc quits (there is no
+pause menu for Daytona). A pad or a wheel works as for Sega Rally 2.
+
+**Settings.** The arcade's own settings (there are no DIP switches for them:
+Model 3 keeps them in the EEPROM) are in its TEST menu: F2 opens it, F3 moves
+the arrow, F2 picks. GAME ASSIGNMENTS holds the game's settings (the
+difficulty, the country and with it the language, LINK ID...), COIN
+ASSIGNMENTS the credits. They are kept in `dayto2pe/save/eeprom.bin`; deleting
+it brings back the defaults (LINK ID is set to SINGLE again on the next
+start). The picture and sound options are on the command line
+(`./Daytona2 --help`).
+
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4, the attract and the selects: the same colours, contrast
 and brightness within a few percent). The looks added for Sega Rally 2 are off
@@ -91,3 +105,9 @@ Debugging aids, set when generating the code (`tools/recomp.py`):
 - Daytona's ROM read from the zip directly (`rom_zip.cpp` knows only `srally2`).
 - Controls (the wheel and the pedals' ADC channels, the VR buttons), the
   drive board, and the sound checked against the hardware.
+- An in-game menu for all of this, as Sega Rally 2 has: the TEST menu's
+  game and coin assignments (difficulty, country, laps or time...) and the
+  command-line picture and sound options, saved with the game.
+- The other course from the original Daytona USA 2 (Battle on the Edge,
+  `daytona2.zip`, in `roms/`): its own loop as an extra course, from that ROM
+  set's data.
