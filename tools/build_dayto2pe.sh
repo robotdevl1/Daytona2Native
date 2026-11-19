@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the Daytona USA 2 Power Edition experiment (docs/DAYTONA2.md) on
-# Linux: the same recompiler and runtime as Sega Rally 2, in a folder of its
-# own (dayto2pe/: its data, save and out, so nothing mixes with Sega Rally 2's).
+# Builds Daytona USA 2 Power Edition (docs/DAYTONA2.md) on Linux: extracts
+# the ROM, translates its code and builds the program into dayto2pe/ (its
+# data, save and out). SDL3 and miniz come from third_party/downloads/ when
+# there, else they are downloaded at configure time.
 # Usage: tools/build_dayto2pe.sh [path to dayto2pe.zip]   (the zip only the first time)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,11 +28,7 @@ echo "[2/4] Recompiling the PowerPC code"
 echo "[3/4] Configuring"
 GENERATOR=()
 command -v ninja >/dev/null && GENERATOR=(-G Ninja)
-DEPS=()
-# The SDL3 and miniz already downloaded for Sega Rally 2's build, if any
-[ -d build/linux/_deps/sdl3-src ] && DEPS+=(-DFETCHCONTENT_SOURCE_DIR_SDL3="$ROOT/build/linux/_deps/sdl3-src")
-[ -d build/linux/_deps/miniz-src ] && DEPS+=(-DFETCHCONTENT_SOURCE_DIR_MINIZ="$ROOT/build/linux/_deps/miniz-src")
-cmake -S . -B "$BUILD" "${GENERATOR[@]}" -DCMAKE_BUILD_TYPE=Release -DGEN_DIR="$GEN" "${DEPS[@]}"
+cmake -S . -B "$BUILD" "${GENERATOR[@]}" -DCMAKE_BUILD_TYPE=Release -DGEN_DIR="$GEN"
 echo "[4/4] Building"
 cmake --build "$BUILD" --target SegaRally2 --parallel
 cp -f "$BUILD/SegaRally2" "$RUN/Daytona2"

@@ -1,7 +1,7 @@
 # Daytona USA 2 Power Edition (experiment)
 
 Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1) runs on the same
-recompiler and runtime as Sega Rally 2. **Work in progress:** it boots, passes
+recompiler and runtime as Sega Rally 2 Native. **Work in progress:** it boots, passes
 its protection, runs its attract mode and plays through: a coin, START, the
 course, car and transmission selects, the rolling start, a race with its HUD
 and pit stops, the time running out, GAME OVER, the name entry and the

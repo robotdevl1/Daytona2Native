@@ -1,128 +1,41 @@
-<p align="center">
-  <img src="docs/img/marquee.png" alt="Sega Rally 2" width="100%">
-</p>
+# Daytona USA 2 Native
 
-<p align="center">
-  <b>Sega's 1998 arcade rally game, running natively on PC.</b><br>
-  Not an emulator: the original code, recompiled to C++, with a modern Vulkan renderer.
-</p>
+**Sega's 1998 arcade racer Daytona USA 2 Power Edition, running natively on
+PC.** Not an emulator: the original PowerPC code recompiled to C++, around a
+model of the Model 3 board, with a Vulkan renderer. Work in progress.
 
-<p align="center">
-  <a href="https://www.youtube.com/@snicolast"><img src="https://img.shields.io/badge/YouTube-@snicolast-red?logo=youtube&logoColor=white" alt="YouTube: snicolast"></a>
-  <a href="https://buymeacoffee.com/snicolast8u"><img src="https://img.shields.io/badge/Buy_me_a_coffee-snicolast8u-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
-</p>
+It is built on [Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Native)
+by snicolast: its recompiler, runtime, renderer and front end, extended for
+Daytona USA 2 (its kernel and system calls, banked ROM, the 315-5881
+security chip, its controls, its 2D and colours, its operator settings).
+Sega Rally 2 Native's own README is in [docs/SR2_README.md](docs/SR2_README.md);
+the licence and its additional terms are in [LICENSE](LICENSE).
 
-<p align="center">
-  <img src="docs/img/village.jpg" alt="Through a mountain village in true widescreen, with ray-traced sun shadows" width="100%">
-</p>
+## What works
 
-## What you get
+A whole game: the boot, the attract, a coin, the course, car and gear
+selects, the rolling start, a race with its HUD and pit stops, GAME OVER, the
+name entry and the results. A launch menu (placeholder art) with the
+picture, sound and controls settings and the arcade's own (difficulty, game
+mode and laps, country and language, vocal, free play, wheel force). The
+colours match Supermodel's.
 
-- **True widescreen**, not stretched, with the HUD at the corners.
-- **Ray tracing**: shadows, global illumination and reflections on the cars.
-- **Real dust**: billowing clouds and flying stones instead of flat sprites.
-- **HD liveries and HUD**, redrawn for this port.
-- **Sharp and smooth**: NVIDIA DLAA and DLSS, or MSAA, and 120 / 144 Hz and above.
-- **Arcade sound**, with surround and headphone modes.
-- **Keyboard, gamepad or wheel** (wheel experimental).
-- **Achievements and statistics**: 14 achievements, your best laps and times per course, in RECORDS. The achievements are also written to `achievements/achievements.csv` for [PlayniteAchievements](https://github.com/justin-delano/PlayniteAchievements) (Editor, Spreadsheet Import).
+## Build (Linux)
 
-<table>
-  <tr>
-    <td><img src="docs/img/forest.jpg" alt="The forest road of the mountain stage"></td>
-    <td><img src="docs/img/snow.jpg" alt="Snow thrown up by the wheels on the snowy stage"></td>
-  </tr>
-</table>
+You need your own ROM set, `dayto2pe.zip`. Python 3.10+, CMake 3.27+, Ninja,
+a C++20 compiler, a Vulkan 1.3 driver and SDL3's build dependencies
+(docs/LINUX.md).
 
-<p align="center">
-  <img src="docs/img/menu.jpg" alt="Main menu" width="100%">
-</p>
+```
+tools/build_dayto2pe.sh path/to/dayto2pe.zip   # the zip only the first time
+cd dayto2pe && ./Daytona2
+```
 
-## ⚠️ ROM not included
+Keys, the menu, the settings and the picture options:
+[docs/DAYTONA2.md](docs/DAYTONA2.md).
 
-You need your own **`srally2.zip`** (Sega Model 3 Step 2.0, files like `epr-20632.17`, with
-`epr-20512.bin`, the force feedback board). Nothing from it is in this repository, and other
-versions will not work. `build.bat` says which chips are missing.
+## Working on it
 
-## Install
-
-You need Windows 10/11 (64-bit) and a GPU with a Vulkan 1.3 driver (most from 2016 on). Ray
-tracing needs an NVIDIA RTX or an AMD RX 6000 or newer; DLAA and DLSS, an NVIDIA RTX. On other
-cards those options switch themselves off, and the game builds the same on any GPU.
-
-Install it with **[NicoLauncher](https://github.com/snicolast/NicoLauncher-Hub)**, a free app that
-downloads, builds, updates and starts the game for you. No Visual Studio, nothing to set up by hand.
-
-1. Download **[NicoLauncher-setup.exe](https://github.com/snicolast/NicoLauncher-Hub/releases/latest)** and run it.
-2. In the launcher, open **Sega Rally 2**, press **Install** and choose your `srally2.zip` when it asks.
-3. Press **Play**.
-
-**On Linux**: `./build.sh path/to/srally2.zip`, then `./SegaRally2`. What it needs, and how to make a
-build to copy to another machine (a Steam Deck, Bazzite...), is in [docs/LINUX.md](docs/LINUX.md).
-
-### Update
-
-With NicoLauncher: it tells you when there is something new. Press **Update**.
-
-Without it: when there is a new version, the main menu says what is new and offers **UPDATE NOW**. Or run
-`update.bat` yourself: it downloads the changed files from GitHub (no git needed) and rebuilds.
-Your ROM, settings and textures are kept; files you edited are backed up to `out\update_backup\`.
-
-## Controls
-
-| | Keyboard | Gamepad |
-|---|---|---|
-| Steer | Left / Right | Left stick |
-| Accelerator / brake | Up / Down | RT / LT (or A / B) |
-| Shift up / down | A / Z | RB / LB |
-| VIEW CHANGE | V | Y |
-| Hand brake | Space | X |
-| Coin + start | 5, then 1 | BACK, then START |
-| Pause | Esc | START |
-
-F11 or Alt+Enter toggles fullscreen. Everything else is in **Options**. In the selection screens
-"confirm with the pedal" means the accelerator. The gamepad rumbles with the wheel's force feedback.
-
-**Steering wheels (experimental)** are read through SDL, with force feedback. This has never been
-tested on a real wheel: the settings are in `save\wheel.ini`, and `set SR2_WHEEL_LOG=1` prints
-every axis and button you move. If you have one, please tell me how it goes in an issue.
-
-## Performance
-
-OPTIONS > DISPLAY > **QUALITY** sets the costly effects together, from LOW (laptops) to ULTRA.
-On an RTX, **ANTI-ALIASING: DLSS QUALITY** draws the 3D at two thirds of the size and rebuilds it
-sharp, about 30% lighter on the GPU than DLAA: the one to try first at 1440p, 4K or 120 Hz and above.
-
-## More
-
-- `SegaRally2.exe --help` lists the command-line options (`--aspect 21:9`, `--hud-centre`...).
-- Textures of your own: `--dump-textures` writes the game's to `out\textures\`; a redrawn one
-  in `textures\` with the same name replaces it.
-- Daytona USA 2 Power Edition (experimental): building, keys and settings in [docs/DAYTONA2.md](docs/DAYTONA2.md).
-- [How it works](docs/ARCHITECTURE.md): the PowerPC to C++ recompiler and the hardware.
-- Other recompiled arcade games: [The Lost World](https://github.com/snicolast/LostWorldNative)
-  and [Star Wars Trilogy](https://github.com/snicolast/StarWarsTrilogyNative).
-
-## Support
-
-If you enjoy the port and want to help with the time and tools behind it, you can buy me a coffee.
-Entirely optional: it supports the work on this project, not the game, which belongs to Sega.
-
-<a href="https://buymeacoffee.com/snicolast8u"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="50"></a>
-
-## License
-
-The code in this repository is under the [MIT License, with additional terms](LICENSE). The libraries and fonts in
-`third_party/` keep their own licenses. The gamepad button pictures in `res/pad/` are
-[Controller Input Icons](https://opengameart.org/content/controller-input-icons) by ElDuderino (CC0).
-The game itself (ROM, code, data, music and voices) is not included and stays the property of its
-owners: you need your own copy of `srally2.zip`.
-
-**No prebuilt downloads.** The license does not allow anyone to share a compiled build of this
-port, a ROM, or anything made from one. I have never published any of them: everyone builds the
-game themselves from their own `srally2.zip`. Any ready-to-play download you find elsewhere is
-not from me, breaks the license, and is at your own risk.
-
-<sub>A fan project for personal use, not affiliated with or endorsed by Sega or by any of the car
-makers whose cars appear in the game. Sega Rally is a trademark of Sega; the car names and
-liveries belong to their owners.</sub>
+Start with [PROMPT.md](PROMPT.md) (how the work is done) and
+[docs/DAYTONA2_TECH.md](docs/DAYTONA2_TECH.md) (everything found so far,
+and what is next).

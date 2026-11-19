@@ -1,9 +1,10 @@
 # Daytona USA 2 PE: technical notes
 
-The working log of the Daytona USA 2 Power Edition port (branch
-`daytona2pe`): how it is built, what was found, how to test it, and what is
-next. **Read this first in a new session**, and add each finding here as it
-is made. How to build it, its keys and its settings for a player are in
+The working log of the Daytona USA 2 Power Edition port: how it is built,
+what was found, how to test it, and what is next. **Read it in every new
+session, after `PROMPT.md`**, and add each finding here as it is made.
+Until 2026-11-19 the work was the `daytona2pe` branch of SegaRally2Native;
+this repository was split from it with its history. How to build it, its keys and its settings for a player are in
 [DAYTONA2.md](DAYTONA2.md).
 
 ## Status
@@ -34,10 +35,10 @@ finished yet: every race so far ended with the time running out.
   (`save/eeprom.bin`), the captures (`out/`), and links to `res/` and
   `third_party/`.
 - The runtime knows the game from `g_game` (`Game::Dayto2pe`) and
-  `is_srally2()`. Everything tuned for Sega Rally 2 (its RAM hooks, menu, HD
-  HUD, achievements, scene fixes, picture defaults) is gated on that. **After
-  touching shared code**, check Sega Rally 2 is unchanged: build it, run its
-  tests and its headless 1800-frame report against the old binary.
+  `is_srally2()`. Everything tuned for Sega Rally 2 (its RAM hooks, HD HUD,
+  achievements, scene fixes, picture defaults) is behind that. Sega Rally 2
+  is no longer built or tested here: that code can be removed when it is in
+  the way (PROMPT.md).
 
 ## What differs from Sega Rally 2
 
