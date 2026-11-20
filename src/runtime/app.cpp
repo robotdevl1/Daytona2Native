@@ -629,6 +629,7 @@ int main(int argc, char** argv) {
         std::vector<uint8_t> vram = std::vector<uint8_t>(TILEGEN_SIZE);   // its layer memory
         std::vector<uint32_t> back = std::vector<uint32_t>(BACK_W * SCREEN_H),
                               front = std::vector<uint32_t>(SCREEN_W * SCREEN_H),
+                              front_sides = std::vector<uint32_t>(2 * BACK_MARGIN * SCREEN_H),
                               text_cells = std::vector<uint32_t>(TextHD::ROW_TEXELS * TextHD::ROWS),
                               sky_coords = std::vector<uint32_t>(TileGen::SKY_COORDS_W * TileGen::SKY_COORDS_H);
         std::vector<RgbaImage> overlays, sky_pictures;   // new pictures for the GPU slots
@@ -841,7 +842,10 @@ int main(int argc, char** argv) {
                           .back_under = raw_back ? back_under.data() : nullptr,
                           .text_cells = out.text_cells.data(),
                           .sky_coords = sky_on ? out.sky_coords.data() : nullptr,
-                          .back_rows = back_rows.data()},
+                          .back_rows = back_rows.data(),
+                          // beyond the 4:3 screen: a sliding banner crosses the whole view
+                          .front_sides = out.front_sides.data(),
+                          .front_margin = (g_wide_view.load() - 1.0f) * SCREEN_W / 2},
                          hd_text, sky_on ? &sky : nullptr);
         // How far each row of the back layers scrolled since the previous
         // 2D frame composed, for drawing them in between (renderer.set_back_shift)
@@ -896,7 +900,7 @@ int main(int argc, char** argv) {
         renderer.set_sr2_hud_over_picture(l.hud_over_picture);
         renderer.set_overlay_brightness(l.overlay_brightness);
         renderer.set_text_cells(l.text_cells.data());
-        renderer.set_layers(l.back.data(), l.front.data());
+        renderer.set_layers(l.back.data(), l.front.data(), l.front_sides.data());
         shift_from = l.shift_from;
         shift_to = l.shift_to;
         shown = l.frame;
@@ -1406,6 +1410,7 @@ int main(int argc, char** argv) {
             save_snapshot((base + ".bin").c_str(), *built, layers_shown->vram);
             dump_scene(*scene, layers_shown->back.data(), layers_shown->front.data(), (base + ".txt").c_str());
             presenter.capture_next(base + ".bmp");
+            capture_2d = true;   // and the next 2D layers to out/2d (their memory included)
             if (FILE* f = fopen((base + ".ram").c_str(), "wb")) {   // the game's RAM too (taken while it runs)
                 fwrite(g_ram, 1, RAM_SIZE, f);
                 fclose(f);

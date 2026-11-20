@@ -217,8 +217,13 @@ const float ATLAS_SLOT = 80.0;       // (8 + 2 * PAD) * SCALE
 const float ATLAS_PAD = 8.0;         // PAD * SCALE
 const float ATLAS_CELL = 64.0;       // 8 * SCALE
 
+// q: in the 4:3 screen's 0..1 (beyond it at the sides: the foreground is as
+// wide as the back layers, its sides composed by tilegen.cpp)
 vec4 front_layer(vec2 q) {
-    vec4 f = layer(layer2d_front, q, SIZE_2D);
+    vec2 qf = vec2((q.x * float(SIZE_2D.x) + float(BACK_MARGIN)) / float(SIZE_BACK.x), q.y);
+    qf.x = clamp(qf.x, 0.5 / float(SIZE_BACK.x), 1.0 - 0.5 / float(SIZE_BACK.x));
+    vec4 f = layer(layer2d_front, qf, SIZE_BACK);
+    if (q.x < 0.0 || q.x > 1.0) return f;
     vec2 pos = q * vec2(SIZE_2D) / 8.0;
     ivec2 cell = clamp(ivec2(pos), ivec2(0), SIZE_2D / 8 - 1);
     ivec2 t = ivec2(cell.x * TEXT_CELL_TEXELS, cell.y);
@@ -304,8 +309,9 @@ void main() {
             s.rgb = tone_curve(lit) * s.a;
         }
         vec2 q = vec2((p.x - pc.layer2d.x) / pc.layer2d.y, p.y);
+        vec2 q_wide = q;   // the front layers are drawn beyond the screen's sides too
         // The back layers (sky) were drawn wider than the screen; beyond that
-        // and for the front layers the outermost column is repeated
+        // the outermost column is repeated
         vec2 qb = vec2((q.x * float(SIZE_2D.x) + float(BACK_MARGIN)) / float(SIZE_BACK.x), q.y);
         // Between game frames the back layers (sky) go part of the way back to
         // where they were, like the 3D image in front of them
@@ -360,7 +366,7 @@ void main() {
                 pic_pos = vec2(-1.0);
             }
         } else {
-            front = front_layer(q);
+            front = front_layer(q_wide);
         }
         // The original's scroll fog veils the 2D layers behind the 3D image
         vec2 ndc_view = p * 2.0 - 1.0;

@@ -31,6 +31,10 @@ void dayto2pe_eeprom_set(int offset, uint8_t value);
 // and the game's RAM copy (it takes effect as the game next reads it), once
 // the game's boot has read the EEPROM
 void dayto2pe_queue_setting(int offset, uint8_t value);
+// A player's race is on: from its course's load (before the rolling start)
+// to RESULTS. Not the attract's race demo, the selects or the name entry
+// (a RAM byte found by comparing dumps: tech doc, The START button)
+bool d2_in_race();
 // PLAY while the power-on screens go by unseen behind the menu: shown from here
 extern std::atomic<bool> g_boot_reveal;
 

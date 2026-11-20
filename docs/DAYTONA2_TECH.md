@@ -33,7 +33,12 @@ PC (2026-11-20). The waterfalls' flicker
 translucent layers; the renderer blended it over the water and had one
 layer) is fixed (2026-11-20), and confirmed cured by eye on the laptop (2026-11-20). A first start (a blank
 EEPROM) now goes straight to the attract as a single cabinet, with no
-NETWORK BOARD NOT PRESENT (2026-11-20).
+NETWORK BOARD NOT PRESENT (2026-11-20). In a wide window the sliding
+banners (ROLLING START!!, RESULTS' "40th") cross the whole window instead of
+appearing at the 4:3 edges with their edge columns smeared outwards, and a
+pad's or wheel's START is the game's START outside a race (held: the pause
+menu) and the pause menu in a race (2026-11-20; the banners checked in
+captures, START not yet with a real pad).
 
 ## Build
 
@@ -420,6 +425,77 @@ Mapped by changing each in the TEST menu by script and diffing the EEPROM
 10 MOTOR POWER, 11 RANKING MODE, 12 EXIT; then 5 SERVICE and TEST leave the
 TEST menu), and COUNTRY by writing the EEPROM.
 
+### The sliding banners in widescreen (ROLLING START!!)
+
+Seen: in a 16:9 window the ROLLING START!! banner appeared and vanished at
+the edges of the 4:3 middle, and while it crossed an edge the rest of the
+window's width showed its outermost column stretched (stripes to the window's
+side). The shader repeated the 2D foreground's edge column beyond the 4:3
+area (compose.frag), as it still does for everything else.
+
+How the game draws it (found with 2D dumps over the pass, `LW_SNAP_AT`
+below): the banner is a picture about 456 pixels wide at the left of layer
+A' (layer 1; plane columns 0-457, the rest of the 512 empty), on rows 224-279
+of the screen. It moves by the layer's **line scroll** (X 0x02D, 0x069 ...
+0x1D1, then from about 0x02B again; 5 pixels a frame), one value on all its
+rows. As the plane wraps every 512 pixels, its copy would show on the far
+side; the game hides that with the **A/A' selection mask** (`0xF7000`,
+32-pixel columns): coming in, A' from `floor(x / 32) * 32` (x: the banner's
+left edge on screen) to the right edge, A to its left; going out, A' from the
+left edge to just before the copy. RESULTS' "40th" comes in the same way on
+A', from both sides at once (even rows from the left, odd rows from the
+right, each with its own scroll). The attract's THE HEAT IS BACK slides
+"BACK" in the same way but on the primary layer A, whose plane holds grey
+filler beside it that the game never lets show.
+
+The fix (`find_slides`, `TileGen::compose`, `tilegen.cpp`): the foreground is
+now composed beyond both sides of the screen too (`Output::front_sides`,
+`2 * BACK_MARGIN` x 384) and the GPU's foreground image is `BACK_W` wide like
+the back one (`R3DRenderer::set_layers`; `front_layer` in compose.frag
+samples it, the HD text cells only inside the 4:3 area). Rows that are not a
+banner's get the edge column repeated on the CPU, as the shader did. A banner
+is: on the rows where a pair's mask splits into one run each side, the rows
+showing the **alternate** layer of a pair (above the 3D image) with the same
+scroll on the same side of the split; the picture is the plane's used
+columns over those rows minus the widest empty stretch; it crosses the
+screen's edge on its side, the mask stops short of its wrapped copy, and its
+scroll has gone at least 12 pixels one way (kept per row and layer from one
+composition to the next; the race HUD's top rows on layer A otherwise look
+like a banner at x = -86, but only shake a few pixels to and fro). It is
+then drawn moved: while it comes in (or goes out) its left edge maps from
+[screen width - its width, 496] onto [..., 496 + margin] (and the same on
+the left), so it enters at the window's edge and leaves at the other in the
+time the game gives it; where it is all on screen it stays where the game
+puts it. The margin is the view's (`front_margin`, from `g_wide_view`, app.cpp);
+at 4:3 nothing changes. A whole run logs only ROLLING START!! and RESULTS
+(`LW_SLIDE_LOG`). Not moved, so as before: THE HEAT IS BACK (primary layer).
+
+### The pads' START button
+
+Before, START on a pad or the wheel started the game only within 30 s of a
+coin put in from a pad or the wheel, and otherwise opened the pause menu:
+on free play, or with a credit from the keyboard, it never reached the game.
+Now (`poll_gamepads`, app_input.cpp; `start_held` in `PadState` and
+`WheelState`): outside a player's race a press goes to the game when let go
+(`press_start`), and held 0.6 s it opens the pause menu instead; in a race a
+press opens the pause menu at once (or is the game's START once within 30 s
+of a pad's coin, as before). The keyboard is unchanged (1 START, Esc menu).
+
+"A player's race" is `d2_in_race()` (runtime.cpp): a RAM byte found by
+diffing `SR2_RAM_DUMPS` of the attract (every 200 frames to 15000: its race
+demo should be among them, not seen to be), the
+selects and a race, then reading the code that writes it. Power Edition:
+**`0x737C60`**, incremented by the code at `0x514F0` (when a car's `+0x112`
+equals half of `[0x105FB4]`) during the course's load, 5 during the race,
+cleared to 0 by the race reset at `0x4FF80` (store at `0x4FFCC`) at RESULTS.
+Battle on the Edge: the same code at `0x50B78`, byte **`0x1054C9`** (counts
+on to 9), cleared at `0x4F7B0`. The log prints `[race] on/off at frame N`:
+PE on at 3337 (before the rolling start) and off at 8789 (RESULTS) with the
+race recipe, BOTE 3391 and 8907; never in 15000 frames of attract (that
+the demo race was among them is likely but not checked by eye). Another
+byte, `0x663968` (0x16 in a race, 0x06 otherwise), dropped back to 0x06 in
+one race dump: not used.
+
 ### The launch menu
 
 Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
@@ -474,6 +550,10 @@ What is known of the program, for finding things again:
 | `0xE5538`.. | GAME ASSIGNMENTS' rows; value names from `0xE536C` |
 | `fn_0007BA18` | builds the protection's code at `0x55D000` |
 | `fn_0000D358`, `fn_0000C6F0` | square root, atan2 (read FPRF) |
+| `0x737C60` | not 0 during a player's race (5 in PE), not in the attract demo (`d2_in_race`); BOTE `0x1054C9` |
+| `0x514F0`.. | counts `0x737C60` up at the race's load (BOTE `0x50B78`) |
+| `0x4FF80` | a race's reset: clears `0x737C60` and its neighbours at RESULTS (BOTE store at `0x4F7B0`) |
+| 2D layer A' (1), rows 224-279 | ROLLING START!!: picture in plane columns 0-457, moved by line scroll, its copy hidden by the mask |
 
 
 ## Debugging aids
@@ -524,6 +604,16 @@ At run time:
 - `LW_FRAMELOG=file`: a line per prepared game frame (`R`) with the
   builder's stages in ms (`nodes track screen pack pair smooth sync`), only
   while interpolating (not with `--shot`).
+- `LW_SNAP_AT=FIRST,EVERY,COUNT`: a snapshot (as F9) at those 3D frames
+  (`out/snap/`), and since 2026-11-20 the next 2D layers to `out/2d/` with
+  their memory (`capture_N_vram.bin`): the way to dump the 2D layers through
+  an effect (`--shot`'s own 2D capture is lost when the run ends at once).
+  The 3D frame count runs about 1100-1600 ahead of the shown frame by the
+  rolling start and varies between runs: take a wide range.
+- `LW_SLIDE_LOG=1`: each sliding banner found (rows, layer, picture, where
+  the game puts it and where it is drawn); `LW_NO_SLIDE=1`: none moved, the
+  game's own picture with the edge columns repeated (to compare).
+- `[race] on/off at frame N` in the log: `d2_in_race()` changing.
 - `tools/diff_unicorn.py` with `--diff FN@FRAME` compares a function with
   Unicorn's PowerPC; it works on Daytona too.
 
@@ -553,6 +643,10 @@ At run time:
   recipe and `--shot 4500`), copy `out/film` aside, then for each build
   `LW_INTERP=0.5 ./Daytona2BOTE --rt off --no-gi --msaa 1 --replay <film>`
   and compare `out/film_out/*.bmp` (`magick compare -metric RMSE`).
+- **Two runs side by side** (an A/B of a setting): run each from its own
+  folder with `--data data/dayto2pe` (a folder holding links to the
+  project's `data/`), so its `out/` is its own: without `--data` a program
+  changes to the project's folder and both write the same `out/shots`.
 - What a capture inside the renderer shows is not what Wayland shows (the
   swapchain's colour space): for the final colours, ask for a screenshot of
   the desktop.
@@ -575,6 +669,15 @@ At run time:
   a race played). Steam's Game Mode, a pad or wheel there and the GAME
   switch are not reported on yet.
 
+- START on a real pad and wheel (hold for the menu, a press in the selects)
+  is not tried yet: the scripted input bypasses `poll_gamepads`. The race
+  test is checked by the `[race]` log only.
+- The attract's THE HEAT IS BACK: "BACK" slides on the primary layer and is
+  left as the game draws it (appears at the 4:3 edge, its edge column
+  repeated outwards). Moving it showed the grey filler beside it.
+- A banner is found once its scroll has gone 12 pixels one way: its first
+  two or three frames (a few pixels of it at the 4:3 edge) are drawn as the
+  game puts them.
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
   Not looked at yet.
@@ -597,6 +700,13 @@ At run time:
   still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/<set>/`.
 
 ## Next
+
+- The race HUD to the edges of a wide window (Sega Rally 2's `hud_x` and
+  `sr2_split_` path in compose.frag, off for Daytona): the top band's LAP /
+  time on the left and POSITION on the right, the course map and TRAFFIC.
+  The foreground is now composed beyond the 4:3 area (`front_sides`), which
+  such a split can use. Asked for on 2026-11-20, kept for a step of its own.
+- Try START on a pad and the wheel (Open issues).
 
 - Compare the waterfalls' fade with Supermodel (Findings, The waterfalls:
   the fade and its two translucent layers); the fix is confirmed by eye on

@@ -188,7 +188,7 @@ bool R3DRenderer::init(VkPresenter& vk, float supersample, int msaa, int aniso, 
     const VkImageUsageFlags sampled = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (!create_image(texture_ram_, 2048, 2048, VK_FORMAT_R16_UINT, sampled, VK_IMAGE_ASPECT_COLOR_BIT)) return false;
     if (!create_image(back_, BACK_W, SCREEN_H, VK_FORMAT_B8G8R8A8_UNORM, sampled, VK_IMAGE_ASPECT_COLOR_BIT)) return false;
-    if (!create_image(front_, SCREEN_W, SCREEN_H, VK_FORMAT_B8G8R8A8_UNORM, sampled, VK_IMAGE_ASPECT_COLOR_BIT)) return false;
+    if (!create_image(front_, BACK_W, SCREEN_H, VK_FORMAT_B8G8R8A8_UNORM, sampled, VK_IMAGE_ASPECT_COLOR_BIT)) return false;
     if (!create_buffer(texture_staging_, 2048 * 2048 * 2, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) return false;
     if (!create_image(text_cells_, TextHD::ROW_TEXELS, TextHD::ROWS, VK_FORMAT_B8G8R8A8_UNORM,
                       sampled, VK_IMAGE_ASPECT_COLOR_BIT))
@@ -196,7 +196,7 @@ bool R3DRenderer::init(VkPresenter& vk, float supersample, int msaa, int aniso, 
     if (!create_image(sky_coords_, TileGen::SKY_COORDS_W, TileGen::SKY_COORDS_H, VK_FORMAT_B8G8R8A8_UNORM, sampled,
                       VK_IMAGE_ASPECT_COLOR_BIT))
         return false;
-    if (!create_buffer(layer_staging_, (BACK_W + SCREEN_W) * SCREEN_H * 4 + TEXT_CELLS_BYTES + SKY_COORDS_BYTES,
+    if (!create_buffer(layer_staging_, 2 * BACK_W * SCREEN_H * 4 + TEXT_CELLS_BYTES + SKY_COORDS_BYTES,
                        VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
         return false;
     if (!create_buffer(vertices_, 8u << 20, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return false;
@@ -851,10 +851,18 @@ void R3DRenderer::bind_scene_image(VkImageView view, VkImageView alpha) {
     composed_view_ = view;
 }
 
-void R3DRenderer::set_layers(const uint32_t* back, const uint32_t* front) {
+void R3DRenderer::set_layers(const uint32_t* back, const uint32_t* front, const uint32_t* front_sides) {
     uint8_t* dst = static_cast<uint8_t*>(layer_staging_.mapped);
     memcpy(dst, back, BACK_W * SCREEN_H * 4);
-    memcpy(dst + BACK_W * SCREEN_H * 4, front, SCREEN_W * SCREEN_H * 4);
+    // The foreground as wide as the back layers: its left side, the screen, its right side
+    uint32_t* wide = reinterpret_cast<uint32_t*>(dst + BACK_W * SCREEN_H * 4);
+    for (int y = 0; y < SCREEN_H; y++) {
+        uint32_t* row = wide + y * BACK_W;
+        const uint32_t* sides = front_sides + y * 2 * BACK_MARGIN;
+        memcpy(row, sides, BACK_MARGIN * 4);
+        memcpy(row + BACK_MARGIN, front + y * SCREEN_W, SCREEN_W * 4);
+        memcpy(row + BACK_MARGIN + SCREEN_W, sides + BACK_MARGIN, BACK_MARGIN * 4);
+    }
     layers_dirty_ = true;
     // Average colour of each row of the back layer, for the horizon colour
     // (over the 200 columns past each side it always had, as before the
@@ -885,12 +893,12 @@ void R3DRenderer::set_layers(const uint32_t* back, const uint32_t* front) {
 }
 
 void R3DRenderer::set_text_cells(const uint32_t* cells) {
-    memcpy(static_cast<uint8_t*>(layer_staging_.mapped) + (BACK_W + SCREEN_W) * SCREEN_H * 4, cells,
+    memcpy(static_cast<uint8_t*>(layer_staging_.mapped) + 2 * BACK_W * SCREEN_H * 4, cells,
            TEXT_CELLS_BYTES);
 }
 
 void R3DRenderer::set_sky_coords(const uint32_t* coords) {
-    memcpy(static_cast<uint8_t*>(layer_staging_.mapped) + (BACK_W + SCREEN_W) * SCREEN_H * 4 + TEXT_CELLS_BYTES, coords,
+    memcpy(static_cast<uint8_t*>(layer_staging_.mapped) + 2 * BACK_W * SCREEN_H * 4 + TEXT_CELLS_BYTES, coords,
            SKY_COORDS_BYTES);
 }
 
@@ -1363,7 +1371,7 @@ void R3DRenderer::record_uploads(const Frame& f) {
         }
         transition(cmd, text_cells_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         VkBufferImageCopy c{};
-        c.bufferOffset = VkDeviceSize(BACK_W + SCREEN_W) * SCREEN_H * 4;
+        c.bufferOffset = VkDeviceSize(2 * BACK_W) * SCREEN_H * 4;
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {text_cells_.w, text_cells_.h, 1};
         vkCmdCopyBufferToImage(cmd, layer_staging_.buffer, text_cells_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);

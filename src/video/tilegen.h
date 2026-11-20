@@ -19,6 +19,8 @@ constexpr int SCREEN_W = 496, SCREEN_H = 384;
 // columns continue the background as the game scrolls it. 440 on each side
 // covers a 32:9 view (1366 wide); also in shaders/compose.frag
 constexpr int BACK_MARGIN = 440, BACK_W = SCREEN_W + 2 * BACK_MARGIN;
+// The layers above it are drawn as wide on the GPU, from the screen and its
+// two sides (TileGen::Output::front_sides)
 constexpr uint32_t TILEGEN_BASE = 0xF1000000, TILEGEN_SIZE = 0x190000;
 
 class TileGen {
@@ -55,6 +57,16 @@ public:
         // image on screen (-1: none) and where its picture is at screen
         // column 0 (x, y in its 512x512 picture), to follow its scroll
         int32_t* back_rows = nullptr;
+        // (2 * BACK_MARGIN) x SCREEN_H: the layers above the 3D image beyond
+        // the screen's sides, the left side then the right on each row. Each
+        // side repeats the screen's outermost column, except on the rows of a
+        // sliding banner (below), which carry the banner alone
+        uint32_t* front_sides = nullptr;
+        // How far a widescreen view reaches beyond each side of the screen, in
+        // 2D pixels (0: a 4:3 view). A banner the game slides across the
+        // screen on one layer of a pair is moved so that it crosses the whole
+        // wide view in the time it took to cross the screen (with front_sides)
+        float front_margin = 0;
     };
     // vram: copy of 0xF1000000..0xF118FFFF as written by the game.
     // text (optional): the high-resolution text to recognise (needs out.text_cells).

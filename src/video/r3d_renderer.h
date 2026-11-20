@@ -61,7 +61,9 @@ public:
         scene_ = scene;
         scene_serial_++;
     }
-    void set_layers(const uint32_t* back, const uint32_t* front);   // 496x384 BGRA each
+    // BGRA: back BACK_W x 384, front 496 x 384, front_sides 2 * BACK_MARGIN x 384
+    // (TileGen::Output: what the foreground shows beyond the screen's sides)
+    void set_layers(const uint32_t* back, const uint32_t* front, const uint32_t* front_sides);
     // High-resolution text: the glyph atlas (once) and, with every set_layers,
     // the text cells (TextHD::CELLS_X x CELLS_Y x CELL_TEXELS BGRA texels)
     void set_text_atlas(const TextHD& text);

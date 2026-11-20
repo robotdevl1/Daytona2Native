@@ -74,30 +74,30 @@ void poll_keyboard(HWND hwnd) {
 
 // Gamepads (gamepad.h) and steering wheels (wheel.h), after the keyboard:
 // what they press is added to it, the stronger steering of the two. The first
-// pad connected drives; on any pad BACK is the coin, and START starts the
-// game after a coin (within 30 s, once per coin) and otherwise asks for the
-// pause menu; the wheel's coin and start buttons do the same. Returns true
-// when a pad or the wheel asks for it
+// pad connected drives; on any pad BACK is the coin. START (any pad or the
+// wheel): outside a player's race a press is the game's START (a game on free
+// play or with a credit, the selects) and holding it asks for the pause menu;
+// in a race a press asks for the pause menu, unless a coin went in in the
+// last 30 s (once per coin: the game's START then). Returns true when a pad
+// or the wheel asks for the pause menu
 bool poll_gamepads(HWND hwnd) {
     bool focused = GetForegroundWindow() == hwnd;
     g_pads.poll(g_pad_rumble, focused, g_menu_open);
-    if (!focused || g_menu_open || !g_auto.events.empty()) return false;
+    static double start_down_at = -1;   // START went down outside a race: a press or a hold (-1: neither)
+    if (!focused || g_menu_open || !g_auto.events.empty()) {
+        start_down_at = -1;
+        return false;
+    }
     Inputs& in = g_inputs;
     auto keyboard_steer = [&] { return (float(in.steer) - 128.0f) / 127.0f; };
     bool pause = false;
-    static double coin_at = -1;   // START after a coin (any pad or the wheel) starts the game, else pauses
+    static double coin_at = -1;   // when a pad or the wheel last put a coin in
     auto coin = [&] {
         press_coin();
         coin_at = qpc_seconds();
     };
-    auto start = [&] {
-        if (coin_at >= 0 && qpc_seconds() - coin_at < 30) {
-            press_start();
-            coin_at = -1;
-        } else {
-            pause = true;
-        }
-    };
+    bool start_pressed = false, start_held = false;
+    auto start = [&] { start_pressed = true; };
     if (const WheelState& w = wheel_state(); w.connected) {
         if (std::fabs(w.steer) >= std::fabs(keyboard_steer())) in.steer = adc(128.0f + 127.0f * w.steer);
         in.accel = std::max(int(in.accel), adc(255.0f * w.gas));
@@ -109,6 +109,7 @@ bool poll_gamepads(HWND hwnd) {
         if (w.handbrake) in.handbrake = true;
         if (w.coin) coin();
         if (w.start) start();
+        start_held |= w.start_held;
     }
     bool driver = true;   // the first connected pad is the driver's
     for (int i = 0; i < Gamepads::MAX; i++) {
@@ -135,6 +136,28 @@ bool poll_gamepads(HWND hwnd) {
         }
         if (pad.back) coin();
         if (pad.start) start();
+        start_held |= pad.start_held;
+    }
+    constexpr double HOLD_FOR_MENU = 0.6;   // seconds
+    double now = qpc_seconds();
+    if (start_pressed) {
+        if (coin_at >= 0 && now - coin_at < 30) {
+            press_start();
+            coin_at = -1;
+        } else if (d2_in_race()) {
+            pause = true;
+        } else {
+            start_down_at = now;
+        }
+    }
+    if (start_down_at >= 0) {
+        if (!start_held) {   // let go in time: the game's START
+            press_start();
+            start_down_at = -1;
+        } else if (now - start_down_at >= HOLD_FOR_MENU) {
+            pause = true;
+            start_down_at = -1;
+        }
     }
     return pause;
 }

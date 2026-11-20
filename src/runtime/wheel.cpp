@@ -386,7 +386,7 @@ void wheels_poll(bool focused, bool menu, std::vector<PadKey>& keys) {
     g_focused = driving;
     Wheel& w = g_wheel;
     WheelState& st = g_state;
-    st.shift_up = st.shift_down = st.coin = st.start = st.moved = false;
+    st.shift_up = st.shift_down = st.coin = st.start = st.start_held = st.moved = false;
     if (!w.joy) return;
     // A pedal whose rest SDL gave as 0: while it still reads 0 it has not
     // reported yet. If its first reading jumps straight to one end of the axis,
@@ -445,6 +445,7 @@ void wheels_poll(bool focused, bool menu, std::vector<PadKey>& keys) {
         st.shift_down = pressed(g_cfg.shift_down);
         st.coin = pressed(g_cfg.coin);
         st.start = pressed(g_cfg.start);
+        st.start_held = held(g_cfg.start);
         bool h_shifter = false;
         st.gear = -1;
         for (int g = 0; g < 4; g++) {

@@ -3,6 +3,9 @@
 #include "../common/fnv1a.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "sky_pack.h"
@@ -108,6 +111,134 @@ inline uint32_t with_offset(uint32_t c, const int* offset) {
     int g = std::clamp(int((c >> 8) & 0xFF) + offset[1], 0, 255);
     int b = std::clamp(int(c & 0xFF) + offset[2], 0, 255);
     return 0xFF000000u | uint32_t(r) << 16 | uint32_t(g) << 8 | uint32_t(b);
+}
+
+// A banner sliding across the screen (Daytona USA 2's ROLLING START!!): a
+// picture narrower than the 512-pixel layer, moved by the layer's horizontal
+// scroll, so that its wrapped copy would show on the far side; the game hides
+// the copy with the A/A' (or B/B') selection mask, which on those rows shows
+// that layer from the banner's edge to the screen's edge and the pair's other
+// layer beyond. As the picture ends with the screen, a widescreen view would
+// show the banner only in its 4:3 middle: it is moved instead so that it comes
+// in at one side of the wide view and leaves at the other.
+struct Slide {
+    int8_t layer = -1;   // the layer that holds the banner (-1: not a banner row)
+    int8_t other = 0;    // the other layer of the pair, shown outside `r0..r1`
+    int16_t r0 = 0, r1 = 0;   // the screen columns the mask gives to `layer`
+    int16_t from = 0;         // the banner's first column in the layer's picture
+    int16_t width = 0;
+    int16_t at = 0;           // where its first column is drawn on screen (moved)
+};
+
+// Finds the banner rows of each layer pair. rows_xs: the horizontal scroll of
+// each layer at x = 0 on each row. The rows of one banner are those that show
+// the same layer with the same scroll on the same side of the mask's split:
+// they need not be next to each other (RESULTS' "40th" comes in from both
+// sides, even rows from the left and odd rows from the right) and the split
+// may step from row to row, but they move as one picture
+// travel: how far each row's scroll of each layer has gone one way, while
+// it keeps moving (a banner crosses the screen; the race HUD's top rows also
+// look like one, partly off the left edge with the mask hiding the rest, but
+// only shake a few pixels to and fro)
+void find_slides(const uint8_t* vram, const uint32_t* scroll, uint32_t format, const int* rows_xs, const int* travel,
+                 float margin, Slide (*slides)[SCREEN_H]) {
+    for (int pair = 0; pair < 2; pair++)
+        for (int y = 0; y < SCREEN_H; y++) slides[pair][y] = Slide{};
+    static const bool off = getenv("LW_NO_SLIDE") != nullptr;   // debugging aid: the game's own picture
+    if (margin < 1 || off) return;
+    static const bool log = getenv("LW_SLIDE_LOG") != nullptr;   // debugging aid: each banner found
+    const float m = std::min(margin, float(BACK_MARGIN));
+    uint16_t decoded[512];
+    for (int pair = 0; pair < 2; pair++) {
+        // The mask's split on each row: the columns 0..split-1 against the
+        // rest (0: none, a row of one layer or of several runs)
+        int split[SCREEN_H];
+        bool any = false;
+        for (int y = 0; y < SCREEN_H; y++) {
+            uint32_t mask = le32(vram + MASK + 4 * y), bits = pair == 0 ? (mask >> 16) : (mask & 0xFFFF);
+            split[y] = 0;
+            for (int k = 1; k < 16 && !split[y]; k++) {
+                uint32_t left = (0xFFFFu << (16 - k)) & 0xFFFF;   // columns 0..k-1
+                if (bits == left || bits == (~left & 0xFFFF)) split[y] = k;
+            }
+            any |= split[y] != 0;
+        }
+        if (!any) continue;
+        // The banner's layer on the left of the split (side 0) or on its right (side 1)
+        auto layer_of = [&](int y, int side) {
+            uint32_t mask = le32(vram + MASK + 4 * y), bits = pair == 0 ? (mask >> 16) : (mask & 0xFFFF);
+            return pair * 2 + ((side == 0) == bool(bits & 0x8000) ? 0 : 1);
+        };
+        bool tried[SCREEN_H][2] = {};
+        for (int y0 = 0; y0 < SCREEN_H; y0++)
+            for (int side = 0; side < 2; side++) {
+                if (!split[y0] || tried[y0][side] || slides[pair][y0].layer >= 0) continue;
+                int layer = layer_of(y0, side), other = pair * 2 + 1 - (layer & 1);
+                // Only the alternate layer of a pair: Daytona slides its
+                // banners there (ROLLING START!!, RESULTS' "40th"). The
+                // attract's THE HEAT IS BACK slides on the primary one, with
+                // filler beside its picture that the game never lets show:
+                // moved, it came into view at the sides
+                if (!(layer & 1)) continue;
+                if (!(scroll[layer] & 0x80000000u) || !(format & (1u << (8 + layer)))) continue;   // above the 3D image
+                if ((scroll[other] & 0x80000000u) && !(format & (1u << (8 + other)))) continue;
+                int xs = rows_xs[4 * y0 + layer];
+                if (travel[4 * y0 + layer] < 12) continue;
+                // Its rows, and the columns of the layer's picture with something on them
+                bool member[SCREEN_H] = {};
+                bool used[512] = {};
+                bool four_bpp = format & (1u << (12 + layer));
+                for (int y = y0; y < SCREEN_H; y++) {
+                    if (!split[y] || tried[y][side] || layer_of(y, side) != layer || rows_xs[4 * y + layer] != xs) continue;
+                    member[y] = tried[y][side] = true;
+                    int px, py;
+                    layer_position(vram, layer, 0, y, scroll[layer], px, py);
+                    decode_row(vram, layer, py, four_bpp, decoded);
+                    for (int x = 0; x < 512; x++)
+                        if (!used[x] && !(le32(vram + PALETTE + decoded[x] * 4) & 0x8000)) used[x] = true;
+                }
+                // The banner: all but the widest empty stretch (around the end of the picture)
+                int gap = 0, gap_end = 0;
+                for (int start = 0; start < 512; start++) {
+                    if (used[start] || !used[(start + 511) & 511]) continue;   // a stretch begins after a used column
+                    int n = 0;
+                    while (n < 512 && !used[(start + n) & 511]) n++;
+                    if (n > gap) gap = n, gap_end = (start + n) & 511;
+                }
+                if (gap < 16 || gap >= 512) continue;
+                int from = gap_end, width = 512 - gap;
+                // On screen: the copy on its side of the split; it crosses
+                // the screen's edge there
+                int at = ((from - xs) % 512 + 512) % 512;
+                if (side == 0 && at > 0) at -= 512;
+                if (side == 1 ? !(at < SCREEN_W && at + width > SCREEN_W) : !(at < 0 && at + width > 0)) continue;
+                // Moved: while it comes in (or goes out) at a side, it covers
+                // the margin too; where it is all on screen it stays put
+                int in_lo = std::min(0, SCREEN_W - width), in_hi = std::max(0, SCREEN_W - width);
+                float moved = float(at);
+                if (at > in_hi)
+                    moved = float(in_hi) + float(at - in_hi) * (float(SCREEN_W - in_hi) + m) / float(SCREEN_W - in_hi);
+                else if (at < in_lo)
+                    moved = float(in_lo) + float(at - in_lo) * (float(in_lo + width) + m) / float(in_lo + width);
+                // The rows where the mask stops short of the wrapped copy on
+                // the split's far side
+                int rows = 0, first = -1, last = -1;
+                for (int y = y0; y < SCREEN_H; y++) {
+                    if (!member[y]) continue;
+                    int r0 = side == 0 ? 0 : split[y] * 32, r1 = side == 0 ? split[y] * 32 : SCREEN_W;
+                    bool ok = side == 1 ? r0 <= at && r0 >= at + width - 512 : r1 >= at + width && r1 <= at + 512;
+                    if (!ok || slides[pair][y].layer >= 0) continue;
+                    slides[pair][y] = Slide{int8_t(layer), int8_t(other), int16_t(r0), int16_t(r1), int16_t(from),
+                                            int16_t(width), int16_t(std::lround(moved))};
+                    rows++;
+                    if (first < 0) first = y;
+                    last = y;
+                }
+                if (log && rows)
+                    printf("[slide] %d rows in %d-%d, layer %d: picture %d+%d at %d, drawn at %d\n", rows, first, last,
+                           layer, from, width, at, int(std::lround(moved)));
+            }
+    }
 }
 
 // Cells of the foreground drawn as high-resolution text (text_hd.h): the
@@ -373,6 +504,34 @@ void TileGen::compose(const uint8_t* vram, const Output& out, const TextHD* text
     uint16_t rows[4][512];
     int row_xs[4] = {0, 0, 0, 0}, row_py[4] = {0, 0, 0, 0};
     bool decoded[4];
+    // Sliding banners (find_slides), for a widescreen view
+    uint32_t* front_sides = out.front_sides;
+    static thread_local Slide slides[2][SCREEN_H];
+    {
+        // (kept from one composition to the next: which scrolls move)
+        // (kept from one composition to the next: how far each scroll went
+        // one way, forgotten after 8 compositions without a move)
+        static thread_local int all_xs[4 * SCREEN_H], still[4 * SCREEN_H], way[4 * SCREEN_H], travel[4 * SCREEN_H];
+        for (int y = 0; y < SCREEN_H; y++)
+            for (int layer = 0; layer < 4; layer++) {
+                int xs, py, i = 4 * y + layer;
+                layer_position(vram, layer, 0, y, scroll[layer], xs, py);
+                int d = ((xs - all_xs[i] + 256) & 511) - 256;
+                if (d) {
+                    int w = d > 0 ? 1 : -1;
+                    travel[i] = w == way[i] ? std::min(travel[i] + std::abs(d), 1000) : std::abs(d);
+                    way[i] = w;
+                    still[i] = 0;
+                } else if (++still[i] >= 8) {
+                    travel[i] = way[i] = 0;
+                    still[i] = 8;
+                }
+                all_xs[i] = xs;
+            }
+        find_slides(vram, scroll, format, all_xs, travel, front_sides ? out.front_margin : 0.0f, slides);
+    }
+    constexpr int SIDES_W = 2 * BACK_MARGIN;
+    if (front_sides) memset(front_sides, 0, SIDES_W * SCREEN_H * 4);
     for (int y = 0; y < SCREEN_H; y++) {
         uint32_t mask = le32(vram + MASK + 4 * y);
         decoded[0] = decoded[1] = decoded[2] = decoded[3] = false;
@@ -404,11 +563,31 @@ void TileGen::compose(const uint8_t* vram, const Output& out, const TextHD* text
             for (int pair = 1; pair >= 0; pair--) {
                 uint32_t bits = pair == 0 ? (mask >> 16) : (mask & 0xFFFF);
                 int layer = pair * 2 + (((bits >> (15 - column)) & 1) ? 0 : 1);
+                int sx = x;   // the column the layer is read at
+                if (const Slide& s = slides[pair][y]; s.layer >= 0) {
+                    // A sliding banner: drawn where it was moved to, the
+                    // pair's other layer where the mask shows that one
+                    if (x >= s.at && x < s.at + s.width) {
+                        layer = s.layer;
+                        row_of(layer);
+                        sx = s.from + (x - s.at) - row_xs[layer];
+                    } else if (on_screen && (x < s.r0 || x >= s.r1)) {
+                        layer = s.other;
+                    } else {
+                        continue;
+                    }
+                    if (!(scroll[layer] & 0x80000000u)) continue;
+                    if (!on_screen) {
+                        uint32_t c = front_sides ? pixel_at(layer, sx, pair) : 0;
+                        if (c) front_sides[y * SIDES_W + (x < 0 ? x + BACK_MARGIN : x - SCREEN_W + BACK_MARGIN)] = c;
+                        continue;
+                    }
+                }
                 if (!(scroll[layer] & 0x80000000u)) continue;
                 bool above_3d = format & (1u << (8 + layer));
                 if (!on_screen && (above_3d || !extend[layer])) continue;
                 if (!above_3d && on_screen && (back_raw || back_raw_top)) {
-                    uint32_t raw = pixel_at(layer, x, 2);
+                    uint32_t raw = pixel_at(layer, sx, 2);
                     if (raw && back_raw) back_raw[y * SCREEN_W + x] = raw;
                     if (raw && back_raw_top && pair == 0) back_raw_top[y * SCREEN_W + x] = raw;
                 }
@@ -427,14 +606,14 @@ void TileGen::compose(const uint8_t* vram, const Output& out, const TextHD* text
                                         uint32_t(py >> 8) << 1 | uint32_t(px >> 8);
                     continue;
                 }
-                uint32_t c = pixel_at(layer, x, pair);
+                uint32_t c = pixel_at(layer, sx, pair);
                 if (!c) continue;
                 if (above_3d) {
                     if (!has_text || text_layer[(y / 8) * TextHD::CELLS_X + x / 8] != layer)
                         front[y * SCREEN_W + x] = c;
                     if (front_under && pair == 1) front_under[y * SCREEN_W + x] = c;
                     if (front_raw || front_raw_top) {
-                        uint32_t raw = pixel_at(layer, x, 2);
+                        uint32_t raw = pixel_at(layer, sx, 2);
                         if (front_raw) front_raw[y * SCREEN_W + x] = raw;
                         if (front_raw_top && pair == 0) front_raw_top[y * SCREEN_W + x] = raw;
                     }
@@ -447,6 +626,12 @@ void TileGen::compose(const uint8_t* vram, const Output& out, const TextHD* text
                 }
             }
             if (on_screen && back_layer >= 0) shown_by[back_layer]++;
+        }
+        // The sides of the other rows repeat the screen's outermost columns
+        if (front_sides && slides[0][y].layer < 0 && slides[1][y].layer < 0) {
+            uint32_t* side = front_sides + y * SIDES_W;
+            std::fill(side, side + BACK_MARGIN, front[y * SCREEN_W]);
+            std::fill(side + BACK_MARGIN, side + SIDES_W, front[y * SCREEN_W + SCREEN_W - 1]);
         }
         if (back_rows) {
             int best = 0;

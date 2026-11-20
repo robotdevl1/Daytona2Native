@@ -7,7 +7,7 @@
 // Buttons (positions, so the same on every pad):
 //   steering  left stick             accelerator / brake  RT / LT, or A / B
 //   shifter   RB up, LB down         VIEW CHANGE  Y       hand brake  X
-//   BACK      coin (Share, View, -)  START  start after a coin, else pause
+//   BACK      coin (Share, View, -)  START  the game's START; held, or pressed in a race, the pause menu
 //   menus     d-pad or left stick, A to accept and B to go back (on Nintendo
 //             pads the A and B they print), LB / RB change the settings tab
 #pragma once
@@ -29,6 +29,7 @@ struct PadState {
     bool connected = false;
     std::string name;
     bool start = false, back = false;   // pressed since the last poll
+    bool start_held = false;            // START is down (in the game, not the menus)
     // The car: left stick x steers (-1..1), RT / LT are the accelerator and
     // the brake (0..1, A and B too), RB / LB shift up and down (pressed
     // since the last poll), Y is VIEW CHANGE and X the hand brake

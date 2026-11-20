@@ -112,7 +112,7 @@ void Gamepads::poll(int rumble, bool focused, bool menu) {
     for (int i = 0; i < MAX; i++) {
         Slot& s = slot_[i];
         PadState& st = state_[i];
-        st.start = st.back = st.shift_up = st.shift_down = false;
+        st.start = st.start_held = st.back = st.shift_up = st.shift_down = false;
         if (!s.pad) continue;
         SDL_Gamepad* p = s.pad;
         // Buttons and triggers, with what changed since the last poll
@@ -168,6 +168,7 @@ void Gamepads::poll(int rumble, bool focused, bool menu) {
         } else if (focused) {
             s.dir = -1;
             st.start = pressed(SDL_GAMEPAD_BUTTON_START);
+            st.start_held = down(SDL_GAMEPAD_BUTTON_START);
             st.back = pressed(SDL_GAMEPAD_BUTTON_BACK);
             // Steering: the left stick's x past a small dead zone, a
             // gentler response near the centre, the whole lock at the edge

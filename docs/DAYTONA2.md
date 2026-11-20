@@ -40,7 +40,15 @@ For Bazzite (or another machine with an older glibc), build a release with
 **Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
 Left / Right steer, A / Z shift up / down, V VIEW 1, F2 TEST, F3 SERVICE,
 F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc pauses. A pad or a
-wheel works as for Sega Rally 2.
+wheel works as for Sega Rally 2, except for START (below).
+
+**START on a pad or wheel.** Outside a race (the attract, the selects, the
+name entry) a press is the game's START: it starts a game on free play or
+with a credit in, and goes on through the selects. Hold it (about half a
+second) to open the pause menu instead. During a race a press opens the
+pause menu, as before; just after a coin from the pad (BACK) or the wheel,
+it is the game's START once. On the keyboard, 1 is always START and Esc
+always the menu.
 
 **The menu.** At launch: PLAY, GAME, OPTIONS, QUIT, while the game's power-on
 screens go by unseen behind it (PLAY before they are over shows the rest).
@@ -96,6 +104,11 @@ reflections. Each can be turned on again: `--sun`, `--hdr`, `--bloom`,
 graphics), OPTIONS, ANTI-ALIASING OFF (or `--msaa 1`) helps: with the
 default 4x MSAA such a GPU may draw only 15-20 images a second, which the
 window's title shows (`Hz display`).
+
+**Widescreen.** The 3D view fills a wide window; the 2D picture (the HUD,
+the texts) stays in the 4:3 middle, its outermost columns carried on to the
+window's sides. The banners that slide across the screen (ROLLING START!!,
+RESULTS' place) come in at one side of the window and go out at the other.
 
 **Motion.** The arcade board makes about 57.5 pictures a second; with
 OPTIONS, MOTION SMOOTH (the default) the port draws the pictures in between

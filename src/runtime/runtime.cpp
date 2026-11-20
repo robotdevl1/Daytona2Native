@@ -35,6 +35,7 @@
 #include "../video/r3d_state.h"
 #include "stats.h"
 #include "options.h"
+#include "game_set.h"
 
 extern Options g_opt;   // app.cpp: command line and menu settings (DIFFICULTY)
 
@@ -1121,6 +1122,12 @@ void dayto2pe_eeprom_set(int offset, uint8_t value) {
     g_eeprom.set_byte(7, uint8_t(crc));
 }
 
+bool d2_in_race() {
+    // Power Edition: 5 during a player's race, 0 otherwise. Battle on the Edge: counts up during one (0 otherwise)
+    const uint32_t at = this_game() == 0 ? 0x737C60u : 0x1054C9u;
+    return at && g_ram && g_ram[at] != 0;
+}
+
 void dayto2pe_queue_setting(int offset, uint8_t value) {
     std::lock_guard<std::mutex> lock(g_d2_mutex);
     g_d2_pending.push_back({offset, value});
@@ -1477,6 +1484,13 @@ void rt_event(Ctx& c) {
                 }();
                 for (const Poke& p : pokes)
                     if (g_frame >= p.from && g_frame <= p.to) wr32(p.addr, p.value);
+            }
+            {   // a player's race starting or ending (d2_in_race: the pads' START), in the log
+                static bool racing = false;
+                if (d2_in_race() != racing) {
+                    racing = !racing;
+                    printf("[race] %s at frame %llu\n", racing ? "on" : "off", (unsigned long long)g_frame);
+                }
             }
             {   // SR2_RAM_DUMPS=F1,F2,...: the RAM to out/ram_F.bin on those frames (finding the game's state)
                 static std::vector<uint64_t> dumps = [] {

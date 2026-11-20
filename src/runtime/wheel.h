@@ -32,6 +32,7 @@ struct WheelState {
     float gas = 0, brake = 0;       // 0..1
     bool view = false, handbrake = false;     // held
     bool shift_up = false, shift_down = false, coin = false, start = false;   // pressed since the last poll
+    bool start_held = false;        // START is down
     int gear = -1;                  // H shifter: -1 none configured, 0 neutral, 1..4
     bool moved = false;             // something moved in the last poll (the wheel takes over)
 };
