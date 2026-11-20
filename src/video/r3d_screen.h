@@ -3,6 +3,9 @@
 #pragma once
 #include "r3d_scene.h"
 
+// Screen bounding box (x0, y0, x1, y1 in 496 x 384 pixels) of a viewport's
+// polygons; false if it has none in front of the camera
+bool r3d_viewport_bbox(const R3DScene& scene, const R3DViewport& v, float* box);
 // Collapses the black cinematic bars the game draws over the scene
 void r3d_strip_letterbox(R3DScene& out);
 // Flat polygons filling a whole overlay viewport (the red flash of a hit)

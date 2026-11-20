@@ -304,6 +304,19 @@ private:
     int sr2_split_[3] = {0, 0, 0};   // top left, top right, bottom
 public:
     void set_sr2_hud_splits(const int* s) { std::copy(s, s + 3, sr2_split_); }
+    // Daytona USA 2's race HUD (app.cpp, d2_hud_splits): the game says when it
+    // is up (set_hud_band) rather than the rev counter's needle, and its bands
+    // reach other rows: the left one rows 0..rows[0]-1, the right one
+    // 0..rows[1]-1 (0, 0: Sega Rally 2's, SR2_HUD_LEFT_ROWS and SR2_HUD_TOP_ROWS).
+    // A full-screen HUD viewport (the course map) all beyond a split goes with
+    // that side too
+    void set_hud_rows(const int* rows, bool by_game) {
+        hud_rows_[0] = rows[0], hud_rows_[1] = rows[1];
+        hud_by_game_ = by_game;
+    }
+    int hud_rows_[2] = {0, 0};
+    std::vector<int8_t> hud_side_;   // per viewport of the frame drawn (record_world)
+    bool hud_by_game_ = false;
     // the race HUD's texts are up over a 2D picture that fills the screen (sr2_between_screens)
     void set_sr2_hud_over_picture(bool on) { sr2_hud_over_picture_ = on; }
     bool sr2_between_screens() const;

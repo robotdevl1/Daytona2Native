@@ -38,7 +38,8 @@ banners (ROLLING START!!, RESULTS' "40th") cross the whole window instead of
 appearing at the 4:3 edges with their edge columns smeared outwards, and a
 pad's or wheel's START is the game's START outside a race (held: the pause
 menu) and the pause menu in a race (2026-11-20; the banners checked in
-captures, START not yet with a real pad).
+captures, START not yet with a real pad). In a race the HUD spreads to the
+sides of a wide window (2026-11-20; checked in captures of both games).
 
 ## Build
 
@@ -129,7 +130,7 @@ captures, START not yet with a real pad).
 | Function pointers | after a blr, `stwu` prologue | objects keep callbacks that start with `addi r1,r1,-N` or right after a stack pop, and "go on from here" pointers | `analyze.py`: `looks_like_function` |
 | 2D layers | copied at the start of VBlank | copied at its end: the VBlank interrupt rewrites them | `rt_event`, `video_snapshot` |
 | Picture | its own looks and scene fixes | as the hardware: none of them, sun clamp off | `app.cpp`: `set_sr2_tweaks`, `set_sun_clamp` |
-| Widescreen HUD | the 2D layer split towards the screen's edges | stays in the 4:3 middle | `race_hud` in `app.cpp` |
+| Widescreen HUD | the 2D layer split towards the screen's corners (the rev counter's needle says when) | split to the sides during a player's race (`d2_in_race`), its own bands' rows | `compose_2d` in `app.cpp`, compose.frag, `record_world` |
 
 ## Findings
 
@@ -496,6 +497,43 @@ the demo race was among them is likely but not checked by eye). Another
 byte, `0x663968` (0x16 in a race, 0x06 otherwise), dropped back to 0x06 in
 one race dump: not used.
 
+### The race HUD to the sides of a wide window
+
+What Daytona's race HUD is made of (2D dump and scene of a race frame,
+`LW_SNAP_AT`): in the 2D foreground, LAP and the lap times (top left, x
+20-115, rows 10 to about 100 as the times list grows), the rev counter's
+numbers and the speed (x 175-300), POSITION's frame and "/40" (x 395-485,
+rows 10-105) and TRAFFIC's frame (x 400-485, rows 115-205). In 3D, priority
+3 viewports over the world's (priority 0): the POSITION digits (a viewport
+at 371, 17, 110 x 57), the TRAFFIC dots (398, 118, 80 x 80), and two
+full-screen ones: the rev counter's dial and needle (x 168-246) and the
+course map (x about 340-456, rows 210-367; its left end moves as it turns).
+
+Sega Rally 2's corners code was reused (`hud_x`, the splits, compose.frag's
+shifted bands; small viewports moved with their side in `record_world`),
+with Daytona's own layout:
+- When: `d2_in_race()` (from the course's load to RESULTS), and not with
+  `--hud-centre`. `R3DRenderer::set_hud_rows(rows, by_game)`: the game
+  says when (`hud_band`), not Sega Rally 2's needle test.
+- Where: `compose_2d` (app.cpp) looks for an empty column of the foreground
+  for each band, nearest 150 in 120-176 (rows 0-119, LAP) and nearest 340
+  in 300-392 (rows 0-207, POSITION and TRAFFIC); a band with none found
+  stays in the middle, so nothing drawn across it is torn. In races so far
+  both are always found (150 and 340). The rows go to the shader in the
+  push block's `motion.y` and `motion.z` (0: Sega Rally 2's 200 and 128).
+- The 3D: small viewports go with their band as for Sega Rally 2; a
+  full-screen viewport drawn over the world whose polygons all lie beyond a
+  split, give or take 48 pixels (`r3d_viewport_bbox`, r3d_screen.cpp), moves
+  with that side through its projection (`proj[8] -= side * 2 * hud_x /
+  view_w`): the course map. The scene's own full-screen viewports (the
+  cars, priority 0) are left out by priority.
+- The shader's shifted path now also samples the foreground beyond the
+  screen (`q_wide`), so the sliding banners still cross the window in a
+  race.
+The bands move by `hud_x`: to the window's sides, but no further than a
+16:9 view's (93 pixels of 2D each side). Checked in captures at 1365x768 of
+Power Edition and Battle on the Edge from the rolling start to lap 2.
+
 ### The launch menu
 
 Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
@@ -701,11 +739,11 @@ At run time:
 
 ## Next
 
-- The race HUD to the edges of a wide window (Sega Rally 2's `hud_x` and
-  `sr2_split_` path in compose.frag, off for Daytona): the top band's LAP /
-  time on the left and POSITION on the right, the course map and TRAFFIC.
-  The foreground is now composed beyond the 4:3 area (`front_sides`), which
-  such a split can use. Asked for on 2026-11-20, kept for a step of its own.
+- The race HUD at the sides (Findings): to be seen by eye in the window,
+  moving (with MOTION SMOOTH), and on the Bazzite PC. Not looked at yet: the
+  HUD in Battle on the Edge's other courses, and anything the game draws
+  across a band's split for a moment (that band then goes back to the
+  middle for those frames).
 - Try START on a pad and the wheel (Open issues).
 
 - Compare the waterfalls' fade with Supermodel (Findings, The waterfalls:

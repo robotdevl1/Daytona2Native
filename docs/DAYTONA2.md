@@ -105,9 +105,13 @@ graphics), OPTIONS, ANTI-ALIASING OFF (or `--msaa 1`) helps: with the
 default 4x MSAA such a GPU may draw only 15-20 images a second, which the
 window's title shows (`Hz display`).
 
-**Widescreen.** The 3D view fills a wide window; the 2D picture (the HUD,
-the texts) stays in the 4:3 middle, its outermost columns carried on to the
-window's sides. The banners that slide across the screen (ROLLING START!!,
+**Widescreen.** The 3D view fills a wide window; the 2D picture (the texts,
+the screens between races) stays in the 4:3 middle, its outermost columns
+carried on to the window's sides. In a race the HUD spreads out: LAP and the
+lap times to the left side, POSITION, TRAFFIC and the course map to the
+right, the rev counter and speed in the middle (on a screen wider than 16:9,
+no further out than a 16:9 screen's sides). `--hud-centre` keeps it all in
+the middle. The banners that slide across the screen (ROLLING START!!,
 RESULTS' place) come in at one side of the window and go out at the other.
 
 **Motion.** The arcade board makes about 57.5 pictures a second; with

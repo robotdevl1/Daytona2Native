@@ -1,4 +1,5 @@
 #include "r3d_renderer.h"
+#include "r3d_screen.h"
 
 #include <algorithm>
 #include <mutex>
@@ -1571,6 +1572,27 @@ void R3DRenderer::record_world(const Frame& f) {
         float sx = float(out_w) / lay.view_w, sy = float(out_h) / SCREEN_H;
         float widen = lay.view_w / SCREEN_W;
         const auto& vps = scene_->viewports;
+        // Which side of the HUD each full-screen viewport's pictures are on
+        // (-1 left of the left split, 1 right of the right one, 0 neither)
+        // (only those drawn over the game world: the scene's own full-screen
+        // viewports hold the cars, which may be anywhere)
+        hud_side_.assign(vps.size(), 0);
+        int world_priority = -1;
+        for (const R3DViewport& v : vps)
+            if (v.world) world_priority = std::max(world_priority, int(v.priority));
+        if (sr2_on && hud_by_game_ && world_priority >= 0)
+            for (size_t k = 0; k < vps.size(); k++) {
+                const R3DViewport& v = vps[k];
+                if (v.world || int(v.priority) <= world_priority || v.x > 0.5f || v.w < SCREEN_W - 0.5f) continue;
+                float b[4];
+                if (!r3d_viewport_bbox(*scene_, v, b)) continue;
+                // (a 3D picture can reach a little over the 2D band's split:
+                // the course map turns with the car, its left end at 340-352
+                // with the right split at 340)
+                constexpr float SLACK = 48;
+                if (sr2_split_[1] > 0 && b[0] >= float(sr2_split_[1]) - SLACK) hud_side_[k] = 1;
+                else if (sr2_split_[0] > 0 && b[2] <= float(sr2_split_[0]) + SLACK) hud_side_[k] = -1;
+            }
         size_t i = 0;
         bool first_priority = true;
         while (i < vps.size()) {
@@ -1630,8 +1652,10 @@ void R3DRenderer::record_world(const Frame& f) {
                     // goes with its corner of the 2D HUD
                     if (!full && sr2_on) {
                         const int* s = sr2_split_;
-                        bool top = v.y + v.h <= SR2_HUD_TOP_ROWS, bottom = v.y >= SR2_HUD_BOTTOM_ROW - 8;
-                        bool top_left = v.y + v.h <= SR2_HUD_LEFT_ROWS;
+                        int left_rows = hud_rows_[0] ? hud_rows_[0] : SR2_HUD_LEFT_ROWS;
+                        int right_rows = hud_rows_[1] ? hud_rows_[1] : SR2_HUD_TOP_ROWS;
+                        bool top = v.y + v.h <= right_rows, bottom = v.y >= SR2_HUD_BOTTOM_ROW - 8;
+                        bool top_left = v.y + v.h <= left_rows;
                         if ((top_left && v.x + v.w <= s[0]) || (bottom && s[2] > 0 && v.x + v.w <= s[2]))
                             vx = v.x + lay.game_x0 - lay.hud_x;
                         else if ((top && s[1] > 0 && v.x >= s[1]) || (bottom && s[2] > 0 && v.x >= s[2]))
@@ -1649,6 +1673,11 @@ void R3DRenderer::record_world(const Frame& f) {
                     if (full) {
                         pc.proj[0] /= widen;
                         pc.proj[8] /= widen;
+                        // A full-screen HUD viewport whose pictures are all
+                        // beyond one of the HUD's splits (Daytona's course
+                        // map) goes with that side: its picture moved by hud_x
+                        if (sr2_on && hud_by_game_ && !v.world && k < hud_side_.size() && hud_side_[k])
+                            pc.proj[8] -= float(hud_side_[k]) * 2.0f * lay.hud_x / lay.view_w;
                     }
                     pc.sun[0] = v.sun[0];
                     pc.sun[1] = v.sun[1];
@@ -1953,6 +1982,7 @@ void R3DRenderer::record_dlaa(const Frame& f) {
 // have none, so they stay as they are
 bool R3DRenderer::sr2_hud_on() const {
     if (!hud_edges_ || !hud_band_ || !scene_) return false;
+    if (hud_by_game_) return true;
     return std::any_of(scene_->viewports.begin(), scene_->viewports.end(), [](const R3DViewport& v) {
         return v.x < 40.0f && v.y >= 240.0f && v.w <= 128.0f && v.h <= 128.0f && v.opaque_count + v.trans_count > 0;
     });
@@ -1988,7 +2018,8 @@ R3DRenderer::ComposePush R3DRenderer::compose_push(const Frame& f) const {
                    .sky = {0, 0, 0, sr2_between_screens() ? 4.0f : 0.0f},
                    .effects = {bloom_strength_, saturation_, gamma_, world_contrast_},
                    // w: the race HUD's splits, in 2-pixel steps, one per byte (top left, top right, bottom)
-                   .motion = {back_shift_, 0, 0,
+                   // y, z: the HUD bands' rows (0: Sega Rally 2's)
+                   .motion = {back_shift_, sr2_on ? float(hud_rows_[0]) : 0.0f, sr2_on ? float(hud_rows_[1]) : 0.0f,
                               sr2_on ? float(sr2_split_[0] / 2 | (sr2_split_[1] / 2) << 8 | (sr2_split_[2] / 2) << 16)
                                      : 0.0f}};
     return pc;

@@ -348,11 +348,13 @@ void main() {
             float xl = x + shift, xr = x - shift;
             // (the top left goes down to row 200: practice's list of laps)
             bool bottom = row >= 264.0;
-            float to_left = row < 200.0 ? float(split & 0xFFu) * 2.0 : bottom ? float(split >> 16 & 0xFFu) * 2.0 : 0.0;
-            float to_right = row < 128.0 ? float(split >> 8 & 0xFFu) * 2.0 : bottom ? to_left : 0.0;
+            // (the bands' rows: Sega Rally 2's, or the game's in motion.y, z)
+            float left_rows = pc.motion.y > 0.0 ? pc.motion.y : 200.0, right_rows = pc.motion.z > 0.0 ? pc.motion.z : 128.0;
+            float to_left = row < left_rows ? float(split & 0xFFu) * 2.0 : bottom ? float(split >> 16 & 0xFFu) * 2.0 : 0.0;
+            float to_right = row < right_rows ? float(split >> 8 & 0xFFu) * 2.0 : bottom ? to_left : 0.0;
             if (to_right <= 0.0) to_right = 496.0;
             if (to_left <= 0.0 && to_right >= 496.0) {
-                front = front_layer(q);
+                front = front_layer(q_wide);
             } else if (xl >= 0.0 && xl < to_left) {
                 front = front_layer(vec2(max(xl, 0.5) / 496.0, q.y));
                 pic_pos = vec2(xl, row);
@@ -360,7 +362,7 @@ void main() {
                 front = front_layer(vec2(min(xr, 495.5) / 496.0, q.y));
                 pic_pos = vec2(xr, row);
             } else if (x >= to_left && x < to_right) {
-                front = front_layer(q);
+                front = front_layer(q_wide);
             } else {
                 front = vec4(0.0);
                 pic_pos = vec2(-1.0);

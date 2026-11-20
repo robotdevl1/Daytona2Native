@@ -25,6 +25,23 @@ static bool screen_bbox(const R3DViewport& v, const R3DVertex* tri, float* b) {
     return true;
 }
 
+bool r3d_viewport_bbox(const R3DScene& scene, const R3DViewport& v, float* box) {
+    box[0] = box[1] = 1e9f;
+    box[2] = box[3] = -1e9f;
+    bool any = false;
+    for (int pass = 0; pass < 2; pass++) {
+        uint32_t first = pass ? v.trans_first : v.opaque_first, count = pass ? v.trans_count : v.opaque_count;
+        for (uint32_t t = 0; t + 2 < count; t += 3) {
+            float b[4];
+            if (!screen_bbox(v, &scene.vertices[first + t], b)) continue;
+            any = true;
+            box[0] = std::min(box[0], b[0]), box[1] = std::min(box[1], b[1]);
+            box[2] = std::max(box[2], b[2]), box[3] = std::max(box[3], b[3]);
+        }
+    }
+    return any;
+}
+
 void r3d_strip_letterbox(R3DScene& out) {
     if (out.viewports.empty()) return;
     int scene_priority = out.viewports.front().priority;

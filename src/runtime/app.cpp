@@ -624,6 +624,12 @@ int main(int argc, char** argv) {
     bool f12_was_down = false, f9_was_down = false;
     builder.set_vrom(g_vrom.data(), g_vrom.size());
     // The 2D layers of one vblank as the renderer takes them (compose_2d below)
+    // Daytona's race HUD bands (compose_2d): the columns searched for the
+    // left and right splits, the one preferred, and each band's rows (the
+    // left: LAP and up to the lap times; the right: down to TRAFFIC's frame)
+    constexpr int D2_HUD_LEFT_FROM = 120, D2_HUD_LEFT_TO = 176, D2_HUD_LEFT_AT = 150;
+    constexpr int D2_HUD_RIGHT_FROM = 300, D2_HUD_RIGHT_TO = 392, D2_HUD_RIGHT_AT = 340;
+    static constexpr int D2_HUD_ROWS[2] = {120, 208};
     struct Layers2D {
         uint64_t frame = ~0ull;   // the vblank
         std::vector<uint8_t> vram = std::vector<uint8_t>(TILEGEN_SIZE);   // its layer memory
@@ -876,10 +882,30 @@ int main(int argc, char** argv) {
             }
             printf("2D layer saved to %s.png\n", path.c_str());
         }
-        // (Sega Rally 2's race HUD to the window's corners, compose.frag: not Daytona's)
+        // The race HUD to the sides of a wide window (compose.frag, as Sega
+        // Rally 2's went to the corners): during a player's race, LAP and
+        // the lap times (top left) go left, POSITION and TRAFFIC (top right)
+        // right, the rev counter and the speed stay in the middle. Each band
+        // splits at an empty column of the foreground near where the game
+        // leaves a gap (none: that band stays), so nothing drawn across it
+        // is torn; the course map (3D) follows the right one (R3DRenderer)
         out.hud_over_picture = false;
         out.hud_splits[0] = out.hud_splits[1] = out.hud_splits[2] = 0;
         out.hud_band = false;
+        if (d2_in_race()) {
+            auto empty_column = [&](int from, int to, int prefer, int rows) {
+                int best = 0;
+                for (int x = from; x <= to; x += 2) {   // (even: the shader takes them in 2-pixel steps)
+                    bool empty = true;
+                    for (int y = 0; y < rows && empty; y++) empty = (out.front[y * SCREEN_W + x] >> 24) == 0;
+                    if (empty && (!best || std::abs(x - prefer) < std::abs(best - prefer))) best = x;
+                }
+                return best;
+            };
+            out.hud_splits[0] = empty_column(D2_HUD_LEFT_FROM, D2_HUD_LEFT_TO, D2_HUD_LEFT_AT, D2_HUD_ROWS[0]);
+            out.hud_splits[1] = empty_column(D2_HUD_RIGHT_FROM, D2_HUD_RIGHT_TO, D2_HUD_RIGHT_AT, D2_HUD_ROWS[1]);
+            out.hud_band = out.hud_splits[0] || out.hud_splits[1];
+        }
         int offset[3];
         TileGen::front_offset(out.vram.data(), offset);
         if (hd_hud && !pack2d.empty())
@@ -897,6 +923,7 @@ int main(int argc, char** argv) {
         renderer.set_sky_coords(l.sky_coords.data());
         renderer.set_hud_band(l.hud_band);
         renderer.set_sr2_hud_splits(l.hud_splits);
+        renderer.set_hud_rows(D2_HUD_ROWS, true);
         renderer.set_sr2_hud_over_picture(l.hud_over_picture);
         renderer.set_overlay_brightness(l.overlay_brightness);
         renderer.set_text_cells(l.text_cells.data());
