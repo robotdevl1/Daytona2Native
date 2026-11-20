@@ -575,6 +575,46 @@ the game has written at 0x0000, 0x0370-0x0800 (records of 0x90 bytes or
 so), 0x2000-0x2F80, 0x4000-0x4320 and 0x1E000: what each holds (the
 bookkeeping, the best times) is not mapped yet.
 
+### The music board's streams (for the menu music)
+
+Power Edition and Battle on the Edge have the same music board program and
+the same 16 MB MPEG ROM, byte for byte: the same music. Its program's table
+at `0x8008` points to 18 entries (from `0x8050`): flags (`0x0180` loops, its
+loop point at the entry's end; `0x0100` once), start, end, a volume pair,
+[loop point]. Stream 13's end reads `0x0EF458C4`: a stray digit for
+`0x00F458C4`, where 17 starts. All are MPEG-1 layer II, 128 kbit/s, 32 kHz,
+stereo (one tune: left and right correlate 0.6-0.94; Sega Rally 2's carried
+two tunes, one a side). Nothing outside the table is music: the ROM's first
+66 KB are tables, and the one large gap (`0xBCBB80-0xC4213E`, 473 KB) is
+blank but for 8 KB of leftover frames.
+
+The game asks for a stream with `AE 10 NN` (NN = stream + 1) through the
+board's command port (`SR2_DSB_LOG` logs commands and streams). Heard
+(2026-11-20, both games the same): 0 the attract (title), 8 the attract's
+race demo, 9 the selects, 1 / 2 / 3 the BEGINNER / ADVANCED / EXPERT race
+(CHALLENGE starts with 2), 10 RESULTS and the name entry. VOCAL
+(DENNIS / MITSUYOSHI) does not change the streams: it is the announcer.
+Not heard in any of those runs: 4-7 and 11-17. Measured (lengths in
+seconds; the energy envelopes compared at 50 a second):
+
+| Stream | Length | Played | What it seems to be |
+|---|---|---|---|
+| 0 | 69.8 | attract | title song |
+| 1 / 2 / 3 | 105.2 / 69.5 / 83.7, loop | races | the three course songs |
+| 4 | 68.9 | not heard | the title song's arrangement, another mix (envelope 0.78 with 0, 3 dB quieter) |
+| 5 / 6 / 7 | 105.2 / 69.5 / 84.4, loop | not heard | 1 / 2 / 3's arrangements, other mixes (0.61 / 0.60 / 0.69) |
+| 8 | 59.4 | attract demo | |
+| 9 | 47.0 | selects | select music |
+| 11, 13, 17 | 47.0 each | not heard | three other select-length tunes (not copies of 9 or of each other: 0.04-0.31) |
+| 12 | 48.5 | not heard | another one of about that length |
+| 10 | 34.6 | RESULTS, name entry | |
+| 14, 15, 16 | 7.2, 7.1, 9.0 | not heard | short jingles (14 and 15 alike) |
+
+Some of the unheard ones may still be played where no run went yet (the
+CHALLENGE's later legs, GRAND PRIX and the MILES modes, winning a race).
+`out/music/stream_NN.wav` (and `.mp2`): all 18 decoded for listening
+(ffmpeg on the raw stream; not in git, made from the ROM).
+
 ### The launch menu
 
 Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
