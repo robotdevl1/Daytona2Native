@@ -29,8 +29,11 @@ recognised by its chips, so the order and the file names do not matter.
 
 Both games live in the project's folder (all ignored by git): the extracted
 ROMs in `data/dayto2pe/` and `data/daytona2/`, the programs, the settings in
-`save/` (shared, but each game its own EEPROM: `save/eeprom_dayto2pe.bin`,
-`save/eeprom_daytona2.bin`), captures in `out/`. They can be started from any
+`save/` (shared, but each game its own EEPROM, `save/eeprom_dayto2pe.bin` and
+`save/eeprom_daytona2.bin`, and its own backup RAM, `save/backup_dayto2pe.bin`
+and `save/backup_daytona2.bin`: the cabinet's battery-backed memory, kept
+between runs), captures in `out/`. The first start after these files are
+made shows BACKUP RAM: BROKEN DATA HAS DETECTED once, as a new board would. They can be started from any
 folder: they find their own.
 
 For Bazzite (or another machine with an older glibc), build a release with

@@ -556,6 +556,25 @@ The bands move by `hud_x`: to the window's sides, but no further than a
 16:9 view's (93 pixels of 2D each side). Checked in captures at 1365x768 of
 Power Edition and Battle on the Edge from the rolling start to lap 2.
 
+### The backup RAM
+
+The board's battery-backed RAM, 128 KB at `0xF00C0000-0xF00DFFFF` (MAME's
+`nvram` there), was two device pages filled with zeros at every start, so
+the power-on screen reported BACKUP RAM: BROKEN DATA HAS DETECTED. CLEAR..
+each time. It is now kept in `save/backup_<set>.bin` (runtime.cpp,
+`backup_ram_load` / `backup_ram_save`): read into the pages before the boot
+(app.cpp, after the EEPROM), written with a temporary file and a rename when
+it has changed (looked at once a second on the game thread, at the frame
+log's 60-frame tick) and at both exits (`exit_from_game_thread`; the window's
+orderly exit once the game thread is parked). Scripted runs (`--auto`,
+`SR2_AUTO`) and replays read it but never write it, as the records and
+achievements do. Checked 2026-11-20 with two plain boots of each game
+(`--boot`): the first reports BROKEN DATA and makes the file, the second
+BACKUP RAM : OK; a scripted run leaves the file unchanged. After an attract
+the game has written at 0x0000, 0x0370-0x0800 (records of 0x90 bytes or
+so), 0x2000-0x2F80, 0x4000-0x4320 and 0x1E000: what each holds (the
+bookkeeping, the best times) is not mapped yet.
+
 ### The launch menu
 
 Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
@@ -610,6 +629,7 @@ What is known of the program, for finding things again:
 | `0xE5538`.. | GAME ASSIGNMENTS' rows; value names from `0xE536C` |
 | `fn_0007BA18` | builds the protection's code at `0x55D000` |
 | `fn_0000D358`, `fn_0000C6F0` | square root, atan2 (read FPRF) |
+| `0xF00C0000`-`0xF00DFFFF` | the backup RAM, 128 KB (`save/backup_<set>.bin`) |
 | `0x737C60` | not 0 during a player's race (5 in PE), not in the attract demo (`d2_in_race`); BOTE `0x1054C9` |
 | `0x514F0`.. | counts `0x737C60` up at the race's load (BOTE `0x50B78`) |
 | `0x4FF80` | a race's reset: clears `0x737C60` and its neighbours at RESULTS (BOTE store at `0x4F7B0`) |
@@ -735,10 +755,6 @@ At run time:
 
 ## Open issues
 
-- The backup RAM (`0xF00C0000`) is not kept between runs: the power-on
-  screen reports BACKUP RAM: BROKEN DATA HAS DETECTED. CLEAR.. every start.
-  The settings are in the EEPROM, so nothing is lost that we know of; the
-  bookkeeping and records may live there.
 - No menu music yet (the music board's tracks are not looked at). The menu
   art is the user's own, in `third_party/menu/dayto2pe/` (not in git):
   without it the menu draws its placeholder.

@@ -35,6 +35,11 @@ void dayto2pe_queue_setting(int offset, uint8_t value);
 // to RESULTS. Not the attract's race demo, the selects or the name entry
 // (a RAM byte found by comparing dumps: tech doc, The START button)
 bool d2_in_race();
+// The backup RAM (0xF00C0000, 128 KB) kept in save/backup_<set>.bin: loaded
+// before the boot; saved when it has changed (the game thread, once a second)
+// and at the exit (the game thread parked). Not saved by scripted runs
+void backup_ram_load();
+void backup_ram_save();
 // PLAY while the power-on screens go by unseen behind the menu: shown from here
 extern std::atomic<bool> g_boot_reveal;
 

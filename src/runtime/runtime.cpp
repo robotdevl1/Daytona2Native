@@ -1122,6 +1122,50 @@ void dayto2pe_eeprom_set(int offset, uint8_t value) {
     g_eeprom.set_byte(7, uint8_t(crc));
 }
 
+// The backup RAM: 128 KB at 0xF00C0000-0xF00DFFFF, battery backed on the
+// board (MAME's nvram there). Without it kept, the power-on check reported
+// BACKUP RAM: BROKEN DATA HAS DETECTED. CLEAR.. at every start. Kept in
+// save/backup_<set>.bin: read before the boot, written when it has changed
+// (looked at once a second) and at the exit. Scripted runs and replays read
+// it but never write it, so test runs leave the player's file alone
+namespace {
+constexpr uint32_t BACKUP_BASE = 0xF00C0000, BACKUP_SIZE = 0x20000;
+const char* const BACKUP_PATH = "save/backup_" D2_SET ".bin";
+std::vector<uint8_t> g_backup_saved;   // what the file holds
+void backup_copy(std::vector<uint8_t>& out) {
+    out.resize(BACKUP_SIZE);
+    for (uint32_t off = 0; off < BACKUP_SIZE; off += 0x10000) memcpy(&out[off], dev_ptr(BACKUP_BASE + off), 0x10000);
+}
+}  // namespace
+
+void backup_ram_load() {
+    g_backup_saved.clear();
+    FILE* f = fopen(BACKUP_PATH, "rb");
+    if (!f) return;
+    std::vector<uint8_t> data(BACKUP_SIZE);
+    size_t n = fread(data.data(), 1, BACKUP_SIZE, f);
+    fclose(f);
+    if (n != BACKUP_SIZE) {
+        printf("[backup] %s is %zu bytes, not %u: not used\n", BACKUP_PATH, n, unsigned(BACKUP_SIZE));
+        return;
+    }
+    for (uint32_t off = 0; off < BACKUP_SIZE; off += 0x10000) memcpy(dev_ptr(BACKUP_BASE + off), &data[off], 0x10000);
+    g_backup_saved = std::move(data);
+}
+
+void backup_ram_save() {
+    if (!g_auto.events.empty() || !g_opt.replay.empty()) return;
+    std::vector<uint8_t> now;
+    backup_copy(now);
+    if (now == g_backup_saved) return;
+    std::string tmp = std::string(BACKUP_PATH) + ".tmp";
+    FILE* f = fopen(tmp.c_str(), "wb");
+    if (!f) return;
+    bool ok = fwrite(now.data(), 1, now.size(), f) == now.size();
+    ok = fclose(f) == 0 && ok;
+    if (ok && rename(tmp.c_str(), BACKUP_PATH) == 0) g_backup_saved = std::move(now);
+}
+
 bool d2_in_race() {
     // Power Edition: 5 during a player's race, 0 otherwise. Battle on the Edge: counts up during one (0 otherwise)
     const uint32_t at = this_game() == 0 ? 0x737C60u : 0x1054C9u;
@@ -1191,6 +1235,7 @@ ULONGLONG g_boot_ms = GetTickCount64();
 // Exit from the game thread itself: nothing else pushes audio, so it is
 // stopped here before the process goes away
 [[noreturn]] void exit_from_game_thread(int code) {
+    backup_ram_save();
     stats_save();   // runs that end here (--frames, --headless) keep what they counted
     fflush(stdout);
     g_audio.stop();
@@ -1448,6 +1493,7 @@ void rt_event(Ctx& c) {
                 g_wait_seconds = 0;
             }
             if (g_frame % 60 == 0) {
+                backup_ram_save();   // (only when it has changed)
                 static ULONGLONG last_ms = GetTickCount64();
                 ULONGLONG now = GetTickCount64();
                 double fps = now > last_ms ? 60000.0 / double(now - last_ms) : 0.0;

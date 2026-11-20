@@ -472,6 +472,7 @@ int main(int argc, char** argv) {
     CreateDirectoryA("save", nullptr);
     CreateDirectoryA("out", nullptr);   // dumps, screenshots, out/missing_<set>.txt
     g_eeprom.load("save/eeprom_" D2_SET ".bin", false);   // each set its own (game_set.h)
+    backup_ram_load();
     dayto2pe_single_cabinet();
     // Testing aid: SR2_STATS_TEST=1, records and achievements counted in scripted
     // runs too (--auto, --headless, SR2_POKE...); give them a save folder of their own
@@ -1824,6 +1825,7 @@ int main(int argc, char** argv) {
     if (g_opt.replay.empty())
         for (int i = 0; i < 100 && !g_parked; i++) Sleep(10);   // a frame takes ~17 ms; 1 s is plenty
     g_audio.stop();
+    if (g_parked || !g_opt.replay.empty()) backup_ram_save();
     stats_save();
     fflush(stdout);
     ui.shutdown();
