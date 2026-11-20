@@ -688,6 +688,17 @@ At run time:
   SELECT at about 11 s in one run. To press its keys: a uinput keyboard
   that only presses while its window has the focus. Match the window by its
   exact title: other windows' titles contain the project's name.
+- **MAME** (0.289 installed, 2026-11-20) as a second reference: it needs
+  `segabill`'s `epr-18022.ic2` (the billboard board's program, not the
+  picture); a blank 64 KB stand-in in a folder of its own on the rompath
+  gives a checksum warning and it runs. Without LINK ID SINGLE it stops on
+  the boot screen: copy `save/eeprom_dayto2pe.bin` (the same byte order)
+  to `<nvram_directory>/dayto2pe/eeprom`. Run:
+  `WAYLAND_DISPLAY= SDL_VIDEODRIVER=x11 SDL_VIDEO_DRIVER=x11 mame dayto2pe
+  -rompath "roms;<stand-in folder>" -window -nomaximize -resolution 496x384
+  -skip_gameinfo -nvram_directory <dir> -cfg_directory <dir> -sound none
+  -noplugins` and grab with `tools/xgrab.py "Daytona USA 2: Power"` (its
+  window's title). The attract's engine-bay shot is at about 28 s.
 - **Interpolation A/B**: record a film once (`LW_FILM=7600,8` with the race
   recipe and `--shot 4500`), copy `out/film` aside, then for each build
   `LW_INTERP=0.5 ./Daytona2BOTE --rt off --no-gi --msaa 1 --replay <film>`
@@ -735,10 +746,24 @@ At run time:
   specular), at a depth of only 0.044-0.06 in front of the camera. Supermodel
   draws the same box at the same moment (captured 2026-11-20), and uses
   the same near plane (`NEAR_PLANE 1e-3`, New3D.cpp; culling only against
-  the four side planes, no near test). So the port matches the reference;
-  whether the real board hides it (clipping so close to the camera, which
-  neither renderer does) is not known: footage of the real cabinet would
-  settle it.
+  the four side planes, no near test). MAME 0.289 does not show it
+  (captured 2026-11-20): its renderer (model3_v.cpp, `draw_viewport`) uses a
+  hard-coded near plane of 1.0 and clips the frustum before the divide.
+  Tried here (2026-11-20, reverted): a near clip in r3d.vert
+  (`gl_ClipDistance = w - N`, the projection and depth unchanged). At 1.0 it
+  removes the box but also the race HUD's 3D POSITION digits (0.35 from the
+  camera). At 0.25 the box is gone for the whole shot, but over a whole
+  attract and a race many frames have polygons lying entirely nearer than
+  0.25 over large parts of the screen, in overlay viewports (priorities 1-3,
+  not the world): the game draws them that close on purpose, so a near
+  plane at that distance is not what the hardware does, and MAME's missing
+  box is a side effect of its own near plane. The viewport nodes' words
+  0x2B and 0x2C (near and far in MAME's notes) are all 0 in this scene. The
+  box polygons' headers are ordinary (h0 `& 0x300` clear; texture 32x32).
+  Open: what hides it on the real board, if it is hidden (footage of the
+  cabinet's attract would settle it); a fix for this shot alone (the car's
+  viewport, polygons all within about 0.06 of the camera) would be a
+  game-specific patch.
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
   Not looked at yet.
