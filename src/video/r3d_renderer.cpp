@@ -1649,24 +1649,49 @@ void R3DRenderer::record_world(const Frame& f) {
                         return (x.flags & (R3D_WORLD | R3D_LUMINOUS | R3D_TEXTURED)) == (R3D_WORLD | R3D_LUMINOUS) &&
                                (x.color & 0x00FFFFFFu) == 0 && (x.color >> 24) < 255;
                     };
+                    // The triangles of the list in runs, each drawn with the
+                    // pipeline pipeline_of gives its first vertex (none: left out)
+                    auto sweep = [&](auto pipeline_of) {
+                        uint32_t end = std::min<uint32_t>(v.trans_first + count, uint32_t(vs.size()));
+                        VkPipeline bound = VK_NULL_HANDLE;
+                        for (uint32_t a = v.trans_first; a < end;) {
+                            VkPipeline p = pipeline_of(a);
+                            uint32_t b = a + 3;
+                            while (b < end && pipeline_of(b) == p) b += 3;
+                            b = std::min(b, end);
+                            if (p) {
+                                if (p != bound) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = p);
+                                vkCmdDraw(cmd, b - a, 1, a, 0);
+                            }
+                            a = b;
+                        }
+                    };
                     auto draw_runs = [&](VkPipeline other, VkPipeline blob) {
                         if (!v.world) {
                             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, other);
                             vkCmdDraw(cmd, count, 1, v.trans_first, 0);
                             return;
                         }
-                        uint32_t end = std::min<uint32_t>(v.trans_first + count, uint32_t(vs.size()));
-                        for (uint32_t a = v.trans_first; a < end;) {
-                            bool here = is_blob(a);
-                            uint32_t b = a + 3;
-                            while (b < end && is_blob(b) == here) b += 3;
-                            b = std::min(b, end);
-                            if (VkPipeline p = here ? blob : other) {
-                                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
-                                vkCmdDraw(cmd, b - a, 1, a, 0);
-                            }
-                            a = b;
-                        }
+                        sweep([&](uint32_t i) { return is_blob(i) ? blob : other; });
+                    };
+                    // The effects (texture alpha, alpha tested or self-lit) blend
+                    // in list order, but over the nearest see-through surface, not
+                    // under it: those surfaces are drawn first, then the effects.
+                    // Daytona USA 2 fades scenery in as it comes into view, see-through
+                    // for half a second: the rock behind Astro Waterfall Speedway's
+                    // waterfalls, later in the list than the water, was blended over
+                    // it (the water drawn as rock, the rock's blue transparent texels)
+                    auto is_effect = [&](uint32_t i) {
+                        return (vs[i].flags & (R3D_TEX_ALPHA | R3D_ALPHA_TEST | R3D_LUMINOUS)) != 0;
+                    };
+                    auto draw_translucent = [&] {
+                        bool blobs = v.world;
+                        sweep([&](uint32_t i) {
+                            return (blobs && is_blob(i)) || is_effect(i) ? VK_NULL_HANDLE : translucent_;
+                        });
+                        sweep([&](uint32_t i) {
+                            return blobs && is_blob(i) ? blob_ : is_effect(i) ? translucent_ : VK_NULL_HANDLE;
+                        });
                     };
                     if (pass == 1) {
                         ViewportPush pd = pc;
@@ -1682,7 +1707,7 @@ void R3DRenderer::record_world(const Frame& f) {
                         vkCmdDraw(cmd, count, 1, v.opaque_first, 0);
                         continue;
                     }
-                    draw_runs(translucent_, blob_);
+                    draw_translucent();
                     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, translucent_);
                 }
             }

@@ -92,7 +92,10 @@ with Supermodel 0.4: the same colours, contrast and brightness within a few
 percent). The looks added for Sega Rally 2 are off for it: its warmer sun,
 HDR, bloom, haze, ambient occlusion, global illumination, traced shadows and
 reflections. Each can be turned on again: `--sun`, `--hdr`, `--bloom`,
-`--haze`, `--rt ao`, `--gi low`. On a small GPU, `--msaa 1` helps.
+`--haze`, `--rt ao`, `--gi low`. On a small GPU (a laptop's integrated
+graphics), OPTIONS, ANTI-ALIASING OFF (or `--msaa 1`) helps: with the
+default 4x MSAA such a GPU may draw only 15-20 images a second, which the
+window's title shows (`Hz display`).
 
 **Motion.** The arcade board makes about 57.5 pictures a second; with
 OPTIONS, MOTION SMOOTH (the default) the port draws the pictures in between

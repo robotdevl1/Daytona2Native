@@ -28,8 +28,9 @@ with an older glibc.
 
 The flickering joints in races (the frame interpolation's unpaired
 vertices) are fixed (2026-11-19), and confirmed cured by eye on the Bazzite
-PC (2026-11-20). The waterfalls still flicker there, with the interpolation
-off too: not found yet (Findings, The waterfalls). A first start (a blank
+PC (2026-11-20). The waterfalls' flicker
+(the game fades the rock behind them in, and the renderer blended it over
+the water) is fixed (2026-11-20), checked in captures; not yet seen by eye. A first start (a blank
 EEPROM) now goes straight to the attract as a single cabinet, with no
 NETWORK BOARD NOT PRESENT (2026-11-20).
 
@@ -274,38 +275,63 @@ this laptop and on the Bazzite PC. Cause: the frame interpolation, not the
   scene builder ignores: Daytona sets neither (counted over a whole race of
   Battle on the Edge: 0 of 5,000-19,000 polygons a frame).
 
-### The waterfalls (Astro Waterfall Speedway): still reported, not found
+### The waterfalls (Astro Waterfall Speedway): rock drawn over the water
 
-After the interpolation fix (above) the road's joints were confirmed cured on
-the Bazzite PC (2026-11-20), but the waterfalls were reported to flicker
-still, with MOTION SMOOTH and ORIGINAL alike: so not the interpolation.
-What is known so far (a slow-motion film of every game frame past them,
-`LW_SLOW=6,4260 LW_FILM=7450,40` with the race recipe and `--shot 4310`,
-replayed with `--no-interp`):
+Reported 2026-11-19 with the joints, and still there on the Bazzite PC after
+the interpolation fix, with MOTION SMOOTH and ORIGINAL alike. The user's
+screen recordings (2026-11-20, `out/screencaputre/`, this laptop) showed it:
+for about half a second as the car comes round to face them (07"16 to
+07"49 of the first lap with the race recipe), the two middle waterfalls
+turn to rock with the water faint behind it, in bands, with blue patches.
 
-- They are in viewport 10 (the world is drawn in viewports 1-12, all
-  priority 0, full screen). Each waterfall is a strip of quads with
-  texture alpha and self-lit (flags `TEXTURED | LUMINOUS | TEX_ALPHA`):
-  64x32 ARGB4444 textures at x 768 and 832, y 0-224 of page 0 (`tex`
-  `704N0300` / `704N0340`), slices of one water strip 256 texels long. Each
-  row of quads takes the next slice, and every frame the game moves the
-  slices one row on (four in turn): the water falls. Over it, a layer of
-  spray (`724e0400`, x 1024 y 448: flecks over a transparent background, some
-  400 polygons), within 1-3 units of the water's depth at about 230 units.
-  The game writes these polygons anew each frame (new keys: see above).
-- Ruled out: polygons missing (the counts are steady frame to frame: about
-  860 translucent in viewport 10); textures changing (`LW_TEXLOG`: 6 uploads
-  in a whole run, none in the race); the 3D frame torn (the game closes it
-  twice a frame, the second time with nothing changed); soft particles
-  (pixel-identical with `--no-soft`); MSAA (the same at 1 and 4).
-- Seen: the water's edges change shape every frame (the slices' alpha
-  edges differ), which is the game's animation. In the scripted race the
-  car scrapes the right-hand wall there, and the camera shakes from side
-  to side on alternate frames, which shows more or less of the rock
-  between the waterfalls. A run that keeps off the wall is still to be
-  made (`aim110/128@2600` puts the car on the grass instead).
-- Next: what exactly the player sees (a phone video at the waterfalls), and
-  Supermodel's picture of the same place to compare.
+- **Cause: the game fades scenery in, and the renderer blended it over the
+  water in front.** As the rock behind the waterfalls comes into view the
+  game draws it see-through for about 30 frames (polygon alpha 0x5B and
+  0xA4; textures `06980200`, `06980280`, `049c0380`, some 540 polygons in
+  viewport 10 at 270-345 units, flags `TEXTURED | SMOOTH_U | SMOOTH_V`: no
+  texture alpha). The waterfalls (about 230 units) are texture-alpha
+  polygons: their see-through texels are drawn in the translucent pass,
+  which blended in list order with no depth written, and only see-through
+  surfaces that are not effects (no texture alpha, alpha test or self-lit)
+  had the Real3D's "nearest one only" rule (spec 7.2) through a depth
+  pre-pass. The fading rock comes later in the list than the water, passed
+  the depth test (its own depth, from the pre-pass) and was blended over
+  the nearer water.
+- **Fix** (`R3DRenderer::record_world`, `draw_translucent`): in each
+  viewport the see-through surfaces that are not effects are drawn first,
+  then the effects (and the car shadows' blobs) in list order. An effect in
+  front of a see-through surface now blends over it; one behind it stays
+  hidden, as before.
+- Why it was missed: every earlier capture stopped at 06"98, half a second
+  before the fade; nothing about it depends on the interpolation (a film
+  replayed with `--no-interp` shows it). Found by filming 07"00-07"40
+  (`LW_SLOW=6,4290 LW_FILM=7510,40`, `--shot 4345`), and the scene dumps of
+  a good and a bad frame (`--replay <one snapshot> --shot 1`, then the
+  polygons of viewport 10 by texture).
+- Checked: the film replayed through the fix: the water whole in every
+  frame; the earlier film (06"46-07"10, the car scraping the wall:
+  sparks) the same as before to within a pixel; a Power Edition race
+  (sparks, smoke, the cars' shadows) looks as before; live images
+  (`LW_SHOTS` without `--shot`, so interpolated) past the waterfalls.
+- Left: during the fade a few small blue patches show on the rock between
+  the waterfalls (its texels marked transparent, shown because the polygons
+  have no texture alpha; gone once the rock is solid). The Real3D keeps two
+  translucent layers (h6 bit 17) and composites them (spec 7.2); the
+  renderer has one. Not compared with Supermodel yet.
+- On the way (2026-11-20, all ruled out): the water's own animation (the
+  game moves 64x32 slices of one water strip, `704N0300`/`704N0340`, one row
+  down each frame, with a spray layer `724e0400` over it); textures changing
+  (`LW_TEXLOG`: none in a race); polygons missing; soft particles; MSAA.
+  The camera shaking from side to side in the scripted race is the game's
+  (the car scrapes the wall).
+- Also seen in the recordings: the window drew about 15 images a second on
+  this laptop (title: `15 Hz display`, `GPU 55.4` ms, `prep 24.5` ms) with
+  the default 4x MSAA at 1368x770; `--msaa 1` (OPTIONS, ANTI-ALIASING) is
+  the setting to try on this GPU.
+- Also found on the way: changing any OPTIONS setting switched on Sega
+  Rally 2's dust, HD HUD and liveries in Daytona (`SettingsChanged` in
+  `app.cpp` copied them from `settings.ini`, which the start-up turns
+  off). Fixed: they stay off.
 
 ### The GPU hang at start-up
 
@@ -537,6 +563,9 @@ At run time:
   tracking are the places to look.
 - Sparks and tyre smoke are new polygons every frame in a viewport with no
   common motion: they are not interpolated (drawn where the game puts them).
+- The laptop's iGPU draws about 15 images a second in a race with the
+  default 4x MSAA at 1368x770 (GPU 55 ms an image): MSAA off, or a lighter
+  default for small GPUs, is worth looking at.
 - No network board: two cabinets (two PCs) cannot be linked. LINK ID is
   kept at SINGLE (The network board). Linking would need the board
   emulated over the network (Supermodel has a network board emulation to
@@ -547,9 +576,10 @@ At run time:
 
 ## Next
 
-- The waterfalls' flicker (Findings, The waterfalls): a description or a
-  video of what the player sees, a capture run that keeps off the wall,
-  and Supermodel's picture of the same place.
+- Confirm the waterfalls' fix by eye (Findings, The waterfalls), on the
+  laptop and the Bazzite PC (rebuild the package), and compare the
+  remaining blue patches during the fade with Supermodel: the Real3D's two
+  translucent layers (h6 bit 17) may be what hides them.
 - Done 2026-11-19: Battle on the Edge as a program of its own; both games'
   programs in the project's folder (`Daytona2PE`, `Daytona2BOTE`, `build.sh
   pe|bote|all`); the menu's GAME choice, the last game played opening at

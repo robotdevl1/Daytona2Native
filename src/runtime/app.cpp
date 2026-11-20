@@ -1209,14 +1209,11 @@ int main(int argc, char** argv) {
                     renderer.set_hdr(g_opt.hdr = s.hdr);
                     renderer.set_reflections(g_opt.reflections = s.reflections);
                     renderer.set_global_illumination(g_opt.gi = s.gi);
-                    r3d_set_sr2_dust(g_opt.dust = s.dust);
                     renderer.set_sharpen((g_opt.sharpen = s.sharpen) ? 0.5f : 0.0f);
-                    if (g_opt.classic_hud != !s.hd_hud) {
-                        g_opt.classic_hud = !s.hd_hud;
-                        shown = ~0ull;   // compose the 2D layer again even while the game stands still
-                    }
-                    g_opt.classic_liveries = !s.hd_liveries;   // the scene builders pick it up with their next frame
-                    g_opt.difficulty = s.difficulty;   // the game thread puts it in the operator settings
+                    // Sega Rally 2's dust, HD HUD, liveries and difficulty stay
+                    // off (set at the start, above): settings.ini's values are
+                    // Sega Rally 2's, and any change in OPTIONS used to switch
+                    // them on in Daytona
                     if (g_opt.interp != s.smooth) {
                         g_opt.interp = s.smooth;
                         renderer.set_interpolation(1.0f);   // the latest game frame as it is
