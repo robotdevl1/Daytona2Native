@@ -59,7 +59,7 @@ struct FrontendSettings {
     int vibration = 2;      // gamepad vibration: 0 off, 1 low, 2 medium, 3 high
     int trigger_rumble = 100;   // the triggers' own motors (Xbox One / Series pads), % of VIBRATION's strength, steps of 10
     bool splash = true;     // the logo video at launch (splash_screens = 0: straight to the menu)
-    bool menu_music = true; // the game's Main Title in the menus
+    bool menu_music = true; // a tune of the music board in the menus (Daytona: stream 12, app.cpp)
     bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
     int news_seen = 0;             // the newest news.txt entry the player closed with LATER
     std::string game;              // Daytona: the set last played (dayto2pe, daytona2), the one either program opens; "" none yet

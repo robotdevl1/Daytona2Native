@@ -612,6 +612,24 @@ seconds; the energy envelopes compared at 50 a second):
 
 Some of the unheard ones may still be played where no run went yet (the
 CHALLENGE's later legs, GRAND PRIX and the MILES modes, winning a race).
+The course select's wheel, for scripts: the selection follows where the
+wheel is held and the accelerator accepts it (`aim160/128` ADVANCED,
+`aim190/128` EXPERT, `aim230/128` to `aim255/128` CHALLENGE, then `gas@F`).
+
+**The menu music** (2026-11-20, the user's choice): stream 12, which the game
+never plays, the same for both games. At launch, if `data/menu_music_12.wav`
+is missing, `Dsb2::extract_track(..., 12, -1, path, 903535)` decodes it from
+the ROM in stereo (`channel` -1; Sega Rally 2's menu took one channel to
+both sides) and keeps it as a loop: the stream (48.5 s) ends in a fade from
+about 44 s, and its opening comes round again at 28.235 s (the first 4 s'
+envelope matches best there, 0.74; the bar is about 3.53 s), so the first
+903,535 frames are kept, their first 0.1 s cross-faded from what follows the
+cut into the opening, and `MenuMusic` loops the file. Measured: the step
+across the seam (274, 313) is under the track's average sample-to-sample
+step (487), and its last half second is at full level. MENU MUSIC (OPTIONS,
+the sound tab) is now shown for Daytona and on by default. Not checked by
+ear here: `--wav` records the sound board alone, not the menu music, which
+is mixed in at the output (`AudioOut::set_extra`).
 `out/music/stream_NN.wav` (and `.mp2`): all 18 decoded for listening
 (ffmpeg on the raw stream; not in git, made from the ROM).
 
@@ -795,9 +813,8 @@ At run time:
 
 ## Open issues
 
-- No menu music yet (the music board's tracks are not looked at). The menu
-  art is the user's own, in `third_party/menu/dayto2pe/` (not in git):
-  without it the menu draws its placeholder.
+- The menu art is the user's own, in `third_party/menu/dayto2pe/` (not in
+  git): without it the menu draws its placeholder.
 - The Bazzite package runs on the user's Bazzite PC (Beelink SER8, 2026-11-20:
   a race played). Steam's Game Mode, a pad or wheel there and the GAME
   switch are not reported on yet.
@@ -881,7 +898,6 @@ At run time:
 - Battle on the Edge: its advanced and expert courses, a race finished, and
   the pictures compared with Supermodel as Power Edition's were (its
   settings against the GAME tab: done 2026-11-20, The operator settings).
-- A menu music from Daytona's music board.
 - Steering the race well enough to finish all its laps (by default 8 on the
   beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
 - How the controls and the drive board's force feedback feel; VIEW 2-4 have

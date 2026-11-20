@@ -1,6 +1,7 @@
 #include "dsb2.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -69,7 +70,7 @@ bool Dsb2::init(std::vector<uint8_t> program, std::vector<uint8_t> mpeg) {
 }
 
 bool Dsb2::extract_track(const std::vector<uint8_t>& program, const std::vector<uint8_t>& mpeg, int track, int channel,
-                         const char* wav_path) {
+                         const char* wav_path, size_t loop) {
     if (program.size() < 0x9000 || mpeg.size() < 4) return false;
     bool swapped = program[0] == 0xF0 && program[1] == 0x00;   // as in init()
     auto byte = [&](size_t a) { return a < program.size() ? program[swapped ? a ^ 1 : a] : uint8_t(0); };
@@ -94,13 +95,32 @@ bool Dsb2::extract_track(const std::vector<uint8_t>& program, const std::vector<
         // Sega Rally 2's streams carry two different tunes, one per channel,
         // and the board plays one of them on both sides (0xA0 / 0xB1): the
         // channel asked for, on both sides
+        bool stereo = channel < 0 && info.channels > 1;
         int c = info.channels > 1 ? std::clamp(channel, 0, 1) : 0;
         for (int i = 0; i < n; i++) {
-            pcm.push_back(frame[i * info.channels + c]);
-            pcm.push_back(frame[i * info.channels + c]);
+            pcm.push_back(frame[i * info.channels + (stereo ? 0 : c)]);
+            pcm.push_back(frame[i * info.channels + (stereo ? 1 : c)]);
         }
     }
     if (pcm.empty()) return false;
+    // A loop: the frames up to `loop`, the first ones blended from what the
+    // stream plays after `loop` (so the jump back from the end continues the
+    // music) into the start
+    if (loop > 0) {
+        const size_t frames = pcm.size() / 2, fade = size_t(hz) / 10;
+        if (loop + fade > frames) {
+            fprintf(stderr, "[dsb] track %d: loop at %zu is past its end (%zu frames)\n", track, loop, frames);
+            return false;
+        }
+        for (size_t i = 0; i < fade; i++) {
+            float t = float(i) / float(fade);
+            for (int c = 0; c < 2; c++) {
+                float after = pcm[(loop + i) * 2 + c], start = pcm[i * 2 + c];
+                pcm[i * 2 + c] = int16_t(std::lround(after * (1 - t) + start * t));
+            }
+        }
+        pcm.resize(loop * 2);
+    }
     // Sega Rally 2's tracks are mastered at full scale (the board plays them
     // turned down, about 0.15 in the attract): played as they are, Windows'
     // resampling to the output rate clipped them and the menu music sounded

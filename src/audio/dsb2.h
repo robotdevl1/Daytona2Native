@@ -22,9 +22,12 @@ public:
     // per track to its start / end in the MPEG ROM) into a 16-bit stereo WAV
     // file, for the PC menu's music (ui/menu_music.h). `channel` 0 / 1: the
     // tune on the stream's left / right channel, on both sides (Sega Rally 2
-    // keeps a different tune on each)
+    // keeps a different tune on each); -1: the stream's stereo as it is
+    // (Daytona USA 2). `loop` > 0: only the first `loop` frames are kept, made
+    // to run back into their start (the menu player loops the whole file):
+    // their first 0.1 s cross-fades from what follows `loop` into the start
     static bool extract_track(const std::vector<uint8_t>& program, const std::vector<uint8_t>& mpeg, int track,
-                              int channel, const char* wav_path);
+                              int channel, const char* wav_path, size_t loop = 0);
     void command(uint8_t b) { fifo_.push_back(b); }
     // Runs the board for `samples` output samples at 44.1 kHz and adds its
     // music to `stereo` (interleaved L, R; full scale = `scale` per int16 step)

@@ -423,7 +423,7 @@ bool Frontend::shown_for_game(Id id) const {
     bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
     if (!daytona) return !d2;
     return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
-                   id == OPT_UPDATES || id == OPT_MENU_MUSIC);
+                   id == OPT_UPDATES);
 }
 
 // Under each section's name in the column at the left
@@ -564,7 +564,8 @@ std::vector<Frontend::Item> Frontend::items() const {
                 {OPT_VOLUME, L"EFFECTS", std::to_wstring(settings.volume), L"Volume of the sound effects and voices"},
                 {OPT_MUSIC, L"MUSIC", std::to_wstring(settings.music), L"Volume of the music"},
                 {OPT_MENU_MUSIC, L"MENU MUSIC", on_off(settings.menu_music),
-                 L"The game's Main Title in the menus, at the music volume (or your own third_party/menu/music.mp3)"},
+                 daytona ? L"A tune the game never plays, in the menus, at the music volume (or your own third_party/menu/music.mp3)"
+                         : L"The game's Main Title in the menus, at the music volume (or your own third_party/menu/music.mp3)"},
                 {OPT_SPEAKERS, L"SPEAKERS", SPEAKERS[settings.speakers], SPEAKER_HINTS[settings.speakers]},
                 {OPT_REAR, L"REAR BOOST", settings.rear_boost ? L"+" + std::to_wstring(settings.rear_boost) + L" DB" : std::wstring(L"OFF"),
                  L"Louder rear speakers, as the cabinet's seat speakers"},

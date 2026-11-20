@@ -66,7 +66,10 @@ both (`--no-menu` and test runs start the program's own game).
 Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
 where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
 controls settings (saved in `save/settings.ini`; the command line
-still wins, `./Daytona2PE --help`), and in GAME the arcade's own:
+still wins, `./Daytona2PE --help`); in the sound settings, MENU MUSIC plays a
+tune of the arcade's music board that the game itself never uses, looped,
+in the menus of both games (your own `third_party/menu/music.mp3` takes its
+place if you add one). In GAME, the arcade's own:
 
 | GAME | |
 |---|---|

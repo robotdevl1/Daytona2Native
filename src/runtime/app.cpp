@@ -42,6 +42,7 @@
 #include "stats.h"
 #include "wheel.h"
 #include "../audio/sound_board.h"
+#include "../audio/dsb2.h"
 #include "../ui/achievement_toast.h"
 #include "../ui/frontend.h"
 #include "../ui/menu_music.h"
@@ -374,7 +375,7 @@ int main(int argc, char** argv) {
             g_opt.reflections = g_opt.shadows = g_opt.sharpen = false;
             ini.sun = ini.hdr = ini.haze = ini.ao = ini.shadows = ini.reflections = ini.sharpen = false;
             ini.bloom = ini.gi = ini.ray_tracing = 0;
-            ini.menu_music = ini.check_updates = ini.splash = false;
+            ini.check_updates = ini.splash = false;   // (the menu music stays on: a tune of the music board)
         }
     }
     bool aa_auto = false;   // the first run: the anti-aliasing chosen for the GPU and the screen (nvidia_card above)
@@ -446,13 +447,19 @@ int main(int argc, char** argv) {
     {
         std::vector<uint8_t> program, samples, dsb_program, dsb_mpeg;
         if (!load_game_rom(program, samples, dsb_program, dsb_mpeg)) return 1;
-        // The menus' music: a tune of the music board (stream kMenuTrack,
-        // channel kMenuChannel), decoded once from the ROM into data/ (not
-        // distributed). The file name carries the choice, so a new one is decoded
-        constexpr int kMenuTrack = 0, kMenuChannel = 0;
+        // The menus' music: stream 12 of the music board, a tune the game
+        // never plays (tech doc, The music board's streams; both games have
+        // the same music ROM, so the same tune). Decoded once from the ROM
+        // into data/ (not distributed); the file name carries the choice, so
+        // a new one is decoded. It ends in a fade: kept up to 28.235 s, where
+        // its opening comes round again (frame 903535 at 32 kHz), looped there
+        constexpr int kMenuStream = 12;
+        constexpr size_t kMenuLoop = 903535;
         char menu_wav[64];
-        snprintf(menu_wav, sizeof menu_wav, "data/menu_title_%02d%c.wav", kMenuTrack, kMenuChannel ? 'R' : 'L');
+        snprintf(menu_wav, sizeof menu_wav, "data/menu_music_%02d.wav", kMenuStream);
         g_menu_music_path = menu_wav;
+        if (FILE* f = fopen(menu_wav, "rb")) fclose(f);
+        else Dsb2::extract_track(dsb_program, dsb_mpeg, kMenuStream, -1, menu_wav, kMenuLoop);
         if (!getenv("LW_NOSOUND")) {
             g_sound.init(std::move(program), std::move(samples), g_opt.headless ? nullptr : &g_audio);
             // The music board (DSB2): its own 68000 and the MPEG streams
