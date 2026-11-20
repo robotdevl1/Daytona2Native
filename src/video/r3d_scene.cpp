@@ -62,6 +62,36 @@ inline float vertex_normal(uint32_t w) {   // signed byte in bits 0-7
     return (2.0f * float(int8_t(w & 0xFF)) + 1.0f) / 255.0f;
 }
 
+// A model's motion against the camera from one frame to the next, as the
+// affine map from this frame's view space to the previous one's:
+// before * now^-1 (3x3 column-major, then the translation). False when the
+// model is flattened (no inverse)
+bool frame_motion(const float* before, const float* now, float* out) {
+    const float* a = now;
+    float c00 = a[5] * a[10] - a[9] * a[6], c01 = a[9] * a[2] - a[1] * a[10], c02 = a[1] * a[6] - a[5] * a[2];
+    float det = a[0] * c00 + a[4] * c01 + a[8] * c02;
+    if (!(std::fabs(det) > 1e-12f)) return false;
+    float d = 1.0f / det;
+    float inv[9] = {c00 * d, c01 * d, c02 * d,
+                    (a[8] * a[6] - a[4] * a[10]) * d, (a[0] * a[10] - a[8] * a[2]) * d, (a[4] * a[2] - a[0] * a[6]) * d,
+                    (a[4] * a[9] - a[8] * a[5]) * d, (a[8] * a[1] - a[0] * a[9]) * d, (a[0] * a[5] - a[4] * a[1]) * d};
+    for (int c = 0; c < 3; c++)
+        for (int r = 0; r < 3; r++)
+            out[c * 3 + r] = before[r] * inv[c * 3] + before[4 + r] * inv[c * 3 + 1] + before[8 + r] * inv[c * 3 + 2];
+    for (int r = 0; r < 3; r++)
+        out[9 + r] = before[12 + r] - (out[r] * a[12] + out[3 + r] * a[13] + out[6 + r] * a[14]);
+    return true;
+}
+
+inline void apply_motion(const float* mo, const float* p, float* out) {
+    for (int r = 0; r < 3; r++) out[r] = mo[r] * p[0] + mo[3 + r] * p[1] + mo[6 + r] * p[2] + mo[9 + r];
+}
+
+inline float distance2(const float* a, const float* b) {
+    float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+    return x * x + y * y + z * z;
+}
+
 }  // namespace
 
 R3DSceneBuilder::Mat R3DSceneBuilder::matrix(uint32_t index) const {
@@ -771,6 +801,91 @@ void R3DSceneBuilder::link_previous(R3DScene& out) {
         }
     prev_axes_.swap(axes);
     prev_origins_.swap(origins);
+
+    // How each model moved against the camera since the previous frame, to
+    // place the vertices that have no partner there. Left where this frame
+    // has them, while the vertices around them were drawn part of the way
+    // back, they tore away from their neighbours on the images between two
+    // game frames: Daytona USA 2's waterfalls (new polygons every frame)
+    // jumped against the rock, and the road near the camera (its partners
+    // too far away for the old check at racing speed) came apart from the
+    // road beyond it, the joints flickering. A model drawn in both frames
+    // has its own motion; the others take their viewport's camera motion,
+    // the motion most of its models agree on (the scenery's).
+    motions_.clear();
+    mats_.clear();
+    size_t instances = 0;
+    for (const auto& list : viewport_instances_) instances += list.size();
+    mat_index_.reset(instances);
+    motion_index_.reset(instances);
+    for (const auto& list : viewport_instances_) {
+        own_.clear();
+        for (const R3DInstance& in : list) {
+            mat_index_.insert(in.key, uint32_t(mats_.size()));
+            mats_.emplace_back();
+            memcpy(mats_.back().data(), in.mat, sizeof(in.mat));
+            uint32_t was = prev_mat_index_.find(in.key);
+            std::array<float, 12> mo;
+            if (was == KeyIndex::EMPTY || !frame_motion(prev_mats_[was].data(), in.mat, mo.data())) continue;
+            own_.push_back({uint32_t(motions_.size()), &in});
+            motions_.push_back(mo);
+        }
+        // The camera's motion: of up to 16 candidates spread over the list,
+        // the one whose map moves the most models' origins (up to 256 of
+        // them, spread too) as their own does
+        int camera = -1;
+        size_t best = 0, tried = 0;
+        bool cut = false;
+        if (!own_.empty()) {
+            size_t step = std::max<size_t>(1, own_.size() / 16), sample = std::max<size_t>(1, own_.size() / 256);
+            for (size_t c = 0; c < own_.size(); c += step) {
+                const float* cand = motions_[own_[c].first].data();
+                size_t agree = 0;
+                tried = 0;
+                for (size_t k = 0; k < own_.size(); k += sample, tried++) {
+                    const auto& [m, in] = own_[k];
+                    float a[3], b[3];
+                    apply_motion(cand, in->origin, a);
+                    apply_motion(motions_[m].data(), in->origin, b);
+                    float tol = 0.02f * std::max(1.0f, std::fabs(in->origin[2]));
+                    agree += distance2(a, b) <= tol * tol;
+                }
+                if (agree > best) best = agree, camera = int(own_[c].first);
+            }
+            // A camera cut: the camera turned more than 30 degrees (trace of
+            // its rotation = 1 + 2 cos(angle), as for the wheels above) or moved
+            // further than a quarter of its models' typical distance (the old
+            // per-vertex rule, for the camera as a whole); not interpolated.
+            // (Not models that each moved too far: a fast pan moves the far
+            // ones in proportion to their distance, as the rule allows, and
+            // the attract's crash replays then came and went from frame to frame)
+            if (camera >= 0) {
+                const float* mo = motions_[camera].data();
+                depths_.clear();
+                for (size_t k = 0; k < own_.size(); k += sample) depths_.push_back(std::max(1.0f, std::fabs(own_[k].second->origin[2])));
+                std::nth_element(depths_.begin(), depths_.begin() + depths_.size() / 2, depths_.end());
+                float limit = 0.25f * depths_[depths_.size() / 2];
+                float moved2 = mo[9] * mo[9] + mo[10] * mo[10] + mo[11] * mo[11];
+                cut = mo[0] + mo[4] + mo[8] < 1.0f + 2.0f * 0.866f || moved2 > limit * limit;
+            }
+        }
+        bool camera_ok = camera >= 0 && best >= 3 && best * 3 >= tried && !cut;
+        // Each model's own motion where it is believable: no more than a
+        // frame's travel beyond what the camera's motion explains (a key
+        // reused for another model would fling it across the screen)
+        for (const auto& [m, in] : own_) {
+            float b[3], c[3];
+            apply_motion(motions_[m].data(), in->origin, b);
+            float limit = 0.25f * std::max(1.0f, std::fabs(in->origin[2]));
+            if (camera_ok) apply_motion(motions_[camera].data(), in->origin, c);
+            else memcpy(c, in->origin, sizeof(c));
+            if (distance2(b, c) <= limit * limit) motion_index_.insert(in->key, m);
+        }
+        if (camera_ok)   // (the first insert stays: a model's own motion)
+            for (const R3DInstance& in : list) motion_index_.insert(in.key, uint32_t(camera));
+    }
+    std::swap(prev_mat_index_, mat_index_);
+    prev_mats_.swap(mats_);
     // One entry per polygon (its key without the corner, the low 3 bits:
     // its first vertex), its corners following it; a vertex's partner is
     // checked by its whole key (a per-vertex map took most of the frame
@@ -781,6 +896,7 @@ void R3DSceneBuilder::link_previous(R3DScene& out) {
     uint32_t last_hi = 0;
     bool last_spin = false, have_hi = false;
     const float* spin_move = nullptr;
+    const float* motion = nullptr;   // the vertex's model's motion (or its viewport's camera's), if known
     for (size_t i = 0; i < out.vertices.size(); i++) {
         R3DVertex& v = out.vertices[i];
         memcpy(v.prev, v.pos, sizeof(v.pos));
@@ -792,6 +908,8 @@ void R3DSceneBuilder::link_previous(R3DScene& out) {
             auto spin = spinning.find(hi);
             last_hi = hi, last_spin = spin != spinning.end(), have_hi = true;
             spin_move = last_spin ? spin->second.data() : nullptr;
+            uint32_t mo = motion_index_.find(hi);
+            motion = mo != KeyIndex::EMPTY ? motions_[mo].data() : nullptr;
         }
         if (last_spin) {
             if (spin_move[0] != 0 || spin_move[1] != 0 || spin_move[2] != 0) {
@@ -800,16 +918,33 @@ void R3DSceneBuilder::link_previous(R3DScene& out) {
             }
             continue;
         }
+        // Where its model's motion puts it in the previous frame (or here:
+        // not known), and its own partner there if it is near that place
+        float guess[3];
+        if (motion) apply_motion(motion, v.pos, guess);
+        else memcpy(guess, v.pos, sizeof(guess));
+        const float* p = guess;
         uint32_t was = prev_index_.find(poly);
-        if (was == KeyIndex::EMPTY) continue;
-        size_t j = size_t(was) + corner;
-        if (j >= prev_positions_.size() || j >= prev_keys_.size() || prev_keys_[j] != key) continue;
-        const float* p = prev_positions_[j].data();
-        float dx = p[0] - v.pos[0], dy = p[1] - v.pos[1], dz = p[2] - v.pos[2];
-        float limit = 0.25f * std::max(1.0f, std::fabs(v.pos[2]));
-        if (dx * dx + dy * dy + dz * dz > limit * limit) continue;
+        size_t j = was == KeyIndex::EMPTY ? ~size_t(0) : size_t(was) + corner;
+        int why = 0;   // LW_UNPAIRED: 0 paired, 1 no polygon, 2 another vertex, 3 too far
+        if (j == ~size_t(0)) why = 1;
+        else if (j >= prev_positions_.size() || j >= prev_keys_.size() || prev_keys_[j] != key) why = 2;
+        else {
+            float limit = 0.25f * std::max(1.0f, std::fabs(v.pos[2]));
+            if (distance2(prev_positions_[j].data(), guess) <= limit * limit) p = prev_positions_[j].data();
+            else why = 3;
+        }
+        // Debugging aid: LW_UNPAIRED=1 paints the vertices without a partner
+        // (magenta: no polygon, yellow: another vertex, cyan: too far), self-lit;
+        // =2 only those the motion could not place either
+        static const int mark = getenv("LW_UNPAIRED") ? atoi(getenv("LW_UNPAIRED")) : 0;
+        if (mark && why && (mark == 1 || !motion)) {
+            static const uint32_t colour[4] = {0, 0x00FF00FF, 0x0000FFFF, 0x00FFFF00};
+            v.color = colour[why] | (v.color & 0xFF000000u);
+            v.flags = (v.flags & ~R3D_TEXTURED) | R3D_LUMINOUS;
+        }
         memcpy(v.prev, p, sizeof(v.prev));
-        out.moving += dx != 0 || dy != 0 || dz != 0;
+        out.moving += p[0] != v.pos[0] || p[1] != v.pos[1] || p[2] != v.pos[2];
     }
     std::swap(prev_index_, index_);
     // Only the positions are kept (a copy of every whole vertex was most of
@@ -1295,6 +1430,7 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
         }
         in.path = path;
         in.start = start_addr;
+        memcpy(in.mat, m.m, sizeof(in.mat));
         in.back[0] = back_from, in.back[1] = uint32_t(backs_.size());
         instances_.push_back(in);
     }

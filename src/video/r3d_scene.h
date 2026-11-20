@@ -215,6 +215,15 @@ private:
     // Instances that turned a lot since the previous frame, and how far their origin travelled meanwhile
     std::unordered_map<uint32_t, std::array<float, 3>> spinning_;
     std::unordered_map<uint32_t, std::array<float, 3>> prev_origins_, origins_;   // model instance -> its origin last frame, this frame
+    // Model instance -> its model-to-view matrix this frame, last frame: how
+    // each model moved against the camera, to place vertices that have no
+    // partner of their own in the previous frame (link_previous)
+    KeyIndex mat_index_, prev_mat_index_;
+    std::vector<std::array<float, 16>> mats_, prev_mats_;
+    KeyIndex motion_index_;                              // instance -> its motion in motions_ (this frame)
+    std::vector<std::array<float, 12>> motions_;
+    std::vector<std::pair<uint32_t, const R3DInstance*>> own_;   // a viewport's models with a motion of their own
+    std::vector<float> depths_;                                   // their distances (the camera cut test)
     std::unordered_map<uint32_t, uint32_t> instance_count_;
     uint32_t node_key_ = 0, viewport_key_ = 0;
     bool hide_blob_shadows_ = false;

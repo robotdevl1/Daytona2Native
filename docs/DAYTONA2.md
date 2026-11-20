@@ -90,6 +90,13 @@ HDR, bloom, haze, ambient occlusion, global illumination, traced shadows and
 reflections. Each can be turned on again: `--sun`, `--hdr`, `--bloom`,
 `--haze`, `--rt ao`, `--gi low`. On a small GPU, `--msaa 1` helps.
 
+**Motion.** The arcade board makes about 57.5 pictures a second; with
+OPTIONS, MOTION SMOOTH (the default) the port draws the pictures in between
+for your screen's refresh rate, so the motion is even. MOTION ORIGINAL (or
+`--no-interp`) shows the game's own pictures only. If something looks wrong
+only while it moves (pieces of scenery shaking, joints opening), try
+ORIGINAL: if that cures it, it is a fault of the smoothing worth reporting.
+
 ## Technical notes
 
 How it is built, what differs from Sega Rally 2, everything found so far,

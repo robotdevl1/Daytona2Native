@@ -26,6 +26,10 @@ played opens at the next start, and each has its own logo. A container
 build for Bazzite (`tools/build_bazzite.sh`) packages both for a machine
 with an older glibc.
 
+The flickering joints and waterfalls in races (the frame interpolation's
+unpaired vertices) are fixed (2026-11-19), checked here in captures of the
+in-between images; not yet confirmed by eye in the window or on the Bazzite PC.
+
 ## Build
 
 - Two ROM sets, one program each (`src/runtime/game_set.h`): `dayto2pe`
@@ -191,6 +195,62 @@ so "CAR SELECT" was cut in two. The split is now Sega Rally 2 only.
   over-saturated picture (Sega Rally 2 too). The log line
   `[video] swapchain: format 44, colour space 0` means sRGB.
 
+### The flickering joints and waterfalls (frame interpolation)
+
+Reported 2026-11-19: in a race, joints between polygons flickered and some
+scenery (Astro Waterfall Speedway's waterfalls) flickered, in the window, on
+this laptop and on the Bazzite PC. Cause: the frame interpolation, not the
+3D drawing itself.
+
+- The board makes about 57.5 frames a second; with MOTION SMOOTH (the
+  default) the window shows images between two game frames: each vertex is
+  drawn between where it was in the previous frame (`R3DVertex::prev`) and
+  where it is now (`r3d.vert`, `mix(in_prev, in_pos, ...)`). A vertex finds
+  its partner in the previous frame by its key (scene path, model instance,
+  polygon, corner) in `R3DSceneBuilder::link_previous` (`r3d_scene.cpp`).
+- A vertex without a partner was left where this frame has it
+  (`prev = pos`), while its neighbours were drawn part of the way back. Two
+  kinds of them, seen with `LW_UNPAIRED=1` (below) in a race on both
+  games: the **waterfalls** have no partner at all (new polygon keys every
+  frame: the game draws them anew each frame) and jumped against the rock;
+  **the road, wall and grass near the camera** had their partners rejected
+  by the check that a vertex moved less than `0.25 * max(1, |z|)` since the
+  last frame, which at 250 km/h (about 1.2 units a frame) fails within a few
+  units of the camera. The near road was drawn un-interpolated and the road
+  beyond it interpolated, so the joint between them opened and closed:
+  "where polygons meet they flicker". Power Edition's stands and long
+  stretches of its road were unpaired the same way.
+- Never in a capture: `--shot` and `LW_SHOTS` turn the interpolation off,
+  so they only ever saved whole game frames. `LW_INTERP=T` draws every image
+  at a fixed point between the frames, captures included, which shows it.
+- Fix (`link_previous`): each model instance keeps its model-to-view matrix
+  (`R3DInstance::mat`); a model drawn in both frames has its own motion
+  (`frame_motion`: before x now^-1), and each viewport has a camera motion,
+  the one most of its models agree on (16 candidates tried against up to
+  256 models' origins). Every vertex gets a guess of its previous place from
+  its model's motion (or its viewport's camera motion); its own partner is
+  taken when it is within the old limit of that guess, else the guess is
+  used. A camera cut (the camera turned over 30 degrees or moved more than a
+  quarter of its models' median distance in one frame) gives no camera
+  motion: not interpolated, as before. A model's own motion is ignored when
+  it is more than a frame's travel from what the camera motion explains (a
+  reused key). The cars' viewport has no common motion (each car its own),
+  which is right. Wheels that turn more than 30 degrees a frame keep their
+  earlier handling (`spinning_`).
+- Checked: the unpaired vertices (`LW_UNPAIRED=2`) in races of both games
+  are only sparks and tyre smoke (new every frame, drawn where the game puts
+  them); a recorded film replayed at `LW_INTERP=0.5` through the old and the
+  new build (the same game frames): the old one tears the wall beside the
+  car into offset blocks and shifts the waterfalls against the cliffs, the
+  new one does not; the attract's crash replays (a fast-panning trackside
+  camera) are interpolated and their cuts are not. Cost: the pairing stage
+  went from 5.5 to 6.2 ms a game frame on this laptop (`LW_FRAMELOG`, the
+  `pair` column); the whole build 16.5 to 16.7 ms (noise).
+- Also ruled out on the way: Real3D layered polygons (h6 bit 3, decals
+  drawn with a stencil) and high-priority polygons (h6 bit 4), which the
+  scene builder ignores: Daytona sets neither (counted over a whole race of
+  Battle on the Edge: 0 of 5,000-19,000 polygons a frame).
+
 ### The GPU hang at start-up
 
 The hardware tests leave about 336,000 polygons of test patterns in the 3D
@@ -336,6 +396,23 @@ At run time:
   `0xF8000`, palette at `0x100000`, registers at `0x180000`; tilegen.h).
 - `SR2_RAM_DUMPS=F1,F2`: the RAM to `out/ram_F.bin` on those frames.
   `SR2_POKE=ADDR=VALUE@FROM-TO`: a RAM word written every frame.
+- **Frame interpolation** (the images between two game frames; see
+  "The flickering joints"): `LW_INTERP=T` draws every image at the fixed
+  point T between the previous game frame (0) and this one (1), captures
+  included (otherwise `--shot` and `LW_SHOTS` never interpolate);
+  `LW_UNPAIRED=1` paints, self-lit, the vertices that found no partner in
+  the previous frame (magenta: no polygon, yellow: another vertex, cyan:
+  moved too far); `LW_UNPAIRED=2` only those that no model or camera motion
+  could place either (in a race: sparks and smoke only).
+- `LW_FILM=FIRST,COUNT[,EVERY]` records snapshots of the 3D frames from
+  FIRST (the 3D frame count, not the shown frames of `--shot`: a race's
+  first lap is around 7600 with the race recipe) to `out/film/` (12 MB each:
+  the recording skips game frames); `--replay out/film` (a folder) plays
+  them back in order through the scene builder, each image saved to
+  `out/film_out/`: the same frames through two builds, to compare.
+- `LW_FRAMELOG=file`: a line per prepared game frame (`R`) with the
+  builder's stages in ms (`nodes track screen pack pair smooth sync`), only
+  while interpolating (not with `--shot`).
 - `tools/diff_unicorn.py` with `--diff FN@FRAME` compares a function with
   Unicorn's PowerPC; it works on Daytona too.
 
@@ -361,6 +438,10 @@ At run time:
   keys, a uinput keyboard that only presses while its window has the focus.
   Match the window by its exact title: other windows' titles contain the
   project's name.
+- **Interpolation A/B**: record a film once (`LW_FILM=7600,8` with the race
+  recipe and `--shot 4500`), copy `out/film` aside, then for each build
+  `LW_INTERP=0.5 ./Daytona2BOTE --rt off --no-gi --msaa 1 --replay <film>`
+  and compare `out/film_out/*.bmp` (`magick compare -metric RMSE`).
 - What a capture inside the renderer shows is not what Wayland shows (the
   swapchain's colour space): for the final colours, ask for a screenshot of
   the desktop.
@@ -385,12 +466,24 @@ At run time:
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
   Not looked at yet.
+- The scene build takes about 16.5 ms a game frame on this laptop during a
+  race (`LW_FRAMELOG`: nodes 7-8, track 4-5, pair 6), close to the 17.4 ms
+  a game frame lasts; it runs on its own thread, but a slower CPU would
+  fall behind. The pairing (`pair_copies`, `link_previous`) and the world
+  tracking are the places to look.
+- Sparks and tyre smoke are new polygons every frame in a viewport with no
+  common motion: they are not interpolated (drawn where the game puts them).
 - The sun clamp is set per game, not decoded from the JTAG mode word.
 - Daytona's ROM is not read from the zip directly (`rom_zip.cpp`, `--rom`,
   still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/<set>/`.
 
 ## Next
 
+- Confirm the flicker fix by eye, on this laptop and on the Bazzite PC
+  (rebuild the package with `tools/build_bazzite.sh`): a race on Astro
+  Waterfall Speedway (the waterfalls, the wall and road joints) and on
+  Power Edition's courses. If anything still flickers, compare MOTION
+  ORIGINAL: still there means it is not the interpolation.
 - Done 2026-11-19: Battle on the Edge as a program of its own; both games'
   programs in the project's folder (`Daytona2PE`, `Daytona2BOTE`, `build.sh
   pe|bote|all`); the menu's GAME choice, the last game played opening at
