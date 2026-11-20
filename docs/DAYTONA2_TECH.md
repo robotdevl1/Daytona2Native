@@ -31,7 +31,7 @@ vertices) are fixed (2026-11-19), and confirmed cured by eye on the Bazzite
 PC (2026-11-20). The waterfalls' flicker
 (the game cross-fades the rock behind them over the Real3D's two
 translucent layers; the renderer blended it over the water and had one
-layer) is fixed (2026-11-20), checked in captures; not yet seen by eye. A first start (a blank
+layer) is fixed (2026-11-20), and confirmed cured by eye on the laptop (2026-11-20). A first start (a blank
 EEPROM) now goes straight to the attract as a single cabinet, with no
 NETWORK BOARD NOT PRESENT (2026-11-20).
 
@@ -336,7 +336,8 @@ turn to rock with the water faint behind it, in bands, with blue patches.
   0-6 only. Viewports without layer B take the plain way as before.
   Checked: the fade filmed at 07"00-07"40 replayed with and without
   interpolation, 4x MSAA too: the rock solid, no blue; the earlier film
-  the same to within a pixel; a Power Edition race as before. Not compared
+  the same to within a pixel; a Power Edition race as before. Confirmed by
+  eye in the window on the laptop (2026-11-20, BOTE, AA off). Not compared
   with Supermodel; where only one layer lies, or a layer B surface is
   behind layer A's, it is drawn as before (an approximation of the mix).
 - On the way (2026-11-20, all ruled out): the water's own animation (the
@@ -597,9 +598,9 @@ At run time:
 
 ## Next
 
-- Confirm the waterfalls' fix by eye (Findings, The waterfalls: the fade
-  and its two translucent layers), on the laptop and the Bazzite PC
-  (rebuild the package), and compare the fade with Supermodel.
+- Compare the waterfalls' fade with Supermodel (Findings, The waterfalls:
+  the fade and its two translucent layers); the fix is confirmed by eye on
+  the laptop (2026-11-20), the Bazzite PC still to see it.
 - Done 2026-11-19: Battle on the Edge as a program of its own; both games'
   programs in the project's folder (`Daytona2PE`, `Daytona2BOTE`, `build.sh
   pe|bote|all`); the menu's GAME choice, the last game played opening at
