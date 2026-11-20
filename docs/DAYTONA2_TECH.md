@@ -29,8 +29,9 @@ with an older glibc.
 The flickering joints in races (the frame interpolation's unpaired
 vertices) are fixed (2026-11-19), and confirmed cured by eye on the Bazzite
 PC (2026-11-20). The waterfalls' flicker
-(the game fades the rock behind them in, and the renderer blended it over
-the water) is fixed (2026-11-20), checked in captures; not yet seen by eye. A first start (a blank
+(the game cross-fades the rock behind them over the Real3D's two
+translucent layers; the renderer blended it over the water and had one
+layer) is fixed (2026-11-20), checked in captures; not yet seen by eye. A first start (a blank
 EEPROM) now goes straight to the attract as a single cabinet, with no
 NETWORK BOARD NOT PRESENT (2026-11-20).
 
@@ -313,11 +314,31 @@ turn to rock with the water faint behind it, in bands, with blue patches.
   sparks) the same as before to within a pixel; a Power Edition race
   (sparks, smoke, the cars' shadows) looks as before; live images
   (`LW_SHOTS` without `--shot`, so interpolated) past the waterfalls.
-- Left: during the fade a few small blue patches show on the rock between
-  the waterfalls (its texels marked transparent, shown because the polygons
-  have no texture alpha; gone once the rock is solid). The Real3D keeps two
-  translucent layers (h6 bit 17) and composites them (spec 7.2); the
-  renderer has one. Not compared with Supermodel yet.
+- **Then the blue: the fade is a cross-fade over the two translucent
+  layers** (reported again 2026-11-20 with two more recordings: blue
+  patches, and at a slower speed the rock behind the big waterfall coming
+  and going from image to image). The incoming rock is on layer B (h6 bit
+  17 set) at 0x5B (36%), the outgoing on layer A at 0xA4 (64%): the
+  alphas add up to 1. The Real3D keeps the nearest surface of each layer
+  and, where both lie, mixes them into a solid colour, `mix(A, B, (B.a + 1
+  - A.a) / 2)` (spec 7.2), which for a cross-fade is A solid with B
+  blended over it. The renderer had one layer: only the nearer of the two
+  showed at each pixel, at its own alpha, and the sky behind showed
+  through it (the blue).
+- **Fix** (`record_world`): the scene builder keeps h6 bit 17 as
+  `R3D_LAYER_B`. A viewport with see-through scenery on layer B draws it
+  in steps: layer B's pixels marked in stencil bit 7 (`layer_b_set_`, in
+  front of the opaque world), layer A's nearest surface drawn solid where
+  marked (`trans_if_b_`, `r3d.frag` alpha 1 at `quality.x` -500) and
+  blended elsewhere (`trans_if_not_b_`), then layer B's nearest surface
+  blended over it, the marks cleared (`layer_b_clear_`, no depth test), and
+  the effects in list order. The cars' patch (`blob_`) uses stencil bits
+  0-6 only. Viewports without layer B take the plain way as before.
+  Checked: the fade filmed at 07"00-07"40 replayed with and without
+  interpolation, 4x MSAA too: the rock solid, no blue; the earlier film
+  the same to within a pixel; a Power Edition race as before. Not compared
+  with Supermodel; where only one layer lies, or a layer B surface is
+  behind layer A's, it is drawn as before (an approximation of the mix).
 - On the way (2026-11-20, all ruled out): the water's own animation (the
   game moves 64x32 slices of one water strip, `704N0300`/`704N0340`, one row
   down each frame, with a spray layer `724e0400` over it); textures changing
@@ -576,10 +597,9 @@ At run time:
 
 ## Next
 
-- Confirm the waterfalls' fix by eye (Findings, The waterfalls), on the
-  laptop and the Bazzite PC (rebuild the package), and compare the
-  remaining blue patches during the fade with Supermodel: the Real3D's two
-  translucent layers (h6 bit 17) may be what hides them.
+- Confirm the waterfalls' fix by eye (Findings, The waterfalls: the fade
+  and its two translucent layers), on the laptop and the Bazzite PC
+  (rebuild the package), and compare the fade with Supermodel.
 - Done 2026-11-19: Battle on the Edge as a program of its own; both games'
   programs in the project's folder (`Daytona2PE`, `Daytona2BOTE`, `build.sh
   pe|bote|all`); the menu's GAME choice, the last game played opening at

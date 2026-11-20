@@ -1358,6 +1358,7 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
                 flags |= ((h[6] >> 5) & 3) << R3D_SHININESS_SHIFT;
                 if (((h[6] >> 24) & 0x7F) == 2) flags |= R3D_INVERT_RGB;
                 if (h[4] & 0x80) flags |= R3D_TRANSLATOR;
+                if (h[6] & 0x20000) flags |= R3D_LAYER_B;   // translucent layer B (spec 7.2)
                 if (!sun_clamp_ && alpha >= 0.999f) flags |= R3D_UNCLAMPED_SUN;
                 float fog = float((h[6] >> 11) & 0x1F) / 16.0f;
                 float spec_coef = float(h[0] >> 26) / 63.0f;

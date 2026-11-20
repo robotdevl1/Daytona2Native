@@ -733,6 +733,9 @@ void main() {
         float d = texelFetch(scene_depth, ivec2(gl_FragCoord.xy), 0).r;
         if (d > 0.0) c.a *= clamp((view_pos.z + 1e-3 / d) / atm.soft.y, 0.0, 1.0);
     }
+    // Translucent layer A where layer B also lies: solid (spec 7.2, the two
+    // layers mixed; r3d_renderer.cpp, record_world)
+    if (vp.quality.x < -400.0 && vp.quality.x > -600.0) c.a = 1.0;
     out_color = c;
     // Bloom source: fire, explosions and lights are drawn unlit (luminous);
     // only their bright part glows. Everything else writes no glow, so it

@@ -493,9 +493,22 @@ VkPipeline R3DRenderer::make_pipeline(const PipelineDesc& d) {
         ds.front.passOp = VK_STENCIL_OP_INCREMENT_AND_CLAMP;
         ds.front.depthFailOp = VK_STENCIL_OP_KEEP;
         ds.front.compareOp = VK_COMPARE_OP_EQUAL;
-        ds.front.compareMask = ds.front.writeMask = 0xFF;
+        ds.front.compareMask = ds.front.writeMask = 0x7F;   // (bit 7: layer B, below)
         ds.front.reference = 0;
         ds.back = ds.front;
+    }
+    if (d.layer_b != PipelineDesc::LayerB::None) {
+        using L = PipelineDesc::LayerB;
+        ds.stencilTestEnable = VK_TRUE;
+        ds.front.failOp = ds.front.depthFailOp = VK_STENCIL_OP_KEEP;
+        bool mark = d.layer_b == L::Set || d.layer_b == L::Clear;
+        ds.front.passOp = mark ? VK_STENCIL_OP_REPLACE : VK_STENCIL_OP_KEEP;
+        ds.front.compareOp = mark ? VK_COMPARE_OP_ALWAYS : VK_COMPARE_OP_EQUAL;
+        ds.front.compareMask = 0x80;
+        ds.front.writeMask = mark ? 0x80 : 0;
+        ds.front.reference = d.layer_b == L::Set || d.layer_b == L::IfSet ? 0x80 : 0;
+        ds.back = ds.front;
+        if (d.layer_b == L::Clear) ds.depthCompareOp = VK_COMPARE_OP_ALWAYS;
     }
     VkPipelineColorBlendAttachmentState cbas[3]{};
     VkPipelineColorBlendAttachmentState& cba = cbas[0];
@@ -601,6 +614,19 @@ bool R3DRenderer::create_pipelines() {
     PipelineDesc trans_depth = world;
     trans_depth.depth_only = true;
     trans_depth_ = make_pipeline(trans_depth);
+    // The two translucent layers where both lie (spec 7.2; record_world)
+    using LB = PipelineDesc::LayerB;
+    PipelineDesc layer = trans_depth;
+    layer.depth_write = false;
+    layer.layer_b = LB::Set;
+    layer_b_set_ = make_pipeline(layer);
+    layer.layer_b = LB::Clear;
+    layer_b_clear_ = make_pipeline(layer);
+    PipelineDesc over = translucent;
+    over.layer_b = LB::IfSet;
+    trans_if_b_ = make_pipeline(over);
+    over.layer_b = LB::IfClear;
+    trans_if_not_b_ = make_pipeline(over);
     // The game's dark patch under each car (its shadow), made of several
     // shapes laid over each other: blended over one another they came out
     // nearly black. It is blended once at each pixel instead, with the
@@ -635,7 +661,7 @@ bool R3DRenderer::create_pipelines() {
                                     .samples = samples_, .multiply = true});
     alpha_taa_ = make_pipeline({.vs = c_vs, .fs = alpha_fs, .layout = alpha_layout_, .color = VK_FORMAT_R8_UNORM});
     for (auto m : {r3d_vs, r3d_fs, c_vs, c_fs, b_fs, ao_fs, aoa_fs, alpha_fs}) vkDestroyShaderModule(dev_, m, nullptr);
-    return opaque_ && translucent_ && blob_ && trans_depth_ && shadow_ && compose_measure_ && compose_ && bloom_ && ao_pass_ && ao_apply_ && ao_apply_glow_ && alpha_taa_;
+    return opaque_ && translucent_ && blob_ && trans_depth_ && layer_b_set_ && layer_b_clear_ && trans_if_b_ && trans_if_not_b_ && shadow_ && compose_measure_ && compose_ && bloom_ && ao_pass_ && ao_apply_ && ao_apply_glow_ && alpha_taa_;
 }
 
 // w, h: the 3D image as drawn; up_w, up_h: as DLSS hands it on (the same but with DLSS upscaling)
@@ -1693,21 +1719,63 @@ void R3DRenderer::record_world(const Frame& f) {
                             return blobs && is_blob(i) ? blob_ : is_effect(i) ? translucent_ : VK_NULL_HANDLE;
                         });
                     };
-                    if (pass == 1) {
-                        ViewportPush pd = pc;
-                        pd.quality[0] = -1000.0f;
+                    auto push = [&](const ViewportPush& p) {
                         vkCmdPushConstants(cmd, r3d_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                           0, sizeof(pd), &pd);
-                        draw_runs(trans_depth_, VK_NULL_HANDLE);
-                        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, translucent_);
-                    }
-                    vkCmdPushConstants(cmd, r3d_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                       sizeof(pc), &pc);
+                                           0, sizeof(p), &p);
+                    };
                     if (pass == 0) {
+                        push(pc);
                         vkCmdDraw(cmd, count, 1, v.opaque_first, 0);
                         continue;
                     }
-                    draw_translucent();
+                    ViewportPush pd = pc;   // the depth of the nearest see-through surface
+                    pd.quality[0] = -1000.0f;
+                    // The two translucent layers (spec 7.2): each keeps its nearest
+                    // surface, and where both lie the Real3D mixes them into a solid
+                    // colour, rgb = mix(A, B, (B.a + 1 - A.a) / 2). Daytona USA 2
+                    // fades scenery in as a cross-fade, the incoming model on one
+                    // layer and the outgoing on the other (alphas adding up to 1:
+                    // then the mix is A solid and B blended over it); with one layer
+                    // only one of them showed at each pixel, the sky through it
+                    // (blue patches on the rock behind the waterfalls). Where layer
+                    // B lies (stencil bit 7) layer A is drawn solid, then layer B
+                    // over it. Viewports without layer B take the plain way
+                    bool blobs = v.world;
+                    auto surface = [&](uint32_t i) { return !(blobs && is_blob(i)) && !is_effect(i); };
+                    auto in_b = [&](uint32_t i) { return (vs[i].flags & R3D_LAYER_B) != 0; };
+                    bool two = false;
+                    for (uint32_t i = v.trans_first, end = std::min<uint32_t>(v.trans_first + count, uint32_t(vs.size()));
+                         i < end && !two; i += 3)
+                        two = surface(i) && in_b(i);
+                    if (!two) {
+                        push(pd);
+                        draw_runs(trans_depth_, VK_NULL_HANDLE);
+                        push(pc);
+                        draw_translucent();
+                    } else {
+                        auto pick = [&](bool layer_b, VkPipeline p) {
+                            return [&, layer_b, p](uint32_t i) { return surface(i) && in_b(i) == layer_b ? p : VK_NULL_HANDLE; };
+                        };
+                        push(pd);
+                        sweep(pick(true, layer_b_set_));   // where layer B lies, in front of the opaque world
+                        sweep([&](uint32_t i) {            // layer A's depth (the shader leaves out the effects)
+                            return (blobs && is_blob(i)) || (surface(i) && in_b(i)) ? VK_NULL_HANDLE : trans_depth_;
+                        });
+                        ViewportPush solid = pc;           // r3d.frag: alpha 1
+                        solid.quality[0] = -500.0f;
+                        push(solid);
+                        sweep(pick(false, trans_if_b_));
+                        push(pc);
+                        sweep(pick(false, trans_if_not_b_));
+                        push(pd);
+                        sweep(pick(true, trans_depth_));   // layer B's nearest surface, then B over A
+                        push(pc);
+                        sweep(pick(true, translucent_));
+                        sweep(pick(true, layer_b_clear_));
+                        sweep([&](uint32_t i) {            // then the effects, in list order
+                            return blobs && is_blob(i) ? blob_ : is_effect(i) ? translucent_ : VK_NULL_HANDLE;
+                        });
+                    }
                     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, translucent_);
                 }
             }
@@ -2257,7 +2325,7 @@ void R3DRenderer::gpu_time_mark(VkCommandBuffer cmd, uint32_t index) {
 void R3DRenderer::shutdown() {
     if (!dev_) return;
     vkDeviceWaitIdle(dev_);
-    for (auto p : {opaque_, translucent_, blob_, trans_depth_, shadow_, compose_measure_, compose_, bloom_, compose_glow_, ao_pass_, ao_apply_, ao_apply_glow_, alpha_taa_})
+    for (auto p : {opaque_, translucent_, blob_, trans_depth_, layer_b_set_, layer_b_clear_, trans_if_b_, trans_if_not_b_, shadow_, compose_measure_, compose_, bloom_, compose_glow_, ao_pass_, ao_apply_, ao_apply_glow_, alpha_taa_})
         if (p) vkDestroyPipeline(dev_, p, nullptr);
     dlaa_.shutdown();
     rt_.shutdown();
