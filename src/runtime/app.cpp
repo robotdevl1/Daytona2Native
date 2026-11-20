@@ -308,8 +308,9 @@ void console_prompt() {
 // LINK ID is set to SINGLE in the EEPROM, as an operator would. Its settings:
 // "M3SEGA", a CRC-16 (XMODEM) of the first copy at 6, two identical copies
 // at 0x0C and 0x46 (0x3A bytes each), LINK ID at 0x12 of each (0 SINGLE,
-// 1 MASTER, 2... the slaves). A blank EEPROM is left alone: the game writes
-// its defaults on its first run, and this takes them on the next start
+// 1 MASTER, 2... the slaves). A blank EEPROM is left alone here: the game
+// writes its defaults on its first run, and d2_single_cabinet() (runtime.cpp,
+// every frame) sets them to SINGLE before the game's network check
 static void dayto2pe_single_cabinet() {
     constexpr int kLinkId = 0x12;
     int link = dayto2pe_eeprom_setting(kLinkId);

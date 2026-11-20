@@ -480,6 +480,11 @@ void texture_port_word(uint32_t w) {
     }
     count = 0;   // third write triggers the upload; its data is ignored
     uint32_t src = words[0] & 0xFFFFFF, header = words[1];
+    static const bool log = getenv("LW_TEXLOG") != nullptr;   // each upload (finding animated textures)
+    if (log)
+        printf("[tex] port %06X header %08X (x %u y %u page %u, %ux%u) frame %llu 3d %llu\n", src, header,
+               32 * (header & 0x3F), 32 * ((header >> 7) & 0x1F), (header >> 20) & 1, 32u << ((header >> 14) & 7),
+               32u << ((header >> 17) & 7), (unsigned long long)g_frame, (unsigned long long)g_r3d_frames);
     if (src >= 0x100000) {
         if (g_vrom.empty()) return;
         size_t words_total = g_vrom.size() / 4;
@@ -1059,8 +1064,30 @@ bool d2_eeprom_valid() {
     return true;
 }
 
+// A PC has no network board: LINK ID stays SINGLE. The start-up check
+// (app.cpp) covers an EEPROM the game has written before. On the first run
+// the EEPROM is blank: the game writes its defaults (LINK ID MASTER) at about
+// frame 100, shows them, finds no network board at about frame 600 and
+// restarts itself, for ever, without the program starting again. So the
+// EEPROM is watched every frame, and the game's RAM copies (the block twice,
+// from DAYTO2PE_SETTINGS) are set too, before its network check reads them.
+// LINK ID MASTER or SLAVE chosen in the TEST menu is put back the same way
+void d2_single_cabinet() {
+    constexpr int kLinkId = 0x12;
+    int link = dayto2pe_eeprom_setting(kLinkId);
+    if (link <= 0) return;
+    dayto2pe_eeprom_set(kLinkId, 0);
+    for (uint32_t copy : {0u, uint32_t(kD2Size)}) {
+        uint32_t a = DAYTO2PE_SETTINGS + copy + kLinkId;
+        if (rd8(a) == uint8_t(link)) wr8(a, 0);
+    }
+    printf("[eeprom] LINK ID was %d: set to SINGLE (no network board), frame %llu\n", link,
+           (unsigned long long)g_frame);
+}
+
 // The game thread, once a frame: the menu's changes
 void d2_apply_settings() {
+    d2_single_cabinet();
     if (g_frame < kD2BootDone) return;
     std::vector<std::pair<int, uint8_t>> todo;
     {
@@ -1126,7 +1153,20 @@ void pace_frame() {
     } done{wait_from};
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
-    double target = double(g_frame) / FRAME_HZ;
+    // Debugging aid: LW_SLOW=N[,FROM] runs the game N times slower from frame
+    // FROM, so that LW_FILM and LW_SHOTS keep every frame
+    static double slow = 1.0;
+    static unsigned long long slow_from = 0;
+    static const bool slow_parsed = [] {
+        if (const char* e = getenv("LW_SLOW")) {
+            sscanf(e, "%lf,%llu", &slow, &slow_from);
+            slow = std::max(1.0, slow);
+        }
+        return true;
+    }();
+    (void)slow_parsed;
+    double target = g_frame > slow_from ? (double(slow_from) + double(g_frame - slow_from) * slow) / FRAME_HZ
+                                        : double(g_frame) / FRAME_HZ;
     double elapsed = double(now.QuadPart - g_start_time.QuadPart) / double(g_qpf.QuadPart);
     if (elapsed > target + 0.25) {   // far behind (e.g. window being dragged): don't try to catch up
         g_start_time.QuadPart = now.QuadPart - LONGLONG(target * double(g_qpf.QuadPart));

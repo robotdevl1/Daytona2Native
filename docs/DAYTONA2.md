@@ -73,6 +73,10 @@ They change at once and are kept where the arcade keeps them, in its EEPROM
 game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
 `--no-menu` starts the game straight away, as before.
 
+A PC has no network board, so the game is always a single cabinet: LINK ID
+is kept at SINGLE, from the first start (no NETWORK BOARD NOT PRESENT), and
+put back if it is changed in the TEST menu.
+
 **Menu art.** For now a drawn placeholder: the backdrop and the title in
 letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with
 transparency) in `third_party/menu/dayto2pe/` replace them; each set's own

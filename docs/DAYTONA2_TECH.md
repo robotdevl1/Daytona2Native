@@ -26,9 +26,12 @@ played opens at the next start, and each has its own logo. A container
 build for Bazzite (`tools/build_bazzite.sh`) packages both for a machine
 with an older glibc.
 
-The flickering joints and waterfalls in races (the frame interpolation's
-unpaired vertices) are fixed (2026-11-19), checked here in captures of the
-in-between images; not yet confirmed by eye in the window or on the Bazzite PC.
+The flickering joints in races (the frame interpolation's unpaired
+vertices) are fixed (2026-11-19), and confirmed cured by eye on the Bazzite
+PC (2026-11-20). The waterfalls still flicker there, with the interpolation
+off too: not found yet (Findings, The waterfalls). A first start (a blank
+EEPROM) now goes straight to the attract as a single cabinet, with no
+NETWORK BOARD NOT PRESENT (2026-11-20).
 
 ## Build
 
@@ -112,7 +115,7 @@ in-between images; not yet confirmed by eye in the window or on the Bazzite PC.
 | Banked CROM | 8 MB banks one after the other | 32 MB per group of four chips, half filled; a second window at `0xC3000000` (MAME's map agrees) | `bank_offset()` in `runtime.cpp` |
 | Security board | not used | 315-5881 decrypts a block of the program at power on and checks itself every frame | `crypt5881.*`, `tools/crypt5881.py` |
 | Sound samples | 8 MB | 16 MB, bank switched | `SoundBoard::sample_offset` |
-| Operator settings | | defaults to a linked twin cabinet: LINK ID set to SINGLE | `dayto2pe_single_cabinet()` in `app.cpp` |
+| Operator settings | | defaults to a linked twin cabinet: LINK ID kept at SINGLE | `dayto2pe_single_cabinet()` in `app.cpp`, `d2_single_cabinet()` in `runtime.cpp` |
 | Return addresses | | a function keeps an address inside its own loop in a register and goes back with `mtlr rX ; bgelr` | `analyze.py`: `saved_constant_lr` |
 | FPSCR | never read | its square root and atan2 read the result class (FPRF) with `mcrfs` | `recomp.py`: `fprf_before`; `set_fprf` |
 | Controls | VIEW, hand brake, shifter as an index | four VIEW buttons, a bit per gear (MAME) | `Inputs::player_port` |
@@ -136,9 +139,29 @@ rest; the runtime's chip decrypts for real. The decryption is MAME's
 ### The network board
 
 The EEPROM's defaults make it the master of a linked pair of cabinets. With
-no network board it shows an error and restarts for ever. The runtime sets
-LINK ID to SINGLE in `save/eeprom_<set>.bin` at start-up
-(`dayto2pe_single_cabinet()`), as an operator would in the TEST menu.
+no network board it shows CANCELLED / NETWORK BOARD NOT PRESENT and
+restarts itself, for ever. The runtime keeps LINK ID at SINGLE, as an
+operator would set it in the TEST menu, in two places:
+
+- At start-up, in an EEPROM the game has already written
+  (`dayto2pe_single_cabinet()`, `app.cpp`).
+- Every frame (`d2_single_cabinet()`, `runtime.cpp`), for a blank EEPROM: a
+  first run, as on a fresh install (reported 2026-11-20 on the Bazzite PC,
+  where it needed F2 and LINK ID SINGLE by hand). From a blank EEPROM the
+  game writes its defaults at about frame 117 (BOTE) or 119 (PE), shows them
+  (LINK ID MASTER, CAR NUMBER 1), and at about frame 600 finds no network
+  board. Its own restart reads the EEPROM again but the program does not
+  start again, so the start-up check never saw them. The watch sets LINK ID
+  in the EEPROM and in the game's two RAM copies (`0x10018C + 0x12` and
+  `0x1001C6 + 0x12`, when they hold the old value) the frame the defaults
+  appear. The power-on screen then already shows LINK ID SINGLE, and the
+  game goes on to the attract with no error. Checked on both games from a
+  deleted `save/eeprom_<set>.bin` (`LW_SHOTS=100,0,1600`); the EEPROM left
+  behind has a valid CRC, both copies at SINGLE, and the next start needs
+  no change (the game writes the whole EEPROM within one frame).
+- LINK ID MASTER or SLAVE chosen in the TEST menu is put back to SINGLE the
+  same way. Linking two PCs would need the network board emulated (Open
+  issues).
 
 ### The black screen after the boot
 
@@ -250,6 +273,39 @@ this laptop and on the Bazzite PC. Cause: the frame interpolation, not the
   drawn with a stencil) and high-priority polygons (h6 bit 4), which the
   scene builder ignores: Daytona sets neither (counted over a whole race of
   Battle on the Edge: 0 of 5,000-19,000 polygons a frame).
+
+### The waterfalls (Astro Waterfall Speedway): still reported, not found
+
+After the interpolation fix (above) the road's joints were confirmed cured on
+the Bazzite PC (2026-11-20), but the waterfalls were reported to flicker
+still, with MOTION SMOOTH and ORIGINAL alike: so not the interpolation.
+What is known so far (a slow-motion film of every game frame past them,
+`LW_SLOW=6,4260 LW_FILM=7450,40` with the race recipe and `--shot 4310`,
+replayed with `--no-interp`):
+
+- They are in viewport 10 (the world is drawn in viewports 1-12, all
+  priority 0, full screen). Each waterfall is a strip of quads with
+  texture alpha and self-lit (flags `TEXTURED | LUMINOUS | TEX_ALPHA`):
+  64x32 ARGB4444 textures at x 768 and 832, y 0-224 of page 0 (`tex`
+  `704N0300` / `704N0340`), slices of one water strip 256 texels long. Each
+  row of quads takes the next slice, and every frame the game moves the
+  slices one row on (four in turn): the water falls. Over it, a layer of
+  spray (`724e0400`, x 1024 y 448: flecks over a transparent background, some
+  400 polygons), within 1-3 units of the water's depth at about 230 units.
+  The game writes these polygons anew each frame (new keys: see above).
+- Ruled out: polygons missing (the counts are steady frame to frame: about
+  860 translucent in viewport 10); textures changing (`LW_TEXLOG`: 6 uploads
+  in a whole run, none in the race); the 3D frame torn (the game closes it
+  twice a frame, the second time with nothing changed); soft particles
+  (pixel-identical with `--no-soft`); MSAA (the same at 1 and 4).
+- Seen: the water's edges change shape every frame (the slices' alpha
+  edges differ), which is the game's animation. In the scripted race the
+  car scrapes the right-hand wall there, and the camera shakes from side
+  to side on alternate frames, which shows more or less of the rock
+  between the waterfalls. A run that keeps off the wall is still to be
+  made (`aim110/128@2600` puts the car on the grass instead).
+- Next: what exactly the player sees (a phone video at the waterfalls), and
+  Supermodel's picture of the same place to compare.
 
 ### The GPU hang at start-up
 
@@ -410,6 +466,13 @@ At run time:
   the recording skips game frames); `--replay out/film` (a folder) plays
   them back in order through the scene builder, each image saved to
   `out/film_out/`: the same frames through two builds, to compare.
+- `LW_SLOW=N[,FROM]` runs the game N times slower from game frame FROM,
+  so that `LW_FILM` keeps every frame (at full speed it saves one in 2-4).
+  `out/film` can be a link to a folder in memory (`/tmp`): 12 MB a frame.
+  The 3D frame count is about twice the game frame's (the game closes each
+  3D frame twice); `LW_FRAMELOG`'s `F` lines give both.
+- `LW_TEXLOG=1` prints each texture upload through the texture port
+  (`[tex]`: source, header, place and size, the game and 3D frames).
 - `LW_FRAMELOG=file`: a line per prepared game frame (`R`) with the
   builder's stages in ms (`nodes track screen pack pair smooth sync`), only
   while interpolating (not with `--shot`).
@@ -460,8 +523,9 @@ At run time:
   at `0x1001C6`: the EEPROM's block matched there byte for byte at frame
   1500), so the GAME tab writes the same offsets. That each offset means the
   same in BOTE (its TEST menu's GAME ASSIGNMENTS) is not checked yet.
-- The Bazzite package is built and checked here (its glibc needs, the files
-  in it); it has not been run on a Bazzite machine yet.
+- The Bazzite package runs on the user's Bazzite PC (Beelink SER8, 2026-11-20:
+  a race played). Steam's Game Mode, a pad or wheel there and the GAME
+  switch are not reported on yet.
 
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
@@ -473,26 +537,27 @@ At run time:
   tracking are the places to look.
 - Sparks and tyre smoke are new polygons every frame in a viewport with no
   common motion: they are not interpolated (drawn where the game puts them).
+- No network board: two cabinets (two PCs) cannot be linked. LINK ID is
+  kept at SINGLE (The network board). Linking would need the board
+  emulated over the network (Supermodel has a network board emulation to
+  look at).
 - The sun clamp is set per game, not decoded from the JTAG mode word.
 - Daytona's ROM is not read from the zip directly (`rom_zip.cpp`, `--rom`,
   still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/<set>/`.
 
 ## Next
 
-- Confirm the flicker fix by eye, on this laptop and on the Bazzite PC
-  (rebuild the package with `tools/build_bazzite.sh`): a race on Astro
-  Waterfall Speedway (the waterfalls, the wall and road joints) and on
-  Power Edition's courses. If anything still flickers, compare MOTION
-  ORIGINAL: still there means it is not the interpolation.
+- The waterfalls' flicker (Findings, The waterfalls): a description or a
+  video of what the player sees, a capture run that keeps off the wall,
+  and Supermodel's picture of the same place.
 - Done 2026-11-19: Battle on the Edge as a program of its own; both games'
   programs in the project's folder (`Daytona2PE`, `Daytona2BOTE`, `build.sh
   pe|bote|all`); the menu's GAME choice, the last game played opening at
   the start, PLAY saying which game it starts; each game's logo, fitted to
   its shape (the square ones larger, the entries under them); the Bazzite
   container build.
-- Run the Bazzite package on the Bazzite machine: the desktop and Steam's
-  Game Mode (gamescope), a pad or wheel there, the GAME switch (the second
-  program starting from the first's folder).
+- On the Bazzite PC: Steam's Game Mode (gamescope), a pad or wheel there,
+  the GAME switch (the second program starting from the first's folder).
 - Battle on the Edge: its TEST menu's GAME ASSIGNMENTS against the GAME tab
   (Open issues), its advanced and expert courses, a race finished, and the
   pictures compared with Supermodel as Power Edition's were.
