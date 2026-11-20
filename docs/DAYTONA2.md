@@ -101,6 +101,35 @@ square-ish one is drawn taller than a wide one and the entries move down
 under it; on the options pages, at most 300 x 140 at the top right. Any
 transparent margin counts as part of the picture: trim it.
 
+**Menu art credits.** The pictures in `third_party/menu/dayto2pe/` are not in
+git and not part of the port; these are the ones used here:
+
+- `background.jpg`: "A racetrack curve and grandstands are shown" (Daytona
+  International Speedway), photo by
+  [Haomeng Yang](https://unsplash.com/@haomeng_yang) on
+  [Unsplash](https://unsplash.com/photos/a-racetrack-curve-and-grandstands-are-shown-gEEHEm6yxIY),
+  published 2025-02-28. Free to use under the
+  [Unsplash License](https://unsplash.com/license): commercial and
+  non-commercial use without asking, attribution not required but
+  appreciated (given here); it may not be sold without significant
+  changes, nor gathered with other Unsplash photos into a competing
+  service.
+- `dayto2pe_logo.png` (Power Edition) and `daytona2_logo.png` (Battle on the
+  Edge): the games' logos, from French Wikipedia's
+  [Daytona USA 2 Power Edition Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Power_Edition_Logo.png)
+  and
+  [Daytona USA 2 Battle on the Edge Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Battle_on_the_Edge_Logo.png)
+  (both uploaded 2025-09-28, author given as unknown, source the LaunchBox
+  games database). They are **not free**: Wikipedia files them as non-free
+  logos under its {{Marque déposée}} notice, "Ce logo est la représentation
+  graphique d'une marque déposée soumise au droit des marques" (this logo
+  is the graphic representation of a registered trademark, subject to
+  trademark law), used there only under the trademark-law exceptions for
+  illustrating the article. Daytona USA is a trademark of SEGA, and the
+  logos' artwork is SEGA's. Keep them for your own copy, like the ROMs: do
+  not commit or share them (the Bazzite package copies `third_party/menu/`,
+  so a package made with them in place must not be shared either).
+
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4: the same colours, contrast and brightness within a few
 percent). The looks added for Sega Rally 2 are off for it: its warmer sun,

@@ -9,6 +9,10 @@ by snicolast: its recompiler, runtime, renderer and front end, extended for
 Daytona USA 2 (its kernel and system calls, banked ROM, the 315-5881
 security chip, its controls, its 2D and colours, its operator settings).
 The licence and its additional terms are in [LICENSE](LICENSE).
+Daytona USA is a trademark of SEGA; this project is not affiliated with or
+endorsed by SEGA. The menu's pictures are not part of the port: their
+sources and terms are in [docs/DAYTONA2.md](docs/DAYTONA2.md)
+(Menu art credits).
 
 ## What works
 
