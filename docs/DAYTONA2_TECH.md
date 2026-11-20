@@ -426,6 +426,28 @@ Mapped by changing each in the TEST menu by script and diffing the EEPROM
 10 MOTOR POWER, 11 RANKING MODE, 12 EXIT; then 5 SERVICE and TEST leave the
 TEST menu), and COUNTRY by writing the EEPROM.
 
+**Battle on the Edge** (checked 2026-11-20): the same EEPROM block and RAM
+copies (`0x10018C`, and a second at `0x1001C6`: the EEPROM's block matched
+there byte for byte at frame 1500), and its settings tables mean the same.
+Both programs' tables decoded from the ROM (rows of 0x18 bytes: flags,
+handler, `0x13 type min max`, label, RAM variable, value names; found by
+scanning the program for that shape): GAME ASSIGNMENTS at `0xD4D5C` in BOTE
+(`0xE5538` in PE), COIN ASSIGNMENTS around `0xD5078` (`0xE58C4`). Every
+setting the GAME tab writes has the same offset, range and value names:
+COUNTRY 0x0C (1-5), DIFFICULTY 0x15, ADVERTISE SOUND 0x16, GAME MODE 0x17
+(the same seven, 100-500 MILES included), the laps 0x1F-0x21 (8-16, 4-12,
+2-8), MOTOR POWER 0x1A (50-100%), VOCAL 0x1B (DENNIS, MITSUYOSHI; a row in
+both tables, shown in neither TEST menu), COIN 0x0B (1-27), CREDIT TO START
+0x03, ADDITION 0x04, the per-course credits 0x27-0x29. BOTE differs only in
+settings the tab leaves alone: CABINET TYPE has no SPECIAL (DELUXE, TWIN)
+and RANKING MODE no INTERNET (NORMAL, CAMPAIGN). Run: BOTE's GAME
+ASSIGNMENTS screen shows its EEPROM's values (EXPORT, SINGLE, TWIN, NORMAL,
+ON, NORMAL(SPRINT), 8/4/2 laps, 80%, NORMAL), and COIN 27 shows FREE PLAY
+in its attract, COIN 1 CREDIT 0 (set in the EEPROM file, both copies and
+the CRC, then put back). Poking COIN in the RAM copy during the attract
+(`SR2_POKE=100194=...`) did not change that line: perhaps read only at
+power-on, or the poke's byte order was wrong (not looked into).
+
 ### The sliding banners in widescreen (ROLLING START!!)
 
 Seen: in a 16:9 window the ROLLING START!! banner appeared and vanished at
@@ -720,11 +742,6 @@ At run time:
 - No menu music yet (the music board's tracks are not looked at). The menu
   art is the user's own, in `third_party/menu/dayto2pe/` (not in git):
   without it the menu draws its placeholder.
-- Battle on the Edge's operator settings are taken to be Power Edition's:
-  the same EEPROM block and the same RAM copies (`0x10018C`, and the second
-  at `0x1001C6`: the EEPROM's block matched there byte for byte at frame
-  1500), so the GAME tab writes the same offsets. That each offset means the
-  same in BOTE (its TEST menu's GAME ASSIGNMENTS) is not checked yet.
 - The Bazzite package runs on the user's Bazzite PC (Beelink SER8, 2026-11-20:
   a race played). Steam's Game Mode, a pad or wheel there and the GAME
   switch are not reported on yet.
@@ -805,9 +822,9 @@ At run time:
   container build.
 - On the Bazzite PC: Steam's Game Mode (gamescope), a pad or wheel there,
   the GAME switch (the second program starting from the first's folder).
-- Battle on the Edge: its TEST menu's GAME ASSIGNMENTS against the GAME tab
-  (Open issues), its advanced and expert courses, a race finished, and the
-  pictures compared with Supermodel as Power Edition's were.
+- Battle on the Edge: its advanced and expert courses, a race finished, and
+  the pictures compared with Supermodel as Power Edition's were (its
+  settings against the GAME tab: done 2026-11-20, The operator settings).
 - A menu music from Daytona's music board.
 - Steering the race well enough to finish all its laps (by default 8 on the
   beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
