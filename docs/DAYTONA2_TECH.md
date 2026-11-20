@@ -672,11 +672,22 @@ At run time:
     from 360, then `test@540` (the arrow starts on EXIT).
 - **Supermodel 0.4** is in `supermodel-0.4-*/` (ignored by git), its NVRAM patched
   to LINK ID SINGLE (or it loops on "network board not present"). It is the
-  reference for the picture. To capture it: run it under XWayland
-  (`SDL_VIDEODRIVER=x11`) and read its window with `XGetImage`; to press its
-  keys, a uinput keyboard that only presses while its window has the focus.
-  Match the window by its exact title: other windows' titles contain the
-  project's name.
+  reference for the picture. Its source (a later commit, 596f154) is in
+  `Supermodel/` (ignored by git): the renderer is `Src/Graphics/New3D/`.
+  To capture it (2026-11-20, checked):
+  `cd supermodel-0.4-*; WAYLAND_DISPLAY= SDL_VIDEODRIVER=x11 SDL_VIDEO_DRIVER=x11
+  ./supermodel ../roms/dayto2pe.zip -window -res=496,384 &` with
+  `python3 tools/xgrab.py Supermodel START END PERIOD DIR` started at the
+  same moment (PPMs of its window from START to END seconds; about 2-3
+  grabs a second). Arch's SDL2 is SDL3's compatibility layer, which wants
+  `SDL_VIDEO_DRIVER` and opens a Wayland window unless `WAYLAND_DISPLAY` is
+  empty. Its `ROMs/dayto2pe.zip` link (`../../../roms`) broke with the
+  split: give the zip's path as above. Its boot is faster than the port's:
+  the attract's pit scene is at about 6-14 s, the engine-bay shot at about
+  14 s. Something (a pad or wheel mapped to its START) took it to COURSE
+  SELECT at about 11 s in one run. To press its keys: a uinput keyboard
+  that only presses while its window has the focus. Match the window by its
+  exact title: other windows' titles contain the project's name.
 - **Interpolation A/B**: record a film once (`LW_FILM=7600,8` with the race
   recipe and `--shot 4500`), copy `out/film` aside, then for each build
   `LW_INTERP=0.5 ./Daytona2BOTE --rt off --no-gi --msaa 1 --replay <film>`
@@ -716,6 +727,18 @@ At run time:
 - A banner is found once its scroll has gone 12 pixels one way: its first
   two or three frames (a few pixels of it at the 4:3 edge) are drawn as the
   game puts them.
+- The attract's engine-bay shot (Power Edition, about frame 935-960 with
+  `--no-menu`): as the hood closes, a dark box rises in front of the
+  camera, over the technician (user's screenshot,
+  `out/screencaputre/engine_bug.png`). It is part of the car's model
+  (viewport 8, node `0x8001D0`, texture `0x002402E0`, flags textured +
+  specular), at a depth of only 0.044-0.06 in front of the camera. Supermodel
+  draws the same box at the same moment (captured 2026-11-20), and uses
+  the same near plane (`NEAR_PLANE 1e-3`, New3D.cpp; culling only against
+  the four side planes, no near test). So the port matches the reference;
+  whether the real board hides it (clipping so close to the camera, which
+  neither renderer does) is not known: footage of the real cabinet would
+  settle it.
 - In the attract's race demo, a wall the car scrapes along comes out solid
   white (frame 5060 of a scripted run): a spark or smoke effect, or a bug.
   Not looked at yet.

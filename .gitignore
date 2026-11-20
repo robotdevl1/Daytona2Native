@@ -26,3 +26,5 @@ third_party/fonts/Jurassic_Park.ttf
 # The reference emulator (docs/DAYTONA2_TECH.md, Testing)
 /supermodel/
 /supermodel-*/
+# its source, for reading (Supermodel/Src/Graphics/New3D: the renderer)
+/Supermodel/
