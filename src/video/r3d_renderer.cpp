@@ -1981,8 +1981,17 @@ void R3DRenderer::record_dlaa(const Frame& f) {
 // 96 x 96), under the 2D dial. The selects, the stage intro and the results
 // have none, so they stay as they are
 bool R3DRenderer::sr2_hud_on() const {
-    if (!hud_edges_ || !hud_band_ || !scene_) return false;
-    if (hud_by_game_) return true;
+    if (!hud_edges_ || !scene_) return false;
+    // Daytona: the game's race flag, or its race HUD on screen already (from
+    // the race's first picture, while ROLLING START!! crosses, which is a
+    // little before the flag): the TRAFFIC dots' own small viewport
+    if (hud_by_game_)
+        return (sr2_split_[0] || sr2_split_[1]) &&
+               (hud_band_ || std::any_of(scene_->viewports.begin(), scene_->viewports.end(), [](const R3DViewport& v) {
+                    return !v.world && std::abs(v.x - 398.0f) < 4 && std::abs(v.y - 118.0f) < 4 && std::abs(v.w - 80.0f) < 4 &&
+                           std::abs(v.h - 80.0f) < 4 && v.opaque_count + v.trans_count > 0;
+                }));
+    if (!hud_band_) return false;
     return std::any_of(scene_->viewports.begin(), scene_->viewports.end(), [](const R3DViewport& v) {
         return v.x < 40.0f && v.y >= 240.0f && v.w <= 128.0f && v.h <= 128.0f && v.opaque_count + v.trans_count > 0;
     });

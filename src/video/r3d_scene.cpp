@@ -871,15 +871,21 @@ void R3DSceneBuilder::link_previous(R3DScene& out) {
         }
         bool camera_ok = camera >= 0 && best >= 3 && best * 3 >= tried && !cut;
         // Each model's own motion where it is believable: no more than a
-        // frame's travel beyond what the camera's motion explains (a key
-        // reused for another model would fling it across the screen)
+        // frame's travel beyond what the camera's motion explains, or no
+        // more than a frame's travel at all (a key reused for another model
+        // would fling it across the screen). The second: the camera's
+        // motion is a vote, and many models moving together can win it
+        // against a still camera: the attract's burning car (Power Edition),
+        // its flames and smoke rising, was drawn part of the way back along
+        // the flames' motion and jittered on every image between two frames
         for (const auto& [m, in] : own_) {
             float b[3], c[3];
             apply_motion(motions_[m].data(), in->origin, b);
             float limit = 0.25f * std::max(1.0f, std::fabs(in->origin[2]));
             if (camera_ok) apply_motion(motions_[camera].data(), in->origin, c);
             else memcpy(c, in->origin, sizeof(c));
-            if (distance2(b, c) <= limit * limit) motion_index_.insert(in->key, m);
+            if (distance2(b, c) <= limit * limit || distance2(b, in->origin) <= limit * limit)
+                motion_index_.insert(in->key, m);
         }
         if (camera_ok)   // (the first insert stays: a model's own motion)
             for (const R3DInstance& in : list) motion_index_.insert(in.key, uint32_t(camera));

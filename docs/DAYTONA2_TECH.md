@@ -279,6 +279,20 @@ this laptop and on the Bazzite PC. Cause: the frame interpolation, not the
   camera) are interpolated and their cuts are not. Cost: the pairing stage
   went from 5.5 to 6.2 ms a game frame on this laptop (`LW_FRAMELOG`, the
   `pair` column); the whole build 16.5 to 16.7 ms (noise).
+- The attract's burning car (Power Edition, reported 2026-11-21: "when
+  the car crashes and they get the fire extinguishers out the car model
+  jitters around a lot", about frames 3040-3150 of a `--no-menu` run): with
+  `LW_INTERP=0.5` the car was drawn lower and misshapen on every image,
+  without it steady (RMSE against the unsmoothed frames 8000-10000, after
+  the fix about 3500, the flames). Not a key reused or a model swapped
+  under its key (both logged: none). The camera's motion is a vote of the
+  models' own motions, and in that shot the flames and smoke, many models
+  rising together, won it against the still camera; the car's own motion
+  (none) was then more than a frame's travel from the "camera's" and
+  thrown out, and the car took the flames' motion. Fix: a model's own
+  motion is also kept when it moves the model no more than a frame's
+  travel at all (a reused key flings it much further). Races of both games
+  at `LW_INTERP=0.5` checked after it: walls and waterfalls as before.
 - Also ruled out on the way: Real3D layered polygons (h6 bit 3, decals
   drawn with a stencil) and high-priority polygons (h6 bit 4), which the
   scene builder ignores: Daytona sets neither (counted over a whole race of
@@ -577,9 +591,19 @@ course map (x about 340-456, rows 210-367; its left end moves as it turns).
 Sega Rally 2's corners code was reused (`hud_x`, the splits, compose.frag's
 shifted bands; small viewports moved with their side in `record_world`),
 with Daytona's own layout:
-- When: `d2_in_race()` (from the course's load to RESULTS), and not with
+- When: `d2_in_race()` (from the course's load to RESULTS), or the race
+  HUD already on screen: the TRAFFIC dots' own small viewport (398, 118,
+  80 x 80) in the scene (`R3DRenderer::sr2_hud_on`); and not with
   `--hud-centre`. `R3DRenderer::set_hud_rows(rows, by_game)`: the game
-  says when (`hud_band`), not Sega Rally 2's needle test.
+  says when (`hud_band`), not Sega Rally 2's needle test. The race flag
+  alone came on too late (reported 2026-11-21: the course map "moves to
+  the 4:3 location and back to the outside when the rolling start banner
+  comes across"): the race's first pictures, the side view of the car
+  with ROLLING START!! crossing it, already show the whole HUD, and it
+  stayed in the 4:3 places until the flag at frame 3337 (Power Edition,
+  the race recipe; seen frame by frame with `LW_SLOW=4,3300`), then
+  jumped out mid-banner. The splits are now looked for on every frame
+  (they only matter while the HUD is on).
 - Where: `compose_2d` (app.cpp) looks for an empty column of the foreground
   for each band, nearest 150 in 120-176 (rows 0-119, LAP) and nearest 340
   in 300-392 (rows 0-207, POSITION and TRAFFIC); a band with none found
@@ -898,6 +922,22 @@ At run time:
 - START on a real pad and wheel (hold for the menu, a press in the selects)
   is not tried yet: the scripted input bypasses `poll_gamepads`. The race
   test is checked by the `[race]` log only.
+- **Cars come and go in the window's sides** (beyond the 4:3 area; reported
+  2026-11-21 in the attract, seen in captures of its pack racing at frame
+  2150-2190): the game itself leaves out the models it finds outside its
+  own 4:3 view, so they are not in the scene to draw. The scene builder
+  culls nothing (`R3DViewport::frustum` is kept for debugging only): the
+  culling is the game's, on its CPU. What is known: the game keeps a RAM
+  copy of each viewport node, Power Edition's from `0x6602B8`, one every
+  `0xE8` bytes (node word N at record offset `0x10 + 4N`: the projection
+  coefficients at `0x30-0x3C`, the four frustum planes' (sin, cos) at
+  `0x40-0x5C`, little-endian words in the port's RAM); the planes follow
+  the camera's zoom frame by frame (the attract's long lens: a half-angle
+  of 0.04). Next: find the code that tests the cars against the view
+  (where those planes or the field of view are read) and widen it, then
+  narrow the nodes back for the renderer (`set_fov_widened`, already in
+  the builder for that, from Lost World's port; `g_wide_applied` stays 1
+  until then). Not the stores at `0x30188-0x30250` (the stack).
 - The attract's THE HEAT IS BACK: "BACK" slides on the primary layer and is
   left as the game draws it (appears at the 4:3 edge, its edge column
   repeated outwards). Moving it showed the grey filler beside it.
@@ -953,9 +993,13 @@ At run time:
 
 ## Next
 
-- Ready for the user to test (2026-11-21): both programs and the Bazzite
-  package (`dist/Daytona2Native-bazzite`, `.tar.gz`) with the per-game
-  settings and the colour wipe.
+- Ready for the user to test (2026-11-21, second build): both programs and
+  the Bazzite package with the attract's burning car steady (The
+  flickering joints) and the race HUD at the sides from the race's first
+  picture (The race HUD). Earlier the same day: the per-game settings and
+  the colour wipe.
+- Widen the game's own culling, so cars stop coming and going in the
+  window's sides (Open issues: what is known so far).
 - The per-game settings (The launch menu, 2026-11-21): seen in captures
   from both programs. Not tried yet: the GAME tab from the pause menu (its
   row disabled), an other game with no EEPROM file (its rows disabled), and

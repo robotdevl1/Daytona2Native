@@ -155,7 +155,7 @@ carried on to the window's sides. In a race the HUD spreads out: LAP and the
 lap times to the left side, POSITION, TRAFFIC and the course map to the
 right, the rev counter and speed in the middle (on a screen wider than 16:9,
 no further out than a 16:9 screen's sides). `--hud-centre` keeps it all in
-the middle. The banners that slide across the screen (ROLLING START!!,
+the middle. The HUD goes out from the race's first picture. The banners that slide across the screen (ROLLING START!!,
 RESULTS' place) come in at one side of the window and go out at the other.
 
 **Motion.** The arcade board makes about 57.5 pictures a second; with
@@ -164,6 +164,10 @@ for your screen's refresh rate, so the motion is even. MOTION ORIGINAL (or
 `--no-interp`) shows the game's own pictures only. If something looks wrong
 only while it moves (pieces of scenery shaking, joints opening), try
 ORIGINAL: if that cures it, it is a fault of the smoothing worth reporting.
+
+**Cars at the sides.** In a wide window, cars beyond the 4:3 middle can
+come and go: the game leaves out what it finds outside its own 4:3 view,
+so they are not there to draw. Not fixed yet.
 
 ## Technical notes
 

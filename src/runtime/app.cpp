@@ -912,8 +912,8 @@ int main(int argc, char** argv) {
         // is torn; the course map (3D) follows the right one (R3DRenderer)
         out.hud_over_picture = false;
         out.hud_splits[0] = out.hud_splits[1] = out.hud_splits[2] = 0;
-        out.hud_band = false;
-        if (d2_in_race()) {
+        out.hud_band = d2_in_race();
+        {   // (every frame: the race HUD is up a little before the race flag, R3DRenderer::sr2_hud_on)
             auto empty_column = [&](int from, int to, int prefer, int rows) {
                 int best = 0;
                 for (int x = from; x <= to; x += 2) {   // (even: the shader takes them in 2-pixel steps)
@@ -925,7 +925,7 @@ int main(int argc, char** argv) {
             };
             out.hud_splits[0] = empty_column(D2_HUD_LEFT_FROM, D2_HUD_LEFT_TO, D2_HUD_LEFT_AT, D2_HUD_ROWS[0]);
             out.hud_splits[1] = empty_column(D2_HUD_RIGHT_FROM, D2_HUD_RIGHT_TO, D2_HUD_RIGHT_AT, D2_HUD_ROWS[1]);
-            out.hud_band = out.hud_splits[0] || out.hud_splits[1];
+            out.hud_band = out.hud_band && (out.hud_splits[0] || out.hud_splits[1]);
         }
         int offset[3];
         TileGen::front_offset(out.vram.data(), offset);
