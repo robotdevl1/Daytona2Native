@@ -450,6 +450,47 @@ the CRC, then put back). Poking COIN in the RAM copy during the attract
 (`SR2_POKE=100194=...`) did not change that line: perhaps read only at
 power-on, or the poke's byte order was wrong (not looked into).
 
+### The regions (COUNTRY)
+
+What COUNTRY (block offset 0x0C, RAM `0x100198`) changes, in both games
+(2026-11-21). From the code: every place that reads it was listed from the
+translation's comments (`lis rX, 0x10` + `lbz rY, 0x198(rX)`: 70 in PE, 68
+in BOTE) with the instructions after it; and from captures: the boot and
+attract (frames 0-3600, every 20) and the race recipe (to frame 5200, every
+50) with the EEPROM set to each country in turn (both copies and the CRC;
+the player's EEPROM and backup RAM put back after).
+
+- **Nothing is region-only in the game itself**: the same courses, cars,
+  modes and attract scenes in every region, in both games. The code
+  compares COUNTRY against 1 (JAPAN) almost everywhere, a few times against
+  2 (USA), once against 4 (AUSTRALIA), never against 3 (EXPORT) or 5 (KOREA):
+  EXPORT and KOREA are the same game.
+- **JAPAN**: Japanese text in the selects (instructions, the course names'
+  labels, the messages), picked per site as JAPAN or not (sprite / text
+  numbers, string tables at `0xD385E`... in PE); a per-country table of
+  text positions (`0xC307C`, 6 floats per country: only JAPAN's differ).
+  Different names: the hidden time trial at the AT/MT select (START held
+  with the gas) is TIME ATTACK in Japan, TIME LAP elsewhere; the race map's
+  box is CONDITION, TRAFFIC elsewhere. Some sounds are picked JAPAN or not
+  (`bl 0x4FD4C` with 5 / 6 at `0x6F364`, PE): not listened to.
+  Battle on the Edge's attract starts with "W A R N I N G  THIS GAME IS TO
+  BE USED ONLY IN JAPAN..." (seen in captures); PE has the text
+  (`0xF9398`, used at `0x45560`) but did not show it in the same run.
+- **USA**: English, speeds in **mph**: the values are divided by 1.6
+  (`0xCFC84`..., PE `0x68554`-`0x69088`; BOTE `0x6B7A0`-`0x6BFD4`): 158 mph
+  where the others show 255 km/h. Its attract starts with "Parental
+  Advisory Warning / This game is classified SUITABLE FOR ALL AGES" for
+  0xAB frames (PE `0x197D4`), so the rest of the attract runs about 3 s
+  later. A few other USA-only choices (`0x10B2C`, `0xB09E0`: a sound 0x44 /
+  0x43, `0xB1C9C` a function returning COUNTRY == USA) not looked into.
+- **AUSTRALIA**: as EXPORT, plus an "AUSTRALIAN Version" line
+  (`0xF9E72`, PE `0x91504` / BOTE `0x96F98`); where it shows was not found
+  (not in the boot, the attract or the race start).
+- The TEST menu shows different rows by COUNTRY (with LINK ID, GAME MODE
+  and RANKING MODE: PE `0x9E2C4`-`0x9E560`).
+- A copy of COUNTRY is kept at `0x107FFC` (PE `0x9CAA4`); when it no longer
+  matches, `0x9CB8C` is called (perhaps clearing the records): not looked into.
+
 ### The sliding banners in widescreen (ROLLING START!!)
 
 Seen: in a 16:9 window the ROLLING START!! banner appeared and vanished at
@@ -912,6 +953,9 @@ At run time:
 
 ## Next
 
+- Ready for the user to test (2026-11-21): both programs and the Bazzite
+  package (`dist/Daytona2Native-bazzite`, `.tar.gz`) with the per-game
+  settings and the colour wipe.
 - The per-game settings (The launch menu, 2026-11-21): seen in captures
   from both programs. Not tried yet: the GAME tab from the pause menu (its
   row disabled), an other game with no EEPROM file (its rows disabled), and

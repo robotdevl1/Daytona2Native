@@ -84,7 +84,7 @@ pause menu the GAME tab shows the game being played. In GAME:
 | DIFFICULTY | EASY, NORMAL, HARD, HARDEST |
 | GAME MODE | SPRINT, GRAND PRIX, 100 to 500 MILES |
 | BEGINNER / ADVANCED / EXPERT LAPS | 8-16, 4-12, 2-8 (SPRINT) |
-| COUNTRY | JAPAN (Japanese selects), USA, EXPORT, AUSTRALIA, KOREA |
+| COUNTRY | JAPAN (Japanese text), USA (English, speeds in mph, a parental advisory screen), EXPORT, AUSTRALIA, KOREA (English, km/h); the courses, cars and modes are the same in all |
 | VOCAL | DENNIS or MITSUYOSHI |
 | ATTRACT SOUND | the demo's sound |
 | FREE PLAY | START without a coin |
