@@ -57,7 +57,8 @@ always the menu.
 screens go by unseen behind it (PLAY before they are over shows the rest).
 GAME (when both programs are built) chooses POWER EDITION or BATTLE ON THE
 EDGE with Left / Right or Enter; the logo follows it, the menus' colour too
-(Power Edition blue, Battle on the Edge red), and PLAY's line says which
+(Power Edition blue, Battle on the Edge red, swept across the screen as it
+changes), and PLAY's line says which
 game it starts. PLAY with the other game chosen closes this one and
 starts the other's program straight into its game (`--play`). The game last
 played is kept in `save/settings.ini` (`game = dayto2pe` or `daytona2`) and

@@ -774,11 +774,7 @@ void Frontend::activate(const Item& it, int dir) {
         break;
     case ARCADE: push(Action::StartArcade); break;   // the arcade game as it was
     case GHOST: break;                               // coming soon
-    case GAME:   // two games: either way is the other one
-        game_choice = 1 - game_choice;
-        bg_.clear();   // the backdrop is drawn again with that game's logo
-        bg_blur_.clear();
-        break;
+    case GAME: switch_game(dir); break;   // two games: either way is the other one
     case OPTIONS: options_from_pause_ = false; tab_ = 0; open(Screen::Options); selected_ = 1; break;
     case RECORDS: tab_ = 0; record_scroll_ = 0; open(Screen::Records); break;
     case QUIT: push(Action::Quit); break;
@@ -868,9 +864,7 @@ void Frontend::activate(const Item& it, int dir) {
     case OPT_CONNECTED: break;   // shows what is plugged in, nothing to change
     case OPT_D2_GAME:   // the other game's settings, and the main menu's choice with them
         if (!other_game || options_from_pause_) break;
-        game_choice = 1 - game_choice;
-        bg_.clear();   // the backdrop drawn again with that game's logo
-        bg_blur_.clear();
+        switch_game(dir);
         break;
     case OPT_D2_DIFFICULTY: a.difficulty = (a.difficulty + dir + 4) % 4; push(Action::ArcadeChanged); break;
     case OPT_D2_MODE: a.game_mode = (a.game_mode + dir + 7) % 7; push(Action::ArcadeChanged); break;
@@ -1916,6 +1910,48 @@ void Frontend::shade_backdrop() {
     }
 }
 
+void Frontend::switch_game(int dir) {
+    wipe_old_ = accent();
+    game_choice = 1 - game_choice;
+    bg_.clear();   // the backdrop is drawn again with that game's logo
+    bg_blur_.clear();
+    wipe_from_ = menu_clock();
+    wipe_dir_ = dir < 0 ? -1 : 1;
+    dirty_ = true;
+}
+
+// The colour wipe: its leading edge slanted as the ribbons (leaning right at
+// the top), a bright line of the new colour with a glow trailing behind it,
+// and the old colour's tint over what it has not reached yet. 0.45 s, easing out
+bool Frontend::draw_wipe() {
+    constexpr double WIPE = 0.45;
+    if (wipe_from_ < 0) return false;
+    double t = (menu_clock() - wipe_from_) / WIPE;
+    if (t >= 1 || t < 0) {
+        wipe_from_ = -1;
+        return false;
+    }
+    const float e = float(1 - (1 - t) * (1 - t) * (1 - t));
+    const int slant = h_ * 35 / 100, line = std::max(2, int(6 * u_ + 0.5f)), trail = std::max(8, int(520 * u_));
+    const int travel = w_ + slant + trail;
+    const int lead = int(-slant + e * float(travel));   // the edge at the bottom row, going right
+    const uint32_t now = accent(), light = accent_light();
+    for (int y = 0; y < h_; y++) {
+        int x = lead + (h_ - 1 - y) * slant / std::max(1, h_);   // (going right; mirrored going left)
+        auto span = [&](int x0, int x1, uint32_t rgb, float a) {
+            if (wipe_dir_ < 0) std::swap(x0, x1), x0 = w_ - x0, x1 = w_ - x1;
+            fill(x0, y, x1, y + 1, rgb, a);
+        };
+        span(x, w_ + slant, wipe_old_, 0.15f);                     // not reached yet: the old colour
+        for (int k = 0; k < trail; k += 4) {                       // the glow behind the edge
+            float a = 0.42f * (1 - float(k) / float(trail));
+            span(x - k - 4, x - k, now, a * a * 2.2f);
+        }
+        span(x - line, x, light, 0.95f);                           // the edge
+    }
+    return true;
+}
+
 double Frontend::menu_clock() const {
     static const double fps = getenv("SR2_MENU_FPS") ? atof(getenv("SR2_MENU_FPS")) : 0;
     return fps > 0 ? double(menu_frames_) / fps : now_seconds();
@@ -2543,7 +2579,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
     auto list = items();
     if (screen_ == Screen::Options) {   // the settings page, over the backdrop or the paused game
         draw_options_page(list, over_game);
-        dirty_ = gliding_;
+        dirty_ = gliding_ | draw_wipe();
         fade_in();
         return true;
     }
@@ -2554,7 +2590,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
         if (pause_side) shade_backdrop();   // the main menu's shade and logo, over the blurred game
         draw_side_menu(list);
         if (news_open_ && screen_ == Screen::Main) draw_news();
-        dirty_ = slide_from_ >= 0 || gliding_;   // moving: drawn again every refresh
+        dirty_ = (slide_from_ >= 0 || gliding_) | draw_wipe();   // moving: drawn again every refresh
         fade_in();
         return true;
     }

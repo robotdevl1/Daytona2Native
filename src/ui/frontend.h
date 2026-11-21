@@ -254,7 +254,15 @@ private:
     uint32_t accent() const { return daytona && game_choice == 0 ? 0x1E5ED8 : 0xC8241E; }
     uint32_t accent_light() const { return daytona && game_choice == 0 ? 0x5CA4FF : 0xFF6A5A; }
     uint32_t accent_text() const { return daytona && game_choice == 0 ? 0x6AAAF4 : 0xD8564A; }
-    uint32_t panel() const { return daytona && game_choice == 1 ? 0x12060A : 0x040914; }   // (backdrop_: always one, the drawn placeholder if no picture)
+    uint32_t panel() const { return daytona && game_choice == 1 ? 0x12060A : 0x040914; }
+    // GAME switched (main menu or the GAME tab): game_choice flips and a
+    // slanted band of the new colour sweeps across the window (dir +1 left to
+    // right, -1 back), the old colour's tint ahead of it
+    void switch_game(int dir);
+    double wipe_from_ = -1;           // menu_clock() when it began (-1: none)
+    int wipe_dir_ = 1;
+    uint32_t wipe_old_ = 0;           // the accent switched from
+    bool draw_wipe();                 // over the picture drawn; true while it moves   // (backdrop_: always one, the drawn placeholder if no picture)
     void picture(const Picture& p, int x0, int y0, int x1, int y1, float anchor_x = 0.5f);   // covering the box, opaque
     void sprite(const Picture& p, int x0, int y0, int w, int h);      // with its transparency
     // The gamepad's buttons in the key help (res/pad/<button>.png, CC0); w = 0:

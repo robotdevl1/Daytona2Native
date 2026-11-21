@@ -650,7 +650,13 @@ Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
   `accent_light()`, `accent_text()`, `panel()` in frontend.h; they replaced
   the fixed `SABER`, `GROUP_RED`, `PANEL`): the ribbons, the side menu's edge
   bar, the settings page's shade, headings and panel. Sega Rally 2's red
-  stays for `!daytona`.
+  stays for `!daytona`. Switching (`Frontend::switch_game(dir)`, from the
+  main menu's GAME and the GAME tab's row) starts a colour wipe
+  (`draw_wipe()`, 0.45 s easing out, drawn over the finished picture): a
+  slanted edge of the new `accent_light()` with a glow of `accent()`
+  trailing it, the old accent's tint (15%) over what it has not reached;
+  Right / Enter sweep left to right, Left back. Checked in menu films
+  (`LW_MENU_FILM=45,2`) on the main menu and the settings page.
 - Whose settings (2026-11-21): `settings.ini` (display, graphics, audio,
   controls, the menu music) is one file for both programs; only the GAME
   tab's operator settings are per game (each set's EEPROM). The settings
