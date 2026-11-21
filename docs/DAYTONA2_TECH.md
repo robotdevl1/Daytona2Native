@@ -550,6 +550,56 @@ puts it. The margin is the view's (`front_margin`, from `g_wide_view`, app.cpp);
 at 4:3 nothing changes. A whole run logs only ROLLING START!! and RESULTS
 (`LW_SLIDE_LOG`). Not moved, so as before: THE HEAT IS BACK (primary layer).
 
+### The cars at the window's sides (the game's own culling)
+
+Reported 2026-11-21: in the attract, "some cars on the edge of the screen
+pop in and out". The scene builder culls nothing (`R3DViewport::frustum`
+is kept for debugging only): the game itself leaves out the opponents it
+finds outside its 4:3 view, so in a wide window's sides they came and
+went from frame to frame.
+
+How it was found (2026-11-21):
+- The floats of the world viewport's node (projection and frustum planes)
+  are in RAM from `0x6602B8`, one block every `0xE8`: the display list
+  being built, not the game's own data. A store-watching build (Debugging
+  aids) showed them copied by `0xE694` from the node template at
+  `0x1004AC`, filled in by `0xEA5C-0xEC4C` from four 16-bit angles at
+  `0x1003C4-0x1003D0` (or one at `0x1003C0`), set from the camera object
+  (`+0xA0..0xAC` its rectangle, `+0xB0` its field of view) by
+  `0x405A4-0x40858`. Nothing reads the template or the angles for culling.
+- The opponents' loop (Power Edition, from `0x42740`): the camera at
+  `[0x7379D4]` (Battle on the Edge `[0x10590C]`) has its field of view as a
+  16-bit angle at `+0x4A`; `f19 = tan(fov / 2)` (`0xC5EC`). For each car of
+  the list at `0x106890` (8 bytes each, count at `0x106882`; `0x380480` in
+  another mode) its position goes into view space (x `f29`, y `f30`, z
+  `f31`) and it gets detail level 0, not drawn, when `|x| > -z * tan +
+  margin` (`0x428D0`, or `0x42918` on the other path; the margins in ROM at
+  `0xC50E8`, `0xC50F4`), the same for y with a factor; otherwise a level
+  1-4 by its distance (the distances scaled by tan before `f19` is set),
+  stored at car `+0x108`.
+- Then a polygon budget: the levels' costs (a table per car model) are
+  added up, and while the total is over the budget (5000 in the attract's
+  race, `0x42A54`; else a table at `0xC5100` by the byte at `0x105FC4`,
+  Battle on the Edge `0xB37A0`) the farthest car drawn loses a level
+  (`0x42ABC-0x42B24`; the total is kept at `0x1062D4`).
+
+The fix (`tools/games.py`, `insn_hooks`, a new recompiler feature: C++
+emitted after a given instruction): after `fmr f19, f1` (Power Edition
+`0x427D0`, Battle on the Edge `0x41E9C`) `f19` is multiplied by
+`rt_cull_wide()` (runtime.cpp: the 3D view's width over 4:3,
+`g_wide_view`, at least 1), widening both tests (the vertical one too:
+cars above or below the screen only cost a little); the budget is
+multiplied by the same after it is set (Power Edition `0x42A54` and
+`0x42A70`, Battle on the Edge `0x42014`), or the extra cars took detail
+from the others (seen: the three farthest dropped from 3 to 2). The nodes
+stay 4:3 (`g_wide_applied` stays 1). Checked in RAM dumps of the attract's
+pack (frames 2140-2170, 683 x 384): 14-16 cars drawn, changing from frame
+to frame, with the game's culling; 17 on every frame with the fix, none
+lower in detail (a few nearer ones at level 4, which the game also gives).
+Races of both games seen in a wide window. `LW_CULL_43=1`: the game's own
+culling, to compare. Not widened: anything else the game culls by its own
+test (scenery models; none reported).
+
 ### The pads' START button
 
 Before, START on a pad or the wheel started the game only within 30 s of a
@@ -796,6 +846,10 @@ What is known of the program, for finding things again:
 
 ## Debugging aids
 
+`tools/games.py`, `insn_hooks`: C++ the recompiler emits right after a
+given instruction (not a branch), per set: small changes to what the game
+does (the widened culling).
+
 When generating the code (`tools/recomp.py`, then rebuild):
 - `LW_SP_CHECK=1`: every call reports a stack pointer that comes back changed (`[sp]`).
 - `LW_WATCH_STORES=1`: then `LW_WATCH=lo,hi` at run time prints the stores
@@ -848,6 +902,15 @@ At run time:
   an effect (`--shot`'s own 2D capture is lost when the run ends at once).
   The 3D frame count runs about 1100-1600 ahead of the shown frame by the
   rolling start and varies between runs: take a wide range.
+- `LW_CULL_43=1`: the game's own 4:3 culling of the opponents (not
+  widened to the window), to compare.
+- A store-watching build without disturbing `build/`:
+  `LW_WATCH_STORES=1 python3 tools/recomp.py data/dayto2pe/crom.bin
+  $PWD/build_watch/gen`, then `cmake -S . -B build_watch/pe -G Ninja
+  -DCMAKE_BUILD_TYPE=Release -DD2_SET=dayto2pe -DGEN_DIR=$PWD/build_watch/gen`
+  and build; run it with `--data data/dayto2pe` and `LW_WATCH=lo,hi`. It
+  prints the first 200 stores. (Delete `build_watch/` after: git does not
+  ignore it.)
 - `LW_SLIDE_LOG=1`: each sliding banner found (rows, layer, picture, where
   the game puts it and where it is drawn); `LW_NO_SLIDE=1`: none moved, the
   game's own picture with the edge columns repeated (to compare).
@@ -916,28 +979,14 @@ At run time:
 - The menu art is the user's own, in `third_party/menu/dayto2pe/` (not in
   git): without it the menu draws its placeholder.
 - The Bazzite package runs on the user's Bazzite PC (Beelink SER8, 2026-11-20:
-  a race played). Steam's Game Mode, a pad or wheel there and the GAME
-  switch are not reported on yet.
+  a race played). 2026-11-21, the user: it works "perfectly" in Steam's
+  Game Mode (gamescope), the menu colours are right, and START on the pad
+  "works nicely". A wheel there and the GAME switch are not reported on yet.
 
-- START on a real pad and wheel (hold for the menu, a press in the selects)
-  is not tried yet: the scripted input bypasses `poll_gamepads`. The race
+- START on a real pad: tried by the user on the Bazzite PC (2026-11-21),
+  works. On a wheel not tried yet (the scripted input bypasses
+  `poll_gamepads`). The race
   test is checked by the `[race]` log only.
-- **Cars come and go in the window's sides** (beyond the 4:3 area; reported
-  2026-11-21 in the attract, seen in captures of its pack racing at frame
-  2150-2190): the game itself leaves out the models it finds outside its
-  own 4:3 view, so they are not in the scene to draw. The scene builder
-  culls nothing (`R3DViewport::frustum` is kept for debugging only): the
-  culling is the game's, on its CPU. What is known: the game keeps a RAM
-  copy of each viewport node, Power Edition's from `0x6602B8`, one every
-  `0xE8` bytes (node word N at record offset `0x10 + 4N`: the projection
-  coefficients at `0x30-0x3C`, the four frustum planes' (sin, cos) at
-  `0x40-0x5C`, little-endian words in the port's RAM); the planes follow
-  the camera's zoom frame by frame (the attract's long lens: a half-angle
-  of 0.04). Next: find the code that tests the cars against the view
-  (where those planes or the field of view are read) and widen it, then
-  narrow the nodes back for the renderer (`set_fov_widened`, already in
-  the builder for that, from Lost World's port; `g_wide_applied` stays 1
-  until then). Not the stores at `0x30188-0x30250` (the stack).
 - The attract's THE HEAT IS BACK: "BACK" slides on the primary layer and is
   left as the game draws it (appears at the 4:3 edge, its edge column
   repeated outwards). Moving it showed the grey filler beside it.
@@ -993,23 +1042,26 @@ At run time:
 
 ## Next
 
-- Ready for the user to test (2026-11-21, second build): both programs and
-  the Bazzite package with the attract's burning car steady (The
-  flickering joints) and the race HUD at the sides from the race's first
-  picture (The race HUD). Earlier the same day: the per-game settings and
-  the colour wipe.
-- Widen the game's own culling, so cars stop coming and going in the
-  window's sides (Open issues: what is known so far).
+- Ready for the user to test (2026-11-21, third build): both programs and
+  the Bazzite package with the cars kept in the window's sides (The cars at
+  the window's sides). The second build (the attract's burning car steady,
+  the race HUD at the sides from the race's first picture) and the first
+  (the per-game settings, the colour wipe): the user's Bazzite tests of the
+  menus, START on a pad and Game Mode all good.
+- The widened culling (Findings, The cars at the window's sides): to be
+  seen by eye in a race, and on the Bazzite PC (more cars drawn: the
+  build's time, `LW_FRAMELOG`).
 - The per-game settings (The launch menu, 2026-11-21): seen in captures
-  from both programs. Not tried yet: the GAME tab from the pause menu (its
-  row disabled), an other game with no EEPROM file (its rows disabled), and
-  the colours by eye in the window and on the Bazzite PC.
+  from both programs; the colours seen by the user on the Bazzite PC
+  (2026-11-21: "great"). Not tried yet: the GAME tab from the pause menu
+  (its row disabled), an other game with no EEPROM file (its rows
+  disabled).
 - The race HUD at the sides (Findings): to be seen by eye in the window,
   moving (with MOTION SMOOTH), and on the Bazzite PC. Not looked at yet: the
   HUD in Battle on the Edge's other courses, and anything the game draws
   across a band's split for a moment (that band then goes back to the
   middle for those frames).
-- Try START on a pad and the wheel (Open issues).
+- Try START on the wheel (Open issues; on a pad it works).
 
 - Compare the waterfalls' fade with Supermodel (Findings, The waterfalls:
   the fade and its two translucent layers); the fix is confirmed by eye on
@@ -1020,8 +1072,9 @@ At run time:
   the start, PLAY saying which game it starts; each game's logo, fitted to
   its shape (the square ones larger, the entries under them); the Bazzite
   container build.
-- On the Bazzite PC: Steam's Game Mode (gamescope), a pad or wheel there,
-  the GAME switch (the second program starting from the first's folder).
+- On the Bazzite PC: a wheel there, the GAME switch (the second program
+  starting from the first's folder). Game Mode and a pad: working
+  (2026-11-21).
 - Battle on the Edge: its advanced and expert courses, a race finished, and
   the pictures compared with Supermodel as Power Edition's were (its
   settings against the GAME tab: done 2026-11-20, The operator settings).

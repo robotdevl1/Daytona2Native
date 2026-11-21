@@ -1007,6 +1007,14 @@ void rt_bad(Ctx&, uint32_t addr) {
 
 // LW_WATCH_STORES builds (tools/recomp.py): LW_WATCH=lo,hi prints the first
 // 200 stores into [lo, hi) with the instruction that made them
+// The game's own culling of the opponents widened to the window (games.py:
+// insn_hooks): the 3D view's width over 4:3, at least 1 (1 at 4:3).
+// LW_CULL_43=1: as the game does it, to compare
+double rt_cull_wide() {
+    static const bool off = getenv("LW_CULL_43") != nullptr;
+    return off ? 1.0 : std::max(1.0, double(g_wide_view.load()));
+}
+
 void rt_watch_store(Ctx& c, uint32_t pc, uint32_t ea) {
     static uint32_t lo = 1, hi = 0;
     static int left = 200;

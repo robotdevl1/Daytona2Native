@@ -165,9 +165,9 @@ for your screen's refresh rate, so the motion is even. MOTION ORIGINAL (or
 only while it moves (pieces of scenery shaking, joints opening), try
 ORIGINAL: if that cures it, it is a fault of the smoothing worth reporting.
 
-**Cars at the sides.** In a wide window, cars beyond the 4:3 middle can
-come and go: the game leaves out what it finds outside its own 4:3 view,
-so they are not there to draw. Not fixed yet.
+**Cars at the sides.** The game leaves out the cars it finds outside its
+own 4:3 view; in a wide window its test is widened to the window, so the
+cars in the sides stay (and it allows them the polygons for it).
 
 ## Technical notes
 

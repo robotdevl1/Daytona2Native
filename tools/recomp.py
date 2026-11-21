@@ -61,6 +61,7 @@ class FuncGen:
         self.jt = jumptables
         self.entry = entry
         self.local_calls = GAMES[mem.game].get("local_calls", set())
+        self.insn_hooks = GAMES[mem.game].get("insn_hooks", {})
         self.body = self._collect()
         # (analyze.py, games.py: local_calls) the return points of the local
         # calls in this function, where its plain blr may go back to
@@ -124,6 +125,8 @@ class FuncGen:
         code = {}
         for a in addrs:
             code[a] = self.insn(self.body[a])
+            if a in self.insn_hooks:   # (games.py: insn_hooks) C++ after that instruction
+                code[a] = code[a] + [self.insn_hooks[a]]
         # The labels in use are now known
         out.append(f"void fn_{self.entry:08X}(Ctx& c) {{")
         out.append(f"    ENTER(0x{self.entry:08X});")
