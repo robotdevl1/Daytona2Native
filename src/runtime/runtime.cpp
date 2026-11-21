@@ -1058,10 +1058,10 @@ constexpr uint64_t kD2BootDone = 900;   // the game has read the EEPROM into RAM
 std::mutex g_d2_mutex;
 std::vector<std::pair<int, uint8_t>> g_d2_pending;
 
-bool d2_eeprom_valid() {
+bool d2_eeprom_valid(const Eeprom93C46& e) {
     static const char kMagic[] = "M3SEGA";
     for (int i = 0; i < 6; i++)
-        if (g_eeprom.byte(i) != uint8_t(kMagic[i])) return false;
+        if (e.byte(i) != uint8_t(kMagic[i])) return false;
     return true;
 }
 
@@ -1101,26 +1101,44 @@ void d2_apply_settings() {
         printf("[settings] Daytona setting 0x%02X = %u\n", offset, unsigned(value));
     }
 }
-}  // namespace
 
-int dayto2pe_eeprom_setting(int offset) {
-    if (!d2_eeprom_valid() || offset < 0 || offset >= kD2Size) return -1;
-    return g_eeprom.byte(kD2Copy1 + offset);
+int d2_setting(const Eeprom93C46& e, int offset) {
+    if (!d2_eeprom_valid(e) || offset < 0 || offset >= kD2Size) return -1;
+    return e.byte(kD2Copy1 + offset);
 }
 
-void dayto2pe_eeprom_set(int offset, uint8_t value) {
-    if (!d2_eeprom_valid() || offset < 0 || offset >= kD2Size) return;
-    if (g_eeprom.byte(kD2Copy1 + offset) == value && g_eeprom.byte(kD2Copy2 + offset) == value) return;
-    g_eeprom.set_byte(kD2Copy1 + offset, value);
-    g_eeprom.set_byte(kD2Copy2 + offset, value);
+void d2_set(Eeprom93C46& e, int offset, uint8_t value) {
+    if (!d2_eeprom_valid(e) || offset < 0 || offset >= kD2Size) return;
+    if (e.byte(kD2Copy1 + offset) == value && e.byte(kD2Copy2 + offset) == value) return;
+    e.set_byte(kD2Copy1 + offset, value);
+    e.set_byte(kD2Copy2 + offset, value);
     uint16_t crc = 0;   // CRC-16 (XMODEM) of the block, at 6
     for (int i = kD2Copy1; i < kD2Copy1 + kD2Size; i++) {
-        crc ^= uint16_t(g_eeprom.byte(i) << 8);
+        crc ^= uint16_t(e.byte(i) << 8);
         for (int b = 0; b < 8; b++) crc = (crc & 0x8000) ? uint16_t(crc << 1 ^ 0x1021) : uint16_t(crc << 1);
     }
-    g_eeprom.set_byte(6, uint8_t(crc >> 8));
-    g_eeprom.set_byte(7, uint8_t(crc));
+    e.set_byte(6, uint8_t(crc >> 8));
+    e.set_byte(7, uint8_t(crc));
 }
+
+// The other game's EEPROM (save/eeprom_<other set>.bin): its program is not
+// running (the menu's GAME switch ends this one before starting it), so the
+// file is changed directly. Loaded on first use
+Eeprom93C46& other_eeprom() {
+    static Eeprom93C46 e;
+    static bool loaded = false;
+    if (!loaded) {
+        e.load(std::string("save/eeprom_") + GAME_SETS[1 - this_game()].set + ".bin", false);
+        loaded = true;
+    }
+    return e;
+}
+}  // namespace
+
+int dayto2pe_eeprom_setting(int offset) { return d2_setting(g_eeprom, offset); }
+void dayto2pe_eeprom_set(int offset, uint8_t value) { d2_set(g_eeprom, offset, value); }
+int dayto2pe_other_setting(int offset) { return d2_setting(other_eeprom(), offset); }
+void dayto2pe_other_set(int offset, uint8_t value) { d2_set(other_eeprom(), offset, value); }
 
 // The backup RAM: 128 KB at 0xF00C0000-0xF00DFFFF, battery backed on the
 // board (MAME's nvram there). Without it kept, the power-on check reported

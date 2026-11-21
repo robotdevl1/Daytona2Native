@@ -137,7 +137,11 @@ public:
     // (<set>_logo.png, else logo.png)
     int game = 0, game_choice = 0;
     bool other_game = false;
-    Dayto2Arcade arcade;
+    // Each game's operator settings (by game_set.h index): the GAME tab shows
+    // and changes game_choice's. arcade_ready: there are some to change (the
+    // other game's EEPROM file exists: it has been run once)
+    Dayto2Arcade arcade[2];
+    bool arcade_ready[2] = {true, false};
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
     bool rt_available = false;   // the GPU can trace rays (RAY TRACING option)
     std::wstring gamepads;  // the pads connected, for the CONTROLS tab ("" = none)
@@ -182,7 +186,7 @@ private:
         OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES,
         OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
         // Daytona USA 2's operator settings
-        OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
+        OPT_D2_GAME, OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
         OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
     };
     bool shown_for_game(Id id) const;   // the option belongs to the game on (Sega Rally 2's or Daytona's)
@@ -243,7 +247,14 @@ private:
         int w = 0, h = 0;
     };
     Picture backdrop_, logos_[2], credit_;
-    const Picture& logo() const { return logos_[daytona ? game_choice : 0]; }   // (backdrop_: always one, the drawn placeholder if no picture)
+    const Picture& logo() const { return logos_[daytona ? game_choice : 0]; }
+    // The menus' accent colour, the game chosen's: Power Edition blue, Battle
+    // on the Edge (and Sega Rally 2) red. accent(): ribbons, bands, lines;
+    // accent_light(): the edge bar and small headings; panel(): the dark shade
+    uint32_t accent() const { return daytona && game_choice == 0 ? 0x1E5ED8 : 0xC8241E; }
+    uint32_t accent_light() const { return daytona && game_choice == 0 ? 0x5CA4FF : 0xFF6A5A; }
+    uint32_t accent_text() const { return daytona && game_choice == 0 ? 0x6AAAF4 : 0xD8564A; }
+    uint32_t panel() const { return daytona && game_choice == 1 ? 0x12060A : 0x040914; }   // (backdrop_: always one, the drawn placeholder if no picture)
     void picture(const Picture& p, int x0, int y0, int x1, int y1, float anchor_x = 0.5f);   // covering the box, opaque
     void sprite(const Picture& p, int x0, int y0, int w, int h);      // with its transparency
     // The gamepad's buttons in the key help (res/pad/<button>.png, CC0); w = 0:

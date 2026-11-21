@@ -29,7 +29,7 @@ namespace {
 constexpr uint32_t GOLD_TOP = 0xFFF06A, GOLD_BOTTOM = 0xF5C400, EDGE = 0x020308;
 constexpr uint32_t PALE_TOP = 0xEAF2FF, PALE_BOTTOM = 0xAFC2DA, DIM = 0x56606E;
 constexpr uint32_t HINT = 0xC4CAD2, FOOT = 0x7A8088;   // Sega Rally 2: neutral greys (the mock-up)
-constexpr uint32_t SABER = 0xC8241E, PANEL = 0x040914;   // Sega Rally 2: the accent is the logo's red
+// (the accent colours: accent(), panel()... in frontend.h, the game chosen's)
 constexpr uint32_t WHITE_TOP = 0xFFFFFF, WHITE_BOTTOM = 0xD8E6F6;   // the selected entry of the side menu
 
 // UPDATE AVAILABLE: news.txt on the public repository's main branch (news.h)
@@ -410,6 +410,7 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_SPEAKERS, AUDIO_TAB, L"SOUND"}, {OPT_REAR, AUDIO_TAB}, {OPT_SAMPLES, AUDIO_TAB},
     {OPT_CONNECTED, CONTROLS_TAB, L"DEVICES"}, {OPT_VIBRATION, CONTROLS_TAB, L"GAMEPAD"}, {OPT_TRIGGERS, CONTROLS_TAB},
     {OPT_DIFFICULTY, GAME_TAB, L"ARCADE"},
+    {OPT_D2_GAME, GAME_TAB, L"SETTINGS FOR"},
     {OPT_D2_DIFFICULTY, GAME_TAB, L"RACE"}, {OPT_D2_MODE, GAME_TAB}, {OPT_D2_LAPS_BEGINNER, GAME_TAB},
     {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB},
     {OPT_D2_COUNTRY, GAME_TAB, L"LANGUAGE AND VOICE"}, {OPT_D2_VOCAL, GAME_TAB}, {OPT_D2_ADVERTISE, GAME_TAB},
@@ -420,7 +421,7 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
 // the HD HUD and liveries, its difficulty in RAM), no menu music yet and no
 // update check; Sega Rally 2 none of Daytona's operator settings
 bool Frontend::shown_for_game(Id id) const {
-    bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
+    bool d2 = id >= OPT_D2_GAME && id <= OPT_D2_MOTOR;
     if (!daytona) return !d2;
     return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
                    id == OPT_UPDATES);
@@ -629,8 +630,21 @@ std::vector<Frontend::Item> Frontend::items() const {
             static const wchar_t* const D2_MODES[7] = {L"SPRINT", L"GRAND PRIX", L"100 MILES", L"200 MILES",
                                                        L"300 MILES", L"400 MILES", L"500 MILES"};
             static const wchar_t* const D2_COUNTRIES[6] = {L"INTERNATIONAL", L"JAPAN", L"USA", L"EXPORT", L"AUSTRALIA", L"KOREA"};
-            const Dayto2Arcade& a = arcade;
-            bool sprint = a.game_mode == 0;
+            const Dayto2Arcade& a = arcade[game_choice];
+            const bool ready = arcade_ready[game_choice];   // (the other game, never run: nothing to change yet)
+            bool sprint = ready && a.game_mode == 0;
+            const wchar_t* other_name = game_choice ? L"Power Edition" : L"Battle on the Edge";
+            const wchar_t* this_name = game_choice ? L"Battle on the Edge" : L"Power Edition";
+            // Which game the rows below belong to: each keeps its own (its EEPROM)
+            all.push_back({OPT_D2_GAME, L"GAME", GAME_SETS[game_choice].menu_name,
+                           !other_game ? std::wstring(L"These are ") + this_name + L"'s own arcade settings"
+                           : options_from_pause_
+                               ? std::wstring(L"The settings of the game being played, ") + this_name +
+                                     L".  The other game's are in OPTIONS on the main menu"
+                               : std::wstring(L"Each game keeps its own arcade settings: these are ") + this_name +
+                                     L"'s.  LEFT / RIGHT shows " + other_name + L"'s (and chooses it on the main menu too)" +
+                                     (ready ? L"" : L".  It has not been played yet: play it once to set them up"),
+                           other_game && !options_from_pause_});
             auto laps = [&](int n) { return std::to_wstring(n) + L" LAPS"; };
             const wchar_t* sprint_only = L"  (SPRINT only)";
             all.push_back({OPT_D2_DIFFICULTY, L"DIFFICULTY", D2_DIFFICULTY[std::clamp(a.difficulty, 0, 3)],
@@ -653,6 +667,8 @@ std::vector<Frontend::Item> Frontend::items() const {
                                                              : L"OFF: a coin (5) for each credit, then START"});
             all.push_back({OPT_D2_MOTOR, L"WHEEL FORCE", std::to_wstring(50 + 10 * std::clamp(a.motor, 0, 5)) + L"%",
                            L"Strength of the steering wheel's force feedback (the arcade's MOTOR POWER)"});
+            for (Item& it : all)
+                if (it.id > OPT_D2_GAME && it.id <= OPT_D2_MOTOR && !ready) it.enabled = false;
         }
         std::vector<Item> list = {{TABS, L"", L"", pad_prompts ? L"LB / RB change the section"
                                                                : L"Q / E or Tab change the section, or click one"}};
@@ -748,6 +764,8 @@ void Frontend::select(int index) {
 
 void Frontend::activate(const Item& it, int dir) {
     dirty_ = true;
+    Dayto2Arcade& a = arcade[game_choice];   // the GAME tab's rows: the chosen game's settings
+    if (it.id > OPT_D2_GAME && it.id <= OPT_D2_MOTOR && !arcade_ready[game_choice]) return;
     switch (it.id) {
     case PLAY:
         if (daytona && game_choice != game) push(Action::SwitchGame);   // the other game's program
@@ -848,25 +866,31 @@ void Frontend::activate(const Item& it, int dir) {
         break;
     }
     case OPT_CONNECTED: break;   // shows what is plugged in, nothing to change
-    case OPT_D2_DIFFICULTY: arcade.difficulty = (arcade.difficulty + dir + 4) % 4; push(Action::ArcadeChanged); break;
-    case OPT_D2_MODE: arcade.game_mode = (arcade.game_mode + dir + 7) % 7; push(Action::ArcadeChanged); break;
+    case OPT_D2_GAME:   // the other game's settings, and the main menu's choice with them
+        if (!other_game || options_from_pause_) break;
+        game_choice = 1 - game_choice;
+        bg_.clear();   // the backdrop drawn again with that game's logo
+        bg_blur_.clear();
+        break;
+    case OPT_D2_DIFFICULTY: a.difficulty = (a.difficulty + dir + 4) % 4; push(Action::ArcadeChanged); break;
+    case OPT_D2_MODE: a.game_mode = (a.game_mode + dir + 7) % 7; push(Action::ArcadeChanged); break;
     case OPT_D2_LAPS_BEGINNER: case OPT_D2_LAPS_ADVANCED: case OPT_D2_LAPS_EXPERT: {
-        if (arcade.game_mode != 0) break;   // laps only count in SPRINT
+        if (a.game_mode != 0) break;   // laps only count in SPRINT
         static const int LO[3] = {8, 4, 2}, HI[3] = {16, 12, 8};
         int c = it.id - OPT_D2_LAPS_BEGINNER;
         int n = HI[c] - LO[c] + 1;
-        arcade.laps[c] = LO[c] + ((std::clamp(arcade.laps[c], LO[c], HI[c]) - LO[c] + dir + n) % n);
+        a.laps[c] = LO[c] + ((std::clamp(a.laps[c], LO[c], HI[c]) - LO[c] + dir + n) % n);
         push(Action::ArcadeChanged);
         break;
     }
-    case OPT_D2_COUNTRY: arcade.country = 1 + ((std::clamp(arcade.country, 1, 5) - 1 + dir + 5) % 5); push(Action::ArcadeChanged); break;
-    case OPT_D2_VOCAL: arcade.vocal ^= 1; push(Action::ArcadeChanged); break;
-    case OPT_D2_ADVERTISE: arcade.advertise ^= 1; push(Action::ArcadeChanged); break;
+    case OPT_D2_COUNTRY: a.country = 1 + ((std::clamp(a.country, 1, 5) - 1 + dir + 5) % 5); push(Action::ArcadeChanged); break;
+    case OPT_D2_VOCAL: a.vocal ^= 1; push(Action::ArcadeChanged); break;
+    case OPT_D2_ADVERTISE: a.advertise ^= 1; push(Action::ArcadeChanged); break;
     case OPT_D2_FREE_PLAY:   // off: 1 coin 1 credit
-        arcade.coin = arcade.coin == Dayto2Arcade::FREE_PLAY ? 1 : Dayto2Arcade::FREE_PLAY;
+        a.coin = a.coin == Dayto2Arcade::FREE_PLAY ? 1 : Dayto2Arcade::FREE_PLAY;
         push(Action::ArcadeChanged);
         break;
-    case OPT_D2_MOTOR: arcade.motor = (std::clamp(arcade.motor, 0, 5) + dir + 6) % 6; push(Action::ArcadeChanged); break;
+    case OPT_D2_MOTOR: a.motor = (std::clamp(a.motor, 0, 5) + dir + 6) % 6; push(Action::ArcadeChanged); break;
     case OPT_VIBRATION: settings.vibration = (settings.vibration + dir + 4) % 4; push(Action::SettingsChanged); break;
     case OPT_TRIGGERS:   // 0..100 % in steps of 10; a click past the top starts again from OFF
         settings.trigger_rumble = dir > 0 && settings.trigger_rumble >= 100 && wrap_
@@ -1099,7 +1123,7 @@ void Frontend::draw_news() {
     int bh = U(66);
     int card_h = U(178) + content + U(34) + bh + U(26) + U(30) + U(34);
     int top = std::max(U(16), (h - card_h) / 2), bottom = top + card_h;
-    fill(cx - half, top, cx + half, bottom, PANEL, 0.95f);
+    fill(cx - half, top, cx + half, bottom, panel(), 0.95f);
     saber(cx, top, half);
     saber(cx, bottom, half);
     text(TITLE, U(70), L"UPDATE AVAILABLE", cx, top + U(30), 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(4), 1, U(4)});
@@ -1133,8 +1157,8 @@ void Frontend::draw_news() {
         int x0 = b == 0 ? cx - gap / 2 - bw : cx + gap / 2;
         news_buttons_[b] = {x0, by, x0 + bw, by + bh};
         bool sel = b == news_button_;
-        fill(x0, by, x0 + bw, by + bh, sel ? SABER : 0x000000, sel ? 0.34f : 0.45f);
-        frame(x0, by, x0 + bw, by + bh, std::max(1, U(sel ? 3.0f : 1.5f)), sel ? 0xEAF6FF : SABER, sel ? 1.0f : 0.55f);
+        fill(x0, by, x0 + bw, by + bh, sel ? accent() : 0x000000, sel ? 0.34f : 0.45f);
+        frame(x0, by, x0 + bw, by + bh, std::max(1, U(sel ? 3.0f : 1.5f)), sel ? 0xEAF6FF : accent(), sel ? 1.0f : 0.55f);
         const Style st = sel ? Style{GOLD_TOP, GOLD_BOTTOM, EDGE, U(2), 1, U(2)} : Style{PALE_TOP, PALE_BOTTOM, EDGE, U(2), 0.95f};
         text(TITLE, U(40), LABELS[b], x0 + bw / 2, by + bh / 2 - U(22), 1, st);
     }
@@ -1543,7 +1567,7 @@ void Frontend::saber(int cx, int y, int half_w) {
         float a = std::min(1.0f, t * 3.0f);
         for (int dy = -glow; dy <= glow; dy++) {
             float d = std::abs(float(dy)) / float(glow);
-            blend(x, y + dy, SABER, a * 0.55f * std::exp(-d * d * 5.0f));
+            blend(x, y + dy, accent(), a * 0.55f * std::exp(-d * d * 5.0f));
             if (std::abs(dy) <= core) blend(x, y + dy, 0xEAF6FF, a);
         }
     }
@@ -1555,8 +1579,8 @@ void Frontend::ribbon(int x0, int y0, int x1, int y1, int slant, float a0, float
     int h = std::max(1, y1 - y0);
     for (int y = y0; y < y1; y++) {
         int s = (y1 - 1 - y) * slant / h;
-        hgrad(x0 + s, y, x1 + s, y + 1, SABER, a0 * alpha, a1 * alpha);
-        if (sw > 0) fill(x0 + s - gap - sw, y, x0 + s - gap, y + 1, SABER, 0.9f * alpha);
+        hgrad(x0 + s, y, x1 + s, y + 1, accent(), a0 * alpha, a1 * alpha);
+        if (sw > 0) fill(x0 + s - gap - sw, y, x0 + s - gap, y + 1, accent(), 0.9f * alpha);
     }
 }
 
@@ -1985,8 +2009,8 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         for (const auto& c : chips) {
             int lw = measure(ITEM, U(21), c.first), vw = measure(ITEM, U(26), c.second);
             int cw = U(22) + lw + U(12) + vw + U(22);
-            fill(x, cy0, x + cw, cy0 + ch, PANEL, 0.8f);
-            frame(x, cy0, x + cw, cy0 + ch, std::max(1, U(1.5f)), SABER, 0.45f);
+            fill(x, cy0, x + cw, cy0 + ch, panel(), 0.8f);
+            frame(x, cy0, x + cw, cy0 + ch, std::max(1, U(1.5f)), accent(), 0.45f);
             text(ITEM, U(21), c.first, x + U(22), cy0 + ch / 2 - U(13), 0, {PALE_TOP, PALE_BOTTOM});
             text(ITEM, U(26), c.second, x + cw - U(22), cy0 + ch / 2 - U(16), 2, {GOLD_TOP, GOLD_BOTTOM});
             x += cw + U(16);
@@ -2013,12 +2037,12 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         int slant = gsp * 45 / 100, x0 = on_main ? ix - U(470) : band0 + U(120) + off;   // clear of the car
         for (int yy = gy; yy < gy + gsp; yy++) {
             int xs = x0 + (gy + gsp - yy) * slant / std::max(1, gsp);
-            fill(xs, yy, w, yy + 1, SABER, a * 0.55f);
-            hgrad(xs, yy, w, yy + 1, SABER, 0.0f, a * 0.45f);
-            fill(xs - U(30), yy, xs - U(18), yy + 1, SABER, a * 0.9f);
+            fill(xs, yy, w, yy + 1, accent(), a * 0.55f);
+            hgrad(xs, yy, w, yy + 1, accent(), 0.0f, a * 0.45f);
+            fill(xs - U(30), yy, xs - U(18), yy + 1, accent(), a * 0.9f);
         }
         int edge = std::max(3, U(7));
-        fill(w - edge + off, gy, w + off, gy + gsp, 0xFF6A5A, it.enabled ? 1.0f : 0.5f);
+        fill(w - edge + off, gy, w + off, gy + gsp, accent_light(), it.enabled ? 1.0f : 0.5f);
     }
     for (int i = 0; i < n; i++) {
         const Item& it = list[i];
@@ -2205,7 +2229,7 @@ bool Frontend::draw_splash_video(std::vector<uint32_t>& out) {
 
 namespace {
 constexpr uint32_t PAGE_TEXT = 0xEEF3FA, PAGE_DIM = 0x8A98AC, PAGE_FAINT = 0x56627A, PAGE_LINE = 0x3A4458;
-constexpr uint32_t GROUP_RED = 0xD8564A, VALUE = 0xE8D278, TAG = 0x26324A, TAG_TEXT = 0xAFC6E6;
+constexpr uint32_t VALUE = 0xE8D278, TAG = 0x26324A, TAG_TEXT = 0xAFC6E6;
 
 std::wstring title_case(const wchar_t* s) {   // DISPLAY -> Display
     std::wstring t = s;
@@ -2221,7 +2245,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
     const int n_opts = n - 2;   // list: the sections, the options of the open one, BACK
     // The page darkens what is behind it: the blurred backdrop, or the paused game
     // (the game's HUD must not show through: blurred under the pause settings, else nearly black)
-    fill(0, 0, w, h, over_game && !pause_blur ? 0x000000 : PANEL, over_game && !pause_blur ? 0.9f : 0.6f);
+    fill(0, 0, w, h, over_game && !pause_blur ? 0x000000 : panel(), over_game && !pause_blur ? 0.9f : 0.6f);
 
     // Columns: as wide as the window allows, up to 1728 units (1080p: a 96 pixel margin)
     const int mx = std::max(U(56), (w - U(1728)) / 2);
@@ -2233,10 +2257,18 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
 
     // Title, the red mark under it, where this is, and the logo at the top right
     text(TITLE, U(80), over_game ? L"SETTINGS" : L"OPTIONS", mx, U(34), 0, {0xFFFFFF, 0xE2EAF4, 0, 0, 1, U(3)});
-    fill(mx + U(2), U(134), mx + U(74), U(139), SABER, 1);
+    fill(mx + U(2), U(134), mx + U(74), U(139), accent(), 1);
     std::wstring crumb = std::wstring(over_game ? L"Pause" : L"Main menu") + L"  ›  " +
                          (over_game ? L"Settings" : L"Options") + L"  ›  " + title_case(TAB_NAMES[tab_]);
-    text(ROW_MEDIUM, U(24), crumb, mx + U(92), U(120), 0, {PAGE_DIM, PAGE_DIM});
+    int crumb_w = text(ROW_MEDIUM, U(24), crumb, mx + U(92), U(120), 0, {PAGE_DIM, PAGE_DIM});
+    if (daytona) {   // whose settings these are: the GAME tab's the chosen game's, the rest both games'
+        bool own = tab_ == GAME_TAB || !other_game;
+        std::wstring tag = own ? GAME_SETS[game_choice].menu_name : L"BOTH GAMES";
+        int tx = mx + U(92) + crumb_w + U(22), tw = measure(ROW, U(20), tag) + U(28), ty0 = U(119), ty1 = U(149);
+        fill(tx, ty0, tx + tw, ty1, own ? accent() : TAG, own ? 0.9f : 1.0f);
+        if (own) frame(tx, ty0, tx + tw, ty1, std::max(1, U(1.5f)), accent_light(), 1);
+        text(ROW, U(20), tag, tx + tw / 2, ty0 + U(3), 1, own ? Style{0xFFFFFF, 0xFFFFFF} : Style{TAG_TEXT, TAG_TEXT});
+    }
     if (const Picture& lg = logo(); lg.w > 0) {   // fitted in 300 x 140 (240 x 112): clear of the columns at U(196)
         int lw = U(wide ? 300.0f : 240.0f), lh = lw * lg.h / lg.w;
         if (int max_h = U(wide ? 140.0f : 112.0f); lh > max_h) lh = max_h, lw = lh * lg.w / lg.h;
@@ -2343,7 +2375,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
         const wchar_t* head = k == scroll_ ? (*group_name[k] ? group_name[k] : nullptr) : group[k];
         if (head) {
             if (k != scroll_) y += head_gap;
-            int gw = text(ROW_MEDIUM, U(20), head, rows_x0, y + U(6), 0, {GROUP_RED, GROUP_RED});
+            int gw = text(ROW_MEDIUM, U(20), head, rows_x0, y + U(6), 0, {accent_text(), accent_text()});
             fill(rows_x0 + gw + U(14), y + U(20), rows_x1, y + U(20) + std::max(1, U(1)), PAGE_LINE, 1);
             y += head_h;
         }
@@ -2364,7 +2396,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
             for (int s = 0; s < 10; s++) {
                 int x0 = vx0 + s * (seg_w + sgap);
                 bool lit = s < (it.id == OPT_MUSIC ? settings.music : settings.volume);
-                uint32_t c = lit ? mix(0xBFE8FF, SABER, float(s) / 9) : 0x2A3240;
+                uint32_t c = lit ? mix(0xBFE8FF, accent(), float(s) / 9) : 0x2A3240;
                 fill(x0 - 1, cy - seg_h / 2 - 1, x0 + seg_w + 1, cy + seg_h / 2 + 1, 0x000000, 0.8f);
                 fill(x0, cy - seg_h / 2, x0 + seg_w, cy + seg_h / 2, c, sel || !lit ? 1.0f : 0.8f);
             }
@@ -2392,15 +2424,15 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
 
     // The panel at the right: what the chosen row is and does
     const int px1 = w - mx, pad = U(wide ? 36.0f : 26.0f);
-    fill(panel_x0, top - U(8), px1, bottom, PANEL, over_game ? 0.95f : 0.62f);
+    fill(panel_x0, top - U(8), px1, bottom, panel(), over_game ? 0.95f : 0.62f);
     frame(panel_x0, top - U(8), px1, bottom, std::max(1, U(1)), PAGE_LINE, 1);
-    fill(panel_x0, top - U(8), px1, top - U(8) + std::max(2, U(4)), SABER, 1);
+    fill(panel_x0, top - U(8), px1, top - U(8) + std::max(2, U(4)), accent(), 1);
     if (selected_ >= 0 && selected_ < n) {
         const Item& it = list[selected_];
         bool section = it.id == TABS, back = it.id == BACK;
         int x = panel_x0 + pad, py = top + U(22), inner = px1 - pad - x;
         const wchar_t* kicker = section ? L"SECTION" : back || n_opts <= 0 ? L"" : group_name[std::clamp(selected_ - 1, 0, n_opts - 1)];
-        if (kicker && *kicker) text(ROW_MEDIUM, U(20), kicker, x, py, 0, {GROUP_RED, GROUP_RED});
+        if (kicker && *kicker) text(ROW_MEDIUM, U(20), kicker, x, py, 0, {accent_text(), accent_text()});
         py += U(30);
         std::wstring title = section ? std::wstring(TAB_NAMES[tab_]) : it.label;
         int title_px = U(60);
@@ -2534,7 +2566,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
     int hint_room = 0;   // room for a second hint line below hint_y (else it grows upwards)
     if (!over_game) {   // the options (or the records): a card over the blurred backdrop
         int top = U(70), bottom = h - U(70), half = U(580);
-        fill(cx - half, top, cx + half, bottom, PANEL, 0.74f);
+        fill(cx - half, top, cx + half, bottom, panel(), 0.74f);
         saber(cx, top, half);
         saber(cx, bottom, half);
         text(TITLE, U(96), on_records ? L"RECORDS" : L"OPTIONS", cx, top + U(34), 1,
@@ -2553,7 +2585,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
         int panel_h = U(170) + n * spacing + U(130) + hint_room;   // title, items, hint and key help
         int top = (h - panel_h) / 2;
         int half = options ? U(560) : U(460);
-        fill(cx - half, top, cx + half, top + panel_h, PANEL, 0.92f);
+        fill(cx - half, top, cx + half, top + panel_h, panel(), 0.92f);
         saber(cx, top, half);
         saber(cx, top + panel_h, half);
         text(TITLE, U(110), options ? L"SETTINGS" : L"PAUSED", cx, top + U(22), 1,
@@ -2608,7 +2640,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
             triangle(cx + half_w + U(16), y + item_px + U(8), U(20), 2, GOLD_BOTTOM, 1);
             more_down_ = {cx + half_w - U(10), y + item_px - U(8), cx + half_w + U(44), y + item_px + U(34)};
         }
-        if (sel) band(cx, y - U(8), y + item_px + U(14), half_w, SABER, it.enabled ? 0.22f : 0.10f);
+        if (sel) band(cx, y - U(8), y + item_px + U(14), half_w, accent(), it.enabled ? 0.22f : 0.10f);
         // DEBUG and its lists in red: not part of the game
         const Style red{0xFF8A7A, 0xD8402E, EDGE, U(2), 0.95f};
         bool debug_row = false;
@@ -2662,7 +2694,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
             for (int s = 0; s < 10; s++) {
                 int x0 = vx0 + s * (seg_w + gap);
                 bool lit = s < (it.id == OPT_MUSIC ? settings.music : settings.volume);
-                uint32_t c = lit ? mix(0xBFE8FF, SABER, float(s) / 9) : 0x2A3240;
+                uint32_t c = lit ? mix(0xBFE8FF, accent(), float(s) / 9) : 0x2A3240;
                 fill(x0 - 1, ty - seg_h / 2 - 1, x0 + seg_w + 1, ty + seg_h / 2 + 1, 0x000000, 0.8f);
                 fill(x0, ty - seg_h / 2, x0 + seg_w, ty + seg_h / 2, c, sel || !lit ? 1.0f : 0.8f);
             }

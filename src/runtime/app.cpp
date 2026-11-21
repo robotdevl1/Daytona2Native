@@ -320,11 +320,14 @@ static void dayto2pe_single_cabinet() {
     dayto2pe_eeprom_set(kLinkId, 0);
 }
 
-// The menu's copy of Daytona USA 2's operator settings, from the EEPROM
-// (a blank one, before the game's first run: the game's defaults)
-static void dayto2pe_read_arcade(Dayto2Arcade& a) {
-    auto get = [](int offset, int& v) {
-        int b = dayto2pe_eeprom_setting(offset);
+// The menu's copy of Daytona USA 2's operator settings, from the EEPROM of
+// game g (this program's, or the other game's file). False: a blank one, not
+// run yet (the game's defaults are kept)
+static bool dayto2pe_read_arcade(int g, Dayto2Arcade& a) {
+    auto read = g == this_game() ? dayto2pe_eeprom_setting : dayto2pe_other_setting;
+    if (read(0x15) < 0) return false;
+    auto get = [&](int offset, int& v) {
+        int b = read(offset);
         if (b >= 0) v = b;
     };
     get(0x15, a.difficulty);
@@ -335,12 +338,18 @@ static void dayto2pe_read_arcade(Dayto2Arcade& a) {
     get(0x16, a.advertise);
     get(0x0B, a.coin);
     get(0x1A, a.motor);
+    return true;
 }
 
-// Each setting the menu changed (against `was`) to the game thread
-static void dayto2pe_write_arcade(const Dayto2Arcade& a, Dayto2Arcade& was) {
-    auto put = [](int offset, int v, int& old) {
-        if (v != old) dayto2pe_queue_setting(offset, uint8_t(v));
+// Each setting the menu changed (against `was`): this program's game through
+// the game thread (EEPROM and RAM), the other game's straight into its file
+static void dayto2pe_write_arcade(int g, const Dayto2Arcade& a, Dayto2Arcade& was) {
+    auto write = g == this_game() ? dayto2pe_queue_setting : dayto2pe_other_set;
+    auto put = [&](int offset, int v, int& old) {
+        if (v != old) {
+            write(offset, uint8_t(v));
+            if (g != this_game()) printf("[settings] %s setting 0x%02X = %d (its EEPROM file)\n", GAME_SETS[g].set, offset, v);
+        }
         old = v;
     };
     put(0x15, a.difficulty, was.difficulty);
@@ -721,8 +730,8 @@ int main(int argc, char** argv) {
     bool pad_in_menu = false;
     UiOverlay ui;
     std::vector<uint32_t> ui_pixels;
-    Dayto2Arcade arcade_written;
-    std::string switch_to;   // the menu's GAME choice: the other set's program, started at the exit   // Daytona's operator settings as the EEPROM has them
+    Dayto2Arcade arcade_written[2];   // each game's operator settings as its EEPROM has them
+    std::string switch_to;   // the menu's GAME choice: the other set's program, started at the exit
     float haze_strength = g_opt.haze > 0 ? g_opt.haze : 1;
     float ao_strength = g_opt.ao > 0 ? g_opt.ao : 1;
     if (g_opt.menu) {
@@ -730,8 +739,12 @@ int main(int argc, char** argv) {
         frontend.game = frontend.game_choice = this_game();
         // The menu's GAME choice: the other set's program, if it is built next to this one
         frontend.other_game = !other_game_program().empty();
-        dayto2pe_read_arcade(frontend.arcade);
-        arcade_written = frontend.arcade;
+        for (int g = 0; g < 2; g++) {   // both games' operator settings (the GAME tab shows the chosen one's)
+            // (this game's on a blank EEPROM: its defaults, the changes written once its boot has set it up)
+            bool found = (g == this_game() || frontend.other_game) && dayto2pe_read_arcade(g, frontend.arcade[g]);
+            frontend.arcade_ready[g] = found || g == this_game();
+            arcade_written[g] = frontend.arcade[g];
+        }
         if (!frontend.init("third_party/fonts")) printf("[menu] fonts missing: using the Windows ones\n");
         if (!ui.init(presenter)) g_opt.menu = false;
         frontend.pause_blur = g_opt.menu && ui.can_freeze() && !getenv("SR2_PAUSE_DARK");   // SR2_PAUSE_DARK=1: the old nearly black shade
@@ -1222,7 +1235,8 @@ int main(int argc, char** argv) {
                     frontend.open(Frontend::Screen::Main);
                     break;
                 case Frontend::Action::ArcadeChanged: {   // Daytona's operator settings: EEPROM and RAM (runtime.cpp)
-                    dayto2pe_write_arcade(frontend.arcade, arcade_written);
+                    for (int g = 0; g < 2; g++)
+                        if (frontend.arcade_ready[g]) dayto2pe_write_arcade(g, frontend.arcade[g], arcade_written[g]);
                     break;
                 }
                 case Frontend::Action::Quit: presenter.close(); break;

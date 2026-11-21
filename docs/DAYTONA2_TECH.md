@@ -22,7 +22,9 @@ Battle on the Edge (`daytona2`, the original) boots as a set of its own,
 `Daytona2BOTE`, next to Power Edition's `Daytona2PE` (2026-11-19): its
 attract, and a race on Astro Waterfall Speedway, with no missing functions.
 The main menu's GAME row switches between the two programs, the last game
-played opens at the next start, and each has its own logo. A container
+played opens at the next start, and each has its own logo and menu colour
+(Power Edition blue, Battle on the Edge red); the settings say which game
+their GAME tab is for and switch between the two (2026-11-21). A container
 build for Bazzite (`tools/build_bazzite.sh`) packages both for a machine
 with an older glibc.
 
@@ -643,6 +645,33 @@ Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
   (`background.png`/`.jpg`, `logo.png`); without them
   `placeholder_backdrop()` and the title in letters (`shade_backdrop()`).
   The port's credit (`snicolast.png`) stays.
+- Each game's colour (2026-11-21): the menus' accent follows `game_choice`,
+  Power Edition blue, Battle on the Edge red (`Frontend::accent()`,
+  `accent_light()`, `accent_text()`, `panel()` in frontend.h; they replaced
+  the fixed `SABER`, `GROUP_RED`, `PANEL`): the ribbons, the side menu's edge
+  bar, the settings page's shade, headings and panel. Sega Rally 2's red
+  stays for `!daytona`.
+- Whose settings (2026-11-21): `settings.ini` (display, graphics, audio,
+  controls, the menu music) is one file for both programs; only the GAME
+  tab's operator settings are per game (each set's EEPROM). The settings
+  page shows a tag beside the breadcrumb: BOTH GAMES on the shared tabs, the
+  chosen game's name in its colour on GAME. The GAME tab's first row,
+  `OPT_D2_GAME` ("SETTINGS FOR" GAME), toggles `game_choice`, the same
+  choice as the main menu's GAME row (not from the pause menu: there it is
+  the running game's, disabled). `Frontend::arcade[2]` holds both games'
+  settings and `arcade_ready[2]` whether there are any: app.cpp reads this
+  program's from the live EEPROM and the other's from its file
+  (`dayto2pe_read_arcade(g, ...)`); a change to the other game's goes
+  straight into `save/eeprom_<other>.bin` (`dayto2pe_other_set`,
+  runtime.cpp: a second `Eeprom93C46` on that file, both copies and the CRC
+  through the same `d2_set`), since its program is not running (GAME's
+  switch ends this one first). An other game with no EEPROM file yet (never
+  run) has its rows disabled: a blank EEPROM has no block to write into.
+  Checked: BOTE's DIFFICULTY changed from Daytona2PE's menu wrote both copies
+  and a valid CRC, and Daytona2BOTE then booted with the file unchanged (a
+  bad CRC makes the game rewrite its defaults). Not handled: both programs
+  running at once (the other would write its own EEPROM back over the change
+  at its exit).
 - OPTIONS: `shown_for_game()` leaves out Sega Rally 2's dust, HD HUD,
   liveries, difficulty, menu music and update check; the GAME tab is
   `Dayto2Arcade` (frontend.h), read from the EEPROM at launch
@@ -877,6 +906,10 @@ At run time:
 
 ## Next
 
+- The per-game settings (The launch menu, 2026-11-21): seen in captures
+  from both programs. Not tried yet: the GAME tab from the pause menu (its
+  row disabled), an other game with no EEPROM file (its rows disabled), and
+  the colours by eye in the window and on the Bazzite PC.
 - The race HUD at the sides (Findings): to be seen by eye in the window,
   moving (with MOTION SMOOTH), and on the Bazzite PC. Not looked at yet: the
   HUD in Battle on the Edge's other courses, and anything the game draws

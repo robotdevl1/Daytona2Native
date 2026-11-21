@@ -31,6 +31,12 @@ void dayto2pe_eeprom_set(int offset, uint8_t value);
 // and the game's RAM copy (it takes effect as the game next reads it), once
 // the game's boot has read the EEPROM
 void dayto2pe_queue_setting(int offset, uint8_t value);
+// The same block in the other game's EEPROM (save/eeprom_<other set>.bin),
+// for the menu's GAME tab when the other game is chosen: read, and changed in
+// the file (its program is not running). -1 / nothing: that game has not
+// been run yet (no settings there)
+int dayto2pe_other_setting(int offset);
+void dayto2pe_other_set(int offset, uint8_t value);
 // A player's race is on: from its course's load (before the rolling start)
 // to RESULTS. Not the attract's race demo, the selects or the name entry
 // (a RAM byte found by comparing dumps: tech doc, The START button)

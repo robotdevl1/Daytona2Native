@@ -56,8 +56,9 @@ always the menu.
 **The menu.** At launch: PLAY, GAME, OPTIONS, QUIT, while the game's power-on
 screens go by unseen behind it (PLAY before they are over shows the rest).
 GAME (when both programs are built) chooses POWER EDITION or BATTLE ON THE
-EDGE with Left / Right or Enter; the logo follows it and PLAY's line says
-which game it starts. PLAY with the other game chosen closes this one and
+EDGE with Left / Right or Enter; the logo follows it, the menus' colour too
+(Power Edition blue, Battle on the Edge red), and PLAY's line says which
+game it starts. PLAY with the other game chosen closes this one and
 starts the other's program straight into its game (`--play`). The game last
 played is kept in `save/settings.ini` (`game = dayto2pe` or `daytona2`) and
 opens whichever program is started: with Battle on the Edge last played,
@@ -69,7 +70,13 @@ controls settings (saved in `save/settings.ini`; the command line
 still wins, `./Daytona2PE --help`); in the sound settings, MENU MUSIC plays a
 tune of the arcade's music board that the game itself never uses, looped,
 in the menus of both games (your own `third_party/menu/music.mp3` takes its
-place if you add one). In GAME, the arcade's own:
+place if you add one). Those are shared by both games: the settings page says
+BOTH GAMES beside its title. GAME has the arcade's own settings, which each
+game keeps for itself: the tag beside the title then names the game, and the
+first row, GAME, switches between Power Edition's and Battle on the Edge's
+(Left / Right; it chooses that game on the main menu too). A game never
+played yet has no settings to change until it has been run once. From the
+pause menu the GAME tab shows the game being played. In GAME:
 
 | GAME | |
 |---|---|
@@ -82,8 +89,9 @@ place if you add one). In GAME, the arcade's own:
 | FREE PLAY | START without a coin |
 | WHEEL FORCE | the force feedback, 50-100% |
 
-They change at once and are kept where the arcade keeps them, in its EEPROM
-(`save/eeprom_<set>.bin`; deleting it brings back the defaults). The
+They change at once and are kept where the arcade keeps them, in each game's
+EEPROM (`save/eeprom_dayto2pe.bin`, `save/eeprom_daytona2.bin`; deleting one
+brings back that game's defaults). The
 game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
 `--no-menu` starts the game straight away, as before.
 
