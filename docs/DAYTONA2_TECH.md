@@ -45,7 +45,10 @@ sides of a wide window (2026-11-20; checked in captures of both games).
 
 Linked cabinets work (2026-11-22, `--link`; The network board): two copies
 of either game on one PC linked, the attract and the selects together and
-a race of two. Between two PCs: not tried yet.
+a race of two. Between two PCs (the laptop and the Bazzite PC): linked both
+ways at once, through the attract and the selects, but each raced alone;
+the joining PC now takes the master's settings (one suspect; not yet
+retried between the PCs).
 
 ## Build
 
@@ -223,6 +226,25 @@ The game's side, in Power Edition (BOTE's is the same board):
   car 1; ERROR: MULTIPLE CAR_NUMBER (1) otherwise, seen the first time).
   The runtime sets it to the link's numbering (the master 1) in the two RAM
   copies only, so the EEPROM keeps the player's own.
+- Settings that differ between the cabinets: between the laptop and the
+  Bazzite PC (2026-11-22) each player raced alone, behind the CPU cars, the
+  other not seen. Not confirmed why: the two EEPROMs' settings may differ
+  (not checked), or the second START came after the join window (below).
+  Real operators set linked cabinets alike; here a joining PC therefore runs the master's COUNTRY, DIFFICULTY,
+  GAME MODE, RANKING MODE and laps (`0x0C 0x15 0x17 0x1C 0x1F-0x21`): the
+  master's `d2_single_cabinet()` gives them to the board every frame, the
+  board sends them (SETS) after WELC and whenever they change, before
+  that frame's RING, and the joining PC writes them into both RAM copies
+  (not its EEPROM). Checked with the master poked to COUNTRY USA and the
+  other at JAPAN: the other's log reads `[link] the master's settings:
+  COUNTRY 2 ...` at the frame it linked, and its entry screen is in
+  English.
+- The join window: when one linked player starts, the others' screens show
+  WAITING FOR YOUR ENTRY! Closing entry in N seconds (from about 15). A
+  START after it gives a race of one's own (the late start in the run
+  above, 150-250 frames after the first, joined).
+- `--link` writes LINK ID MASTER or SLAVE into the EEPROM at start-up (the
+  game reads it at boot); the next start without `--link` puts SINGLE back.
 
 The board (`net_board.cpp`), once the game has started it: command 7
 acknowledged, every command answering 0; while waiting, 0x88 counts up
@@ -241,7 +263,8 @@ so PE and BOTE never meet). With all N in, the master numbers them in the
 order they came (WELC). Every frame each sends its block (DATA) and waits
 for the master's RING: for each cabinet the blocks in its ring order. So
 the game frames go in step: a copy waits for the others (one round trip a
-frame), which on a LAN is well under a millisecond but over the internet
+frame; the slowest PC sets everyone's speed: the laptop on battery ran the
+race at 23-31 frames a second alone, and held the Bazzite PC to the same), which on a LAN is well under a millisecond but over the internet
 would slow the whole game down (Next).
 
 ### The black screen after the boot
@@ -1116,8 +1139,10 @@ At run time:
 - The laptop's iGPU draws about 15 images a second in a race with the
   default 4x MSAA at 1368x770 (GPU 55 ms an image): MSAA off, or a lighter
   default for small GPUs, is worth looking at.
-- Linked play (`--link`, The network board) is tried only on one PC with
-  two copies so far, and only from the command line (no menu entry yet).
+- Linked play (`--link`, The network board) races two copies on one PC;
+  between two PCs it links, but the players raced alone (The network
+  board: the settings and the join window); only from the command line
+  (no menu entry yet).
   Not tried: more than two cabinets, the pause menu while linked (it stops
   that copy's game, so the others wait for it; after 30 s they take the
   link as broken), a cabinet leaving at the selects, starting again after

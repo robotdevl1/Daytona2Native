@@ -109,11 +109,20 @@ must run the same game: with `--link` the program started is the one that
 runs (`./Daytona2PE` or `./Daytona2BOTE`, or `daytona-usa-2.sh` in the
 Bazzite package, which starts Power Edition's), whichever game was last
 played. Each shows THIS IS MASTER CONTROLLER or THIS IS
-SLAVE MACHINE, then the linked attract (UP TO 2 PLAYERS MAY RACE AT ONCE);
-players who press START together race each other. LINK ID and CAR NUMBER
-are set for you while linked (your EEPROM keeps SINGLE). For now: the
-command line only; tried with two copies on one PC, not yet between two
-PCs; a fast local network is needed (each picture waits for the others),
+SLAVE MACHINE, then the linked attract (UP TO 2 PLAYERS MAY RACE AT ONCE).
+When one player starts, the others' screens show WAITING FOR YOUR ENTRY!
+with a countdown (about 15 seconds): press START before it ends to join
+that race, or you race on your own. While linked, every PC runs the
+first PC's race settings (COUNTRY, DIFFICULTY, GAME MODE, the laps), so they
+need not match; each PC's own settings are left as they were for single
+play, and the coins, VOCAL and WHEEL FORCE stay each PC's own. LINK ID
+and CAR NUMBER are set for you (LINK ID goes back to SINGLE the next time
+the game starts without `--link`). Keep a laptop on mains power: on
+battery it may run the game at half speed, and every linked PC waits for
+the slowest. For now: the
+command line only; tried between two PCs on a home network (2026-11-22)
+and with two copies on one PC; a fast local network is needed (each
+picture waits for the others),
 and pausing one game holds up the others.
 
 **Menu art.** For now a drawn placeholder: the backdrop and the title in

@@ -1108,6 +1108,27 @@ void d2_single_cabinet() {
                 wr8(a, uint8_t(car));
             }
         }
+    // Linked, all cabinets run the master's race: its COUNTRY, DIFFICULTY,
+    // GAME MODE, RANKING MODE and laps, in a joining PC's RAM only (its
+    // EEPROM keeps its own). The coins, VOCAL and the rest stay each one's
+    if (net_board_cabinet() >= 0) {
+        static const uint8_t kShared[] = {0x0C, 0x15, 0x17, 0x1C, 0x1F, 0x20, 0x21};
+        std::vector<uint8_t> v;
+        if (net_board_link_id() == 1) {
+            for (uint8_t off : kShared) v.push_back(rd8(DAYTO2PE_SETTINGS + off));
+            net_board_set_shared(v);
+        } else if (net_board_shared(v) && v.size() == sizeof kShared) {
+            bool changed = false;
+            for (size_t i = 0; i < v.size(); i++)
+                for (uint32_t copy : {0u, uint32_t(kD2Size)}) {
+                    uint32_t a = DAYTO2PE_SETTINGS + copy + kShared[i];
+                    if (rd8(a) != v[i]) wr8(a, v[i]), changed = true;
+                }
+            if (changed)
+                printf("[link] the master's settings: COUNTRY %d, DIFFICULTY %d, GAME MODE %d, RANKING %d, laps %d/%d/%d "
+                       "(frame %llu)\n", v[0], v[1], v[2], v[3], v[4], v[5], v[6], (unsigned long long)g_frame);
+        }
+    }
     int link = dayto2pe_eeprom_setting(kLinkId);
     int want = net_board_link_id();
     if (link < 0 || link == want) return;

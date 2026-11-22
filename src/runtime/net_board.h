@@ -15,6 +15,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 struct LinkConfig {
     bool host = false;        // this PC is the master; otherwise it joins `address`
@@ -25,8 +26,15 @@ struct LinkConfig {
 
 void net_board_start(const LinkConfig& config);   // before the game starts
 bool net_board_attached();
-int net_board_link_id();
-int net_board_cabinet();   // linked: this cabinet's number from 0 (the master), the game's CAR NUMBER; -1 before   // the LINK ID the EEPROM must hold: 0 SINGLE, 1 MASTER, 2 SLAVE
+int net_board_link_id();   // the LINK ID the EEPROM must hold: 0 SINGLE, 1 MASTER, 2 SLAVE
+int net_board_cabinet();   // linked: this cabinet's number from 0 (the master), the game's CAR NUMBER; -1 before
+
+// The game settings linked cabinets share (the master's, so that every
+// cabinet runs the same race): bytes the link carries without looking at
+// them. The master gives its own every frame (sent when they change); a
+// joining PC gets them once linked (false before)
+void net_board_set_shared(const std::vector<uint8_t>& settings);
+bool net_board_shared(std::vector<uint8_t>& settings);
 
 // The bus, 0xC0000000-0xC003FFFF, while attached
 inline bool net_board_address(uint32_t a) { return (a >> 18) == (0xC0000000u >> 18); }

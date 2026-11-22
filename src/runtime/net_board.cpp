@@ -53,8 +53,10 @@ uint64_t g_frame = 0;   // the game's frame (net_board_frame), for the log
 // the game set and the block size; WELCOME (the master, when all are in):
 // the cabinet's number and how many there are; DATA (joining, every frame):
 // its block; RING (the master, every frame): the blocks the cabinet's ring
-// would have passed on to it; BYE: leaving
-constexpr uint32_t kVersion = 1;
+// would have passed on to it; SETS (the master, after WELCOME and whenever
+// they change, before that frame's RING): the game settings all share; BYE:
+// leaving
+constexpr uint32_t kVersion = 2;
 constexpr int kFrameTimeoutMs = 30000;   // a frame waited for this long: the link is broken
 
 uint32_t tag(const char (&s)[5]) { return uint32_t(s[0]) | s[1] << 8 | s[2] << 16 | uint32_t(s[3]) << 24; }
@@ -163,6 +165,17 @@ struct Board {
     bool hello_sent = false;
     bool reported_wait = false;
 
+    // The shared game settings: the master's own and what it last sent; a
+    // joining PC's copy of the master's
+    std::vector<uint8_t> shared_own, shared_sent, shared_master;
+    bool have_shared = false;
+
+    void send_shared() {   // the master
+        if (shared_own.empty() || shared_own == shared_sent) return;
+        for (Peer& p : peers) p.send(tag("SETS"), shared_own.data(), shared_own.size());
+        shared_sent = shared_own;
+    }
+
     // The game's link settings, from the program memory (0x12DA4 writes them)
     bool game_is_master() const { return program[0x200] == 0; }
     unsigned game_block() const { return program[0x202]; }
@@ -263,6 +276,8 @@ struct Board {
             uint8_t w[8] = {uint8_t(i + 1), uint8_t(config.nodes)};
             peers[i].send(tag("WELC"), w, sizeof w);
         }
+        shared_sent.clear();
+        send_shared();
         configure(0, config.nodes);
     }
 
@@ -313,6 +328,7 @@ struct Board {
         uint32_t type;
         std::vector<uint8_t> m;
         if (config.host) {
+            send_shared();
             std::vector<std::vector<uint8_t>> own(n);
             own[0].assign(b + 0x100, b + 0x100 + block);
             for (size_t i = 0; i < peers.size(); i++) {
@@ -334,7 +350,12 @@ struct Board {
             Peer& master = peers[0];
             master.send(tag("DATA"), b + 0x100, block);
             type = 0;
-            if (!master.receive(type, m, kFrameTimeoutMs) || type != tag("RING") || m.size() != n * block)
+            bool got;
+            while ((got = master.receive(type, m, kFrameTimeoutMs)) && type == tag("SETS")) {
+                shared_master = m;
+                have_shared = true;
+            }
+            if (!got || type != tag("RING") || m.size() != n * block)
                 return fail(type == tag("BYE!") || master.closed ? "the master left" : "the master stopped answering");
             memcpy(b + 0x100 + block, m.data(), m.size());
         }
@@ -452,6 +473,14 @@ void net_board_start(const LinkConfig& config) {
 bool net_board_attached() { return g_board.attached; }
 
 int net_board_cabinet() { return g_board.state == State::ready ? g_board.index : -1; }
+
+void net_board_set_shared(const std::vector<uint8_t>& settings) { g_board.shared_own = settings; }
+
+bool net_board_shared(std::vector<uint8_t>& settings) {
+    if (!g_board.have_shared) return false;
+    settings = g_board.shared_master;
+    return true;
+}
 
 int net_board_link_id() { return !g_board.attached ? 0 : g_board.config.host ? 1 : 2; }
 
