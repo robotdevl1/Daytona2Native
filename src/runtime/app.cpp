@@ -36,6 +36,7 @@
 #include "gamepad.h"
 #include "inputs.h"
 #include "options.h"
+#include "net_board.h"
 #include "ppc_rt.h"
 #include "rom_zip.h"
 #include "runtime.h"
@@ -315,9 +316,10 @@ void console_prompt() {
 static void dayto2pe_single_cabinet() {
     constexpr int kLinkId = 0x12;
     int link = dayto2pe_eeprom_setting(kLinkId);
-    if (link <= 0) return;
-    printf("[eeprom] LINK ID was %d: set to SINGLE (no network board)\n", link);
-    dayto2pe_eeprom_set(kLinkId, 0);
+    int want = net_board_link_id();   // MASTER or SLAVE with --link
+    if (link < 0 || link == want) return;
+    printf("[eeprom] LINK ID was %d: set to %d\n", link, want);
+    dayto2pe_eeprom_set(kLinkId, uint8_t(want));
 }
 
 // The menu's copy of Daytona USA 2's operator settings, from the EEPROM of
@@ -487,6 +489,16 @@ int main(int argc, char** argv) {
     g_ram = static_cast<uint8_t*>(calloc(RAM_SIZE + 8, 1));
     CreateDirectoryA("save", nullptr);
     CreateDirectoryA("out", nullptr);   // dumps, screenshots, out/missing_<set>.txt
+    if (!g_opt.link.empty()) {   // linked cabinets (net_board.h)
+        LinkConfig link;
+        link.port = g_opt.link_port;
+        if (g_opt.link.rfind("host", 0) == 0) {
+            link.host = true;
+            if (g_opt.link.size() > 5 && g_opt.link[4] == ':') link.nodes = atoi(g_opt.link.c_str() + 5);
+        } else
+            link.address = g_opt.link;
+        net_board_start(link);
+    }
     g_eeprom.load("save/eeprom_" D2_SET ".bin", false);   // each set its own (game_set.h)
     backup_ram_load();
     dayto2pe_single_cabinet();
@@ -1856,6 +1868,7 @@ int main(int argc, char** argv) {
     renderer.shutdown();
     presenter.shutdown();
     g_pads.shutdown();
+    net_board_stop();   // the other cabinets hear that this one left
     if (!switch_to.empty()) start_other_game(switch_to, true);   // (returns only if it failed)
     console_prompt();
     ExitProcess(0);

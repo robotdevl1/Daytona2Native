@@ -96,9 +96,22 @@ brings back that game's defaults). The
 game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
 `--no-menu` starts the game straight away, as before.
 
-A PC has no network board, so the game is always a single cabinet: LINK ID
-is kept at SINGLE, from the first start (no NETWORK BOARD NOT PRESENT), and
+A PC has no network board, so the game is a single cabinet: LINK ID is
+kept at SINGLE, from the first start (no NETWORK BOARD NOT PRESENT), and
 put back if it is changed in the TEST menu.
+
+**Linked play (work in progress).** Two or more PCs on the same network
+can race each other, as linked cabinets do in the arcade. On one PC start
+the game with `--link host` (or `--link host:3` for three PCs in all, up to
+8); on each of the others with `--link ADDRESS`, the first PC's address
+(`--link-port` if port 7700 is taken; it must be open on the first PC). All
+must run the same game. Each shows THIS IS MASTER CONTROLLER or THIS IS
+SLAVE MACHINE, then the linked attract (UP TO 2 PLAYERS MAY RACE AT ONCE);
+players who press START together race each other. LINK ID and CAR NUMBER
+are set for you while linked (your EEPROM keeps SINGLE). For now: the
+command line only; tried with two copies on one PC, not yet between two
+PCs; a fast local network is needed (each picture waits for the others),
+and pausing one game holds up the others.
 
 **Menu art.** For now a drawn placeholder: the backdrop and the title in
 letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with

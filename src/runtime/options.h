@@ -20,6 +20,8 @@ struct Options {
     bool menu = true;                // the main menu and save/settings.ini; off in test runs
     bool play = false;               // --play: the menu chooses PLAY at once (the GAME choice, app.cpp)
     bool show_boot = false;          // --boot: the power-on screens before the SEGA logo
+    std::string link;                // --link host[:N] | ADDRESS: linked cabinets (net_board.h); empty: a single cabinet
+    int link_port = 7700;            // --link-port
     int difficulty = -1;             // --difficulty: the game's number (0 normal, 1 hard, 2 very hard,
                                      // 3 very easy, 4 easy) held in the operator settings; -1: as the EEPROM says
     // Picture

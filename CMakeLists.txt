@@ -225,6 +225,7 @@ add_executable(Daytona2 WIN32
     src/runtime/jtag.cpp
     src/runtime/crypt5881.cpp
     src/runtime/drive_board.cpp
+    src/runtime/net_board.cpp
     third_party/z80/z80.c
     src/runtime/inputs.cpp
     src/runtime/gamepad.cpp
@@ -316,7 +317,7 @@ target_include_directories(Daytona2 PRIVATE ${ICONS_DIR})
 # volk loads vulkan-1.dll (libvulkan.so.1) at runtime: the SDK is not needed
 if(WIN32)
     target_compile_definitions(Daytona2 PRIVATE VK_NO_PROTOTYPES VK_USE_PLATFORM_WIN32_KHR)
-    target_link_libraries(Daytona2 PRIVATE SDL3::SDL3-static winmm ole32 oleaut32 windowscodecs mfplat mfuuid gdi32 dwmapi shell32 winhttp
+    target_link_libraries(Daytona2 PRIVATE SDL3::SDL3-static winmm ole32 oleaut32 windowscodecs mfplat mfuuid gdi32 dwmapi shell32 winhttp ws2_32
         ${DLSS_LIB})
 else()
     target_compile_definitions(Daytona2 PRIVATE VK_NO_PROTOTYPES)

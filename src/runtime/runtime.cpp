@@ -36,6 +36,7 @@
 #include "stats.h"
 #include "options.h"
 #include "game_set.h"
+#include "net_board.h"
 
 extern Options g_opt;   // app.cpp: command line and menu settings (DIFFICULTY)
 
@@ -413,9 +414,10 @@ uint8_t dev_read8(uint32_t a) {
         uint8_t v;
         if (g_scsi.read8(a & 0xFF, v)) return v;
     }
-    // Network (link) board at 0xC0000000 (Sega Rally 2 can link cabinets): none
-    // here. Read as open bus, the game skips it; read back as RAM it uploads its
-    // program to the board and waits forever at 0x00079424 for it to start
+    // Network (link) board at 0xC0000000: with --link, net_board.cpp (the
+    // accesses go there from rt_rd*_slow / rt_wr*_slow). Without it, none: read
+    // as open bus, the game skips it (Sega Rally 2, read back as RAM, uploads
+    // its program to the board and waits forever at 0x00079424 for it to start)
     if ((a >> 20) == 0xC00) return 0xFF;
     return *dev_ptr(a);
 }
@@ -808,21 +810,24 @@ DWORD WINAPI game_thread(LPVOID) {
 // ---- Slow memory: CROM, banks and devices ----
 uint8_t rt_rd8_slow(uint32_t a) {
     if (auto p = rom_ptr(a)) return *p;
-    uint8_t v = dev_read8(a);
+    uint8_t v = net_board_attached() && net_board_address(a) ? net_board_read8(a) : dev_read8(a);
     note(a, false, v);
     if (g_diff_active) g_diff_mmio.insert(g_diff_mmio.end(), {a, 1u, v});
     return v;
 }
 uint16_t rt_rd16_slow(uint32_t a) {
     if (auto p = rom_ptr(a)) return uint16_t(p[0] << 8 | p[1]);
-    uint16_t v = uint16_t(dev_read8(a) << 8 | dev_read8(a + 1));
+    uint16_t v = net_board_attached() && net_board_address(a) ? net_board_read16(a)
+                                                              : uint16_t(dev_read8(a) << 8 | dev_read8(a + 1));
     note(a, false, v);
     if (g_diff_active) g_diff_mmio.insert(g_diff_mmio.end(), {a, 2u, v});
     return v;
 }
 uint32_t rt_rd32_slow(uint32_t a) {
     if (auto p = rom_ptr(a)) return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3];
-    uint32_t v = uint32_t(dev_read8(a)) << 24 | dev_read8(a + 1) << 16 | dev_read8(a + 2) << 8 | dev_read8(a + 3);
+    uint32_t v = net_board_attached() && net_board_address(a)
+                     ? net_board_read32(a)
+                     : uint32_t(dev_read8(a)) << 24 | dev_read8(a + 1) << 16 | dev_read8(a + 2) << 8 | dev_read8(a + 3);
     note(a, false, v);
     if (g_diff_active) g_diff_mmio.insert(g_diff_mmio.end(), {a, 4u, v});
     return v;
@@ -862,11 +867,18 @@ static void watch_write(uint32_t a, uint32_t v, int bytes) {
     printf("\n");
 }
 
-void rt_wr8_slow(uint32_t a, uint8_t v) { watch_write(a, v, 1); check_wild_write(a, v); note(a, true, v); dev_write8(a, v); }
+void rt_wr8_slow(uint32_t a, uint8_t v) {
+    watch_write(a, v, 1);
+    check_wild_write(a, v);
+    note(a, true, v);
+    if (net_board_attached() && net_board_address(a)) return net_board_write8(a, v);
+    dev_write8(a, v);
+}
 void rt_wr16_slow(uint32_t a, uint16_t v) {
     watch_write(a, v, 2);
     check_wild_write(a, v);
     note(a, true, v);
+    if (net_board_attached() && net_board_address(a)) return net_board_write16(a, v);
     dev_write8(a, uint8_t(v >> 8));
     dev_write8(a + 1, uint8_t(v));
 }
@@ -874,6 +886,7 @@ void rt_wr32_slow(uint32_t a, uint32_t v) {
     watch_write(a, v, 4);
     check_wild_write(a, v);
     note(a, true, v);
+    if (net_board_attached() && net_board_address(a)) return net_board_write32(a, v);
     for (int i = 0; i < 4; i++) dev_write8(a + i, uint8_t(v >> (24 - 8 * i)));
 }
 
@@ -1073,7 +1086,8 @@ bool d2_eeprom_valid(const Eeprom93C46& e) {
     return true;
 }
 
-// A PC has no network board: LINK ID stays SINGLE. The start-up check
+// A PC has no network board: LINK ID stays SINGLE (with --link, MASTER or
+// SLAVE as the link says: net_board_link_id()). The start-up check
 // (app.cpp) covers an EEPROM the game has written before. On the first run
 // the EEPROM is blank: the game writes its defaults (LINK ID MASTER) at about
 // frame 100, shows them, finds no network board at about frame 600 and
@@ -1082,15 +1096,28 @@ bool d2_eeprom_valid(const Eeprom93C46& e) {
 // from DAYTO2PE_SETTINGS) are set too, before its network check reads them.
 // LINK ID MASTER or SLAVE chosen in the TEST menu is put back the same way
 void d2_single_cabinet() {
-    constexpr int kLinkId = 0x12;
+    constexpr int kLinkId = 0x12, kCarNumber = 0x13;
+    // Linked, each cabinet needs a CAR NUMBER of its own (or ERROR: MULTIPLE
+    // CAR_NUMBER): the link's numbering, in the game's RAM only (the EEPROM
+    // keeps the player's own for single play)
+    if (int car = net_board_cabinet(); car >= 0)
+        for (uint32_t copy : {0u, uint32_t(kD2Size)}) {
+            uint32_t a = DAYTO2PE_SETTINGS + copy + kCarNumber;
+            if (rd8(a) != uint8_t(car)) {
+                if (copy == 0) printf("[link] CAR NUMBER %d (frame %llu)\n", car + 1, (unsigned long long)g_frame);
+                wr8(a, uint8_t(car));
+            }
+        }
     int link = dayto2pe_eeprom_setting(kLinkId);
-    if (link <= 0) return;
-    dayto2pe_eeprom_set(kLinkId, 0);
+    int want = net_board_link_id();
+    if (link < 0 || link == want) return;
+    dayto2pe_eeprom_set(kLinkId, uint8_t(want));
     for (uint32_t copy : {0u, uint32_t(kD2Size)}) {
         uint32_t a = DAYTO2PE_SETTINGS + copy + kLinkId;
-        if (rd8(a) == uint8_t(link)) wr8(a, 0);
+        if (rd8(a) == uint8_t(link)) wr8(a, uint8_t(want));
     }
-    printf("[eeprom] LINK ID was %d: set to SINGLE (no network board), frame %llu\n", link,
+    printf("[eeprom] LINK ID was %d: set to %d (%s), frame %llu\n", link, want,
+           want == 0 ? "SINGLE, no network board" : want == 1 ? "MASTER, --link" : "SLAVE, --link",
            (unsigned long long)g_frame);
 }
 
@@ -1265,6 +1292,7 @@ ULONGLONG g_boot_ms = GetTickCount64();
     stats_save();   // runs that end here (--frames, --headless) keep what they counted
     fflush(stdout);
     g_audio.stop();
+    net_board_stop();
     console_prompt();
     ExitProcess(code);
 }
@@ -1504,6 +1532,7 @@ void rt_event(Ctx& c) {
         case 0: {   // start of VBlank: new frame
             g_drive.set_stick(uint8_t(g_inputs.steer), 0x80);
             g_drive.run_frame();
+            net_board_frame(g_frame);   // linked cabinets (--link): the blocks go round
             ffb_frame();
             g_frame++;
             g_frame_start = g_next_phase;

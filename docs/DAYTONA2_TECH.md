@@ -43,6 +43,10 @@ menu) and the pause menu in a race (2026-11-20; the banners checked in
 captures, START not yet with a real pad). In a race the HUD spreads to the
 sides of a wide window (2026-11-20; checked in captures of both games).
 
+Linked cabinets work (2026-11-22, `--link`; The network board): two copies
+of either game on one PC linked, the attract and the selects together and
+a race of two. Between two PCs: not tried yet.
+
 ## Build
 
 - Two ROM sets, one program each (`src/runtime/game_set.h`): `dayto2pe`
@@ -170,8 +174,75 @@ operator would set it in the TEST menu, in two places:
   behind has a valid CRC, both copies at SINGLE, and the next start needs
   no change (the game writes the whole EEPROM within one frame).
 - LINK ID MASTER or SLAVE chosen in the TEST menu is put back to SINGLE the
-  same way. Linking two PCs would need the network board emulated (Open
-  issues).
+  same way. With `--link` the same two places set it to MASTER (`--link
+  host`) or SLAVE (`--link ADDRESS`) instead (`net_board_link_id()`).
+
+**Linked cabinets (`--link`, 2026-11-22).** `net_board.cpp` gives the game
+a network board, and two copies of the game race each other through the
+game's own link code: checked on this PC with two copies (the second in a
+folder of its own, Testing), in both games, through the attract (UP TO 2
+PLAYERS MAY RACE AT ONCE, THIS SEAT IS AVAILABLE FOR PLAY), the selects
+together, and a race of two with each car on the other's screen and map.
+Written from the game's code and Supermodel's description of the board's
+behaviour (`Src/Model3/SimNetBoard.cpp`, a simulation of the board's
+68000; GPL, so not copied: this port is MIT); the link between the PCs is
+this port's own.
+
+The board on the bus (`0xC0000000`-`0xC003FFFF`; the game's accesses are
+32-bit, mostly `lwbrx`/`stwbrx`):
+
+| Address | What |
+|---|---|
+| `0xC0000000`-`0xC000FFFF` | shared memory, two 64 KB banks: the game sees one while the board fills the other, swapped every frame. The game's byte A is the board's byte A ^ 2 (the 68000's halves) |
+| `0xC0010000` | register 0x00: the interrupt acknowledge (bit 0 set by the board for each command; the game clears it) |
+| `0xC0010110`, `0xC0010114` | registers 0x88 and 0x8A: status words (below) |
+| `0xC0010180` | register 0xC0: the 68000 running (0 stops and resets it) |
+| `0xC0020000`.. | the board's program memory, one 16-bit word in each 32-bit word (the value in its first two bytes, low byte first): the game uploads the program from `0xFFFF8000` at boot (`0x4820`), and its link settings at `0xC0020800`/`804`/`808`: 0 master or 1 slave (from LINK ID's table at `0xE3680`: SINGLE 0, MASTER 0, SLAVE 1, LIVE 1), the shared area's size and a cabinet's block size (`0x12DA4`; for the link, up to 0x12 + 1 cabinets of 0x350 bytes) |
+
+The game's side, in Power Edition (BOTE's is the same board):
+
+- Board present (`0x479C`, at boot): a word of shared memory written and
+  read back (`0x55555555`, `0xAAAAAAAA`). Open bus fails it, and with LINK
+  ID SINGLE the game never looks again (`0x737B90` the LINK ID in RAM).
+- The self test (`0x18714`): commands through register 0x88 (`0x186D0`:
+  the command `<< 12 | 0x8000`, wait for the acknowledge, then for 0x8000
+  to clear; the low 12 bits left are the result, 0 good) and a 64 KB test
+  of the shared memory (`0x12EE4`); then command 7 (`0xF000`) starts the
+  link.
+- The wait (`0x93EC4`, a loop a frame): status 0x88's low byte must change
+  every frame (still for 0x1C frames: a dead board), until 0x8A says
+  linked (bits 13-15 = 1). Then 0x8A's low 5 bits are this cabinet's
+  number + 1 (`0x10062B`), the next 5 the number of cabinets
+  (`0x10062A`); more than 0x12: OVER 18 NODES ERROR; bit 11: NO CARRIER!
+  CHECK NETWORK CABLE. It then waits 0x11D frames more (the screen says
+  THIS IS MASTER CONTROLLER / SLAVE MACHINE).
+- Racing: each cabinet writes its block at `0xC0000100` and finds the
+  others' after it, the k-th block being the cabinet k places before it on
+  the ring (the last, its own coming back).
+- Each linked cabinet needs a CAR NUMBER of its own (the block's 0x13, 0 =
+  car 1; ERROR: MULTIPLE CAR_NUMBER (1) otherwise, seen the first time).
+  The runtime sets it to the link's numbering (the master 1) in the two RAM
+  copies only, so the EEPROM keeps the player's own.
+
+The board (`net_board.cpp`), once the game has started it: command 7
+acknowledged, every command answering 0; while waiting, 0x88 counts up
+every frame; with all the cabinets in, 0x8A = `0x2021 + (n - 1) * 0x20 +
+index` and the header words at the start of the shared memory as
+Supermodel's simulation writes them. Then every frame: its counter at 6,
+its block sent, the others' received into the blocks after it, the banks
+swapped. A link that fails sets 0x8A to 0x40 (the game's link broken); the
+game then races on alone (seen: the other copy stopped mid-race).
+
+The link between the PCs (TCP, port 7700, `--link-port`): a star, not the
+cabinets' ring. The master (`--link host[:N]`, N cabinets in all, 2 by
+default, up to 8 here) listens; the others (`--link ADDRESS`) connect, and
+once their game has started the link send HELO (a version, the game set,
+so PE and BOTE never meet). With all N in, the master numbers them in the
+order they came (WELC). Every frame each sends its block (DATA) and waits
+for the master's RING: for each cabinet the blocks in its ring order. So
+the game frames go in step: a copy waits for the others (one round trip a
+frame), which on a LAN is well under a millisecond but over the internet
+would slow the whole game down (Next).
 
 ### The black screen after the boot
 
@@ -841,6 +912,9 @@ What is known of the program, for finding things again:
 | `0x737C60` | not 0 during a player's race (5 in PE), not in the attract demo (`d2_in_race`); BOTE `0x1054C9` |
 | `0x514F0`.. | counts `0x737C60` up at the race's load (BOTE `0x50B78`) |
 | `0x4FF80` | a race's reset: clears `0x737C60` and its neighbours at RESULTS (BOTE store at `0x4F7B0`) |
+| `0x12DA4`-`0x12F60` | the network board's routines: settings, start/stop (`0x12E60`/`0x12E68`), status (`0x12E7C`/`0x12E88`), command acknowledge (`0x12EC8`), shared memory test (`0x12EE4`) |
+| `0x18714`, `0x93DB8` | the board's self test; the link's start and wait (LINK ID not SINGLE) |
+| `0x737B90` | LINK ID in RAM; `0x10062A`/`0x10062B` the cabinets linked and this one's number (each + 1) |
 | 2D layer A' (1), rows 224-279 | ROLLING START!!: picture in plane columns 0-457, moved by line scroll, its copy hidden by the mask |
 
 
@@ -919,6 +993,16 @@ At run time:
   Unicorn's PowerPC; it works on Daytona too.
 
 ## Testing
+
+- **Two linked copies on one PC** (`--link`): the second copy needs its
+  own `save/` (both write the EEPROM and the backup RAM). Make a folder with
+  links to the project's `data`, `res`, `textures` and `third_party`, a
+  `save/` copied from the project's and an `out/`; start the master in the
+  project's folder and the other in that folder, both with `--data
+  data/dayto2pe` (with `--data` the program stays in the current folder):
+  `--link host` and `--link 127.0.0.1`. The same `--auto` race recipe on
+  both from frame 1500 (`coin@1500,start@1600,start@1900,start@2200,
+  start@2500,gas+@2800`) gives a race of two at about frame 3850.
 
 - **Captures need a window**: `--headless` never renders. Use
   `./Daytona2PE --no-menu --rt off --no-gi --msaa 1 --auto ... --shot N`
@@ -1032,16 +1116,28 @@ At run time:
 - The laptop's iGPU draws about 15 images a second in a race with the
   default 4x MSAA at 1368x770 (GPU 55 ms an image): MSAA off, or a lighter
   default for small GPUs, is worth looking at.
-- No network board: two cabinets (two PCs) cannot be linked. LINK ID is
-  kept at SINGLE (The network board). Linking would need the board
-  emulated over the network (Supermodel has a network board emulation to
-  look at).
+- Linked play (`--link`, The network board) is tried only on one PC with
+  two copies so far, and only from the command line (no menu entry yet).
+  Not tried: more than two cabinets, the pause menu while linked (it stops
+  that copy's game, so the others wait for it; after 30 s they take the
+  link as broken), a cabinet leaving at the selects, starting again after
+  the link broke (the board stays broken until the game restarts it), and
+  the Windows sockets (the code is there, not built).
 - The sun clamp is set per game, not decoded from the JTAG mode word.
 - Daytona's ROM is not read from the zip directly (`rom_zip.cpp`, `--rom`,
   still knows only Sega Rally 2's layout): `build.sh` extracts it to `data/<set>/`.
 
 ## Next
 
+- Linked play over a LAN between two PCs (the laptop and the Bazzite PC):
+  `./Daytona2PE --link host` on one, `--link ADDRESS` on the other. Then
+  the internet: every frame waits for a round trip, so 30 ms of ping would
+  slow the game to about 30 frames a second. To try: the blocks sent a few
+  frames ahead (the game would see the others' blocks that many frames
+  late, as it already sees them one frame late), keeping the frames in step
+  without waiting for each round trip; whether the game's car positions and
+  its own sync tolerate the delay is the question. Also a menu entry (HOST
+  / JOIN) and how a player finds the host's address.
 - Ready for the user to test (2026-11-21, third build): both programs and
   the Bazzite package with the cars kept in the window's sides (The cars at
   the window's sides). The second build (the attract's burning car steady,
