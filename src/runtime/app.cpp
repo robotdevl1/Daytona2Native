@@ -404,8 +404,10 @@ int main(int argc, char** argv) {
         if (strcmp(argv[i], "--aa") == 0 || strcmp(argv[i], "--msaa") == 0) aa_auto = false;
     // The game last played opens, whichever program was started (a desktop
     // launcher for either): the other one's, if it is built, in place of this
-    // one. Not with --play (that one was chosen in the menu just now)
-    if (g_opt.menu && !g_opt.play && ini.game == GAME_SETS[1 - this_game()].set) {
+    // one. Not with --play (that one was chosen in the menu just now), nor
+    // with --link (the program named is the game to link: the hand-over would
+    // drop the option)
+    if (g_opt.menu && !g_opt.play && g_opt.link.empty() && ini.game == GAME_SETS[1 - this_game()].set) {
         std::string other = other_game_program();
         if (!other.empty()) start_other_game(other, false);   // (returns only if it failed: this one, then)
     }

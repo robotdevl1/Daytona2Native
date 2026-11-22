@@ -105,7 +105,10 @@ can race each other, as linked cabinets do in the arcade. On one PC start
 the game with `--link host` (or `--link host:3` for three PCs in all, up to
 8); on each of the others with `--link ADDRESS`, the first PC's address
 (`--link-port` if port 7700 is taken; it must be open on the first PC). All
-must run the same game. Each shows THIS IS MASTER CONTROLLER or THIS IS
+must run the same game: with `--link` the program started is the one that
+runs (`./Daytona2PE` or `./Daytona2BOTE`, or `daytona-usa-2.sh` in the
+Bazzite package, which starts Power Edition's), whichever game was last
+played. Each shows THIS IS MASTER CONTROLLER or THIS IS
 SLAVE MACHINE, then the linked attract (UP TO 2 PLAYERS MAY RACE AT ONCE);
 players who press START together race each other. LINK ID and CAR NUMBER
 are set for you while linked (your EEPROM keeps SINGLE). For now: the
