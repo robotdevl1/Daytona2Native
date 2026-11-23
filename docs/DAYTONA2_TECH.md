@@ -46,9 +46,11 @@ sides of a wide window (2026-11-20; checked in captures of both games).
 Under way on the branch `bote-course-in-pe` (2026-11-23): Battle on the
 Edge's dome (its BEGINNER course, the only course PE lacks) inside Power
 Edition ([DOME_PLAN.md](DOME_PLAN.md)). A proof of concept (`LW_DOME=1`)
-draws the dome's scenery in PE's race with PE's car and HUD; its animated
-objects (the roof, the waterfalls, the course map) are still missing (The
-courses of the two games, the proof of concept). The
+draws the dome in PE's race with PE's car and HUD: its scenery, roof,
+billboards, waterfalls and course map (BOTE's object code moved into PE's
+program, tools/transplant.py); the rock behind the waterfalls and some
+roof pieces are still missing (The courses of the two games, the proof of
+concept). The
 GAME tab setting and the VIEW toggle on the course select work, hidden
 until the dome draws right; normal play is unchanged.
 
@@ -1154,6 +1156,61 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    flagged 0x4000 as relative to `[0x735048]`; PE's `fn_0000F574` has no
    such flag (absolute numbers only). PE's own BEGINNER list is "include
    `0xEEC58`" (25 records: `0x57F20` x20, `0x58330` x4, `0x581A4`).
+7b. *The objects moved over (2026-11-23, `tools/transplant.py`).* BOTE's
+   object code is moved into PE's program: the functions BOTE's 13
+   dome-only kinds reach that PE lacks (99, 21 KB, at RAM `0x240000`; the
+   five kinds PE has, the pit area's and the like, come from PE's own
+   shared list, included first), relocated with an address map learnt from
+   the functions both programs share (868 exact under a normalization
+   that ignores addresses and lis values, more aligned in near matches:
+   about 3900 addresses); code PE has elsewhere found by 8 normalized
+   instructions; BOTE's program data (`0xA0000` on) mirrored whole after
+   the code, with the pointers in what the moved code reaches made PE's
+   (tables are not cut apart: an early version split a 9-entry table and an
+   object looped for ever); code named only in data (tables of steps) moved
+   too, the build repeating until nothing new is needed; BOTE's ROM data
+   past the program copied (a 2D picture table at `0xFFF20010`); BOTE
+   variables PE dropped get a word of their own (`[0x735048]`, the base of
+   node numbers flagged 0x4000: 4597; the learnt map had sent it to an
+   unrelated PE variable, and the roof stayed invisible until it was
+   fixed). PE's `-2` in an object list ("include `0xEEC58`") is one word:
+   its `-3` comes back 4 bytes on (a list with a 0x20-byte -2 record had
+   the next records read a word off, and a data word called as a step).
+   The output, `data/dayto2pe/dome_transplant.bin` (from the user's ROMs),
+   goes into the RAM image before the translation (games.py, its entry
+   points with the extra entries) and into RAM at the dome's load
+   (dome.cpp); the dome's object list replaces descriptor word 4.
+   `build/transplant_map.txt`: every function, data block and address
+   mapped. Result: the dome's roof, the HORNET billboard and advertising
+   boards, the waterfalls with their pool, and BOTE's course map.
+7c. *The course's texture animation.* The animated textures (the water's
+   frames: 128x128 into texture page 1 at 0,0 through the texture port)
+   come from a table copied at boot from the banked file into RAM (PE
+   `0x55F000` from `0x17FF000`; BOTE `0x63F000` from `0x1FFF000`, by the
+   code at `0x4ACC`): ten lists of [VROM source, header, size], then the
+   animated frames; a task (PE `fn_0004E768`, steps `0x4E854`/`0x4E8AC`;
+   BOTE `fn_0004E2B0`, steps `0x4E358`/`0x4E3B0`) queues them by course
+   (`fn_0004E3E0`, uploads `fn_0004EC24` / PE `0x4F6A0`, the kernel's
+   `fn_0001150C`). The dome: PE's task start **redirected** to BOTE's moved
+   one (`tools/recomp.py` entry_hooks: games.py makes `if (rt_dome_on())
+   { fn_<moved>(c); return; }` at the start of PE's function) and PE's
+   table in RAM swapped for BOTE's while the dome is on (PE's uploader is
+   the same code and reads it). The port then gets BOTE's frames
+   (`0x4E7FC0`, `0x4E5516`...). Tried and wrong: redirecting PE's group
+   set-up `fn_0003DCA4` to BOTE's `fn_0003D764` (PE's HUD dial and map
+   vanish: it sets up their viewports too).
+7d. *Still missing (2026-11-23):* the rock behind and between the
+   waterfalls (blue there) and some roof pieces: 892 dome-only models BOTE
+   draws that PE does not, mostly through the roof object's
+   `fn_00055F0C`, which walks a table at `0xC1FFC` of (node, test) pairs
+   (absolute and 0x4000-flagged node numbers), keeps those its test
+   (`fn_00052D38`/`fn_00052D60`) passes in a buffer at `0x115000` and
+   draws them with `fn_0000C668`. Traced at the same stretch, BOTE's call
+   has 0x51 numbers like `0x16EE 0x16F0 0x16EF`, PE's moved copy 0x55 like
+   `0x4032 0x4033 0x4025`, from the same table (identical in BOTE's RAM
+   and ROM): where BOTE's numbers come from is the next lead. Also
+   nodes 1080-1120 of BOTE's resident part (dome scenery, culling
+   `0x969CC`-`0x98FB0`) are drawn in BOTE and never reached in PE.
 8. Also per course and visual: `fn_0008F5E4` loads 8 floats by course from
    `0xE31A4` (PE; the light or fog) into `fn_0000E34C`.
 
@@ -1309,6 +1366,11 @@ At run time:
   course object list at LIST whose first step is one of F1... get the step
   END (BOTE: `LW_OBJ_KILL=BA8DC,52D04,55CB0` takes away the dome's roof):
   what each kind of object draws.
+- `tools/recomp.py` entry_hooks (games.py `entry_hooks`, a dict or a
+  function giving one): C++ at a function's start, before its first
+  instruction (the dome's redirects).
+- `build/transplant_map.txt` (tools/transplant.py build): each moved
+  function's new address, each data block copied and each address mapped.
 - `tools/match_functions.py SET_A SET_B ADDR...`: a function of one program
   matched in the other (instructions compared with addresses left out).
 - `tools/dome_pages.py`: `res/dome/pages.txt`, the pages of BOTE's ROMs
@@ -1522,13 +1584,13 @@ At run time:
   2026-11-23): Battle on the Edge's BEGINNER course in Daytona2PE, so that
   Daytona2BOTE can go. The plan and its phases: [DOME_PLAN.md](DOME_PLAN.md);
   the findings: The courses of the two games. The dome's scenery is drawn
-  (2026-11-23). Next step: the dome's objects (item 7: the roof, the HORNET
-  billboard and fences at the start, the waterfalls, the course map): BOTE's
-  object code moved into PE's program (functions PE has: its own; those it
-  lacks: BOTE's code with its addresses mapped to PE's, placed in free RAM
-  before the translation), then the per-course light (`0xE31A4`), the
-  notice's look (it borrows the achievement toast: "ACHIEVEMENT UNLOCKED",
-  and queues), and the setting offered.
+  (2026-11-23), and its objects (the roof, billboards, waterfalls, course
+  map) through tools/transplant.py. Next step: the rock behind the
+  waterfalls and the missing roof pieces (item 7d: the roof object's
+  `fn_00055F0C` draws other node numbers in PE than in BOTE); then a whole
+  race and the other cars, the per-course light (`0xE31A4`), the notice's
+  look (it borrows the achievement toast: "ACHIEVEMENT UNLOCKED", and
+  queues), and the setting offered.
   Background (2026-11-19): BOTE has the same boards and chip map (CROM 4x2
   MB, VROM 16x4 MB, the same DSB and drive programs), but its banked CROM is
   8 chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit

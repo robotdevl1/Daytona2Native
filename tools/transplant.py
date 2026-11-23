@@ -39,6 +39,10 @@ DOME_VARS_AT = FREE_END - 0x100
 # BEGINNER its step 0x4E3B0 fills the texture-port queue with the dome's
 # animated textures, the waterfalls' among them, from BOTE's tables)
 REDIRECTS = {0x4E768: 0x4E2B0}
+# BOTE's node-list readers (node number -> culling address through its list
+# at 0x7203F0): always moved, so that BOTE's numbers read the dome's part of
+# PE's list (PE's copies of the same code read PE's list from entry 0)
+LIST_READERS = {0xC61C, 0xC668, 0xC744, 0xC8DC, 0x10D64, 0x11070, 0x11138}
 # BOTE's texture-animation table in RAM at 0x63F000 (10 lists of [VROM
 # source, header, size] each ending in -1, then the animated textures'
 # frames), copied there at boot from its banked file at 0x1FFF000 (the code
@@ -270,7 +274,7 @@ def closure(P):
         f = todo.pop()
         if f in moved or f >= PROGRAM:
             continue
-        if f in P.exact and f not in REDIRECTS.values():
+        if f in P.exact and f not in REDIRECTS.values() and f not in LIST_READERS:
             used_pe.add(f)
             continue
         if f not in P.fb:
@@ -331,7 +335,7 @@ def build():
         extra_todo = list(need)
         while extra_todo:   # with what they reach
             f = extra_todo.pop()
-            if f in moved or f in P.exact or f not in P.fb:
+            if f in moved or (f in P.exact and f not in LIST_READERS) or f not in P.fb:
                 continue
             moved.add(f)
             for (_, _, kind, t) in addresses(P.bote, f, P.fb[f]):
@@ -414,6 +418,9 @@ def build_once(P, moved):
     def code_address(t):
         if t in new:
             return new[t]
+        if t in LIST_READERS:
+            need.add(t)
+            return None
         o = owner(P, t)
         if o in new:
             return new[o] + (t - o)

@@ -81,18 +81,18 @@ another course, `src/runtime/dome.cpp` makes PE see BOTE's dome:
    texture FIFO once the race is on, and **the stream's group mask** set to
    BOTE's (group 0 never drawn).
 
-Where it stands (2026-11-23): the dome's scenery is drawn in PE's race
-with PE's car and HUD. Missing: the dome's objects (the roof, the HORNET
-billboard and fences at the start, the waterfalls, the course map). To do,
-in order:
+7. **The dome's objects** (done 2026-11-23): BOTE's object code moved into
+   PE's program by `tools/transplant.py` (run by `build.sh` when BOTE's ROM
+   is there); a redirect (an entry hook) runs BOTE's texture-animation task
+   in place of PE's, and PE's texture-animation table holds BOTE's.
 
-- the dome's objects (119 records of 18 kinds): 11 kinds have a copy in
-  PE (`tools/match_functions.py`), 7 do not (the roof's among them). The
-  way: move BOTE's object code into PE's program: where PE has the
-  function, its own; where not, BOTE's code with its calls and addresses
-  mapped to PE's (the map learnt from the functions the two programs
-  share), placed in free RAM before the translation, its data copied too;
-  then BOTE's records (with node numbers in PE's list) as the course's list;
+Where it stands (2026-11-23): the dome is drawn in PE's race with PE's car
+and HUD: scenery, roof, billboards, waterfalls, BOTE's course map. Missing:
+the rock behind and between the waterfalls and some roof pieces (DAYTONA2_TECH.md,
+item 7d). To do, in order:
+
+- the rock behind the waterfalls and the roof pieces (the roof object's
+  `fn_00055F0C` gives other node numbers in PE than in BOTE);
 - per-course visual values (`0xE31A4`, the light or fog) and anything else
   `course == 1` tests do for the outdoor course;
 - then the plan's checks: a whole race, other cars than the default, the
@@ -187,3 +187,7 @@ right and the user agrees:
 - 2026-11-23: step 1 done: the course's textures and the stream's group
   mask; the dome's scenery drawn. The objects mapped (`LW_OBJ_KILL`,
   `tools/match_functions.py`): the roof is one.
+- 2026-11-23: the objects moved (`tools/transplant.py`, entry hooks for
+  redirects, the texture-animation table): roof, billboards, waterfalls,
+  course map drawn; two laps with no fault. Left: the rock behind the
+  waterfalls, some roof pieces.
