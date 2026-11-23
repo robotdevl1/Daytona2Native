@@ -1712,6 +1712,17 @@ At run time:
 
 ## Next
 
+- **The dome's blue triangles** (reported 2026-11-23 on the Bazzite PC:
+  blue triangles on the road near the car just after the start, gone soon
+  after and not back; what was tried: The dome in Power Edition, 7f, "Blue
+  patches in the race"). Not seen here on the open road, only twice in
+  about ten scripted runs, scraping the wall by the FOREST DOME lettering.
+  To do: on the Bazzite PC (a new package, `tools/build_bazzite.sh`), race
+  the dome and press **F12** while the triangles show; it saves
+  `out/capture.bmp` and `out/scene.txt` in the game's folder (the scene with
+  each viewport's spotlight since 2026-11-23). From those: the triangles'
+  viewport, model addresses (`LW_MODEL_LOG` here for the same stretch),
+  textures and colours, against an outdoor race.
 - Linked play between the laptop (on mains power) and the Bazzite PC
   again, with SETS: both on the new build (link version 2), the second
   START during WAITING FOR YOUR ENTRY!. If they still race apart, both
