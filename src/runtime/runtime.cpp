@@ -368,11 +368,8 @@ static uint8_t rtc_read(uint32_t a) {
 // 16-bit word, big-endian, every 4 bytes), the start address at 0x10 and the
 // sequence key at 0x18 (byte-reversed), then reads the stream at 0x1C. It
 // checks what comes back every frame and stops when it is wrong
-// The chip's key (MAME): Power Edition 0x29222CC4, Battle on the Edge
-// 0x29250E16 (the set this program is built for, game_set.h)
-static uint32_t crypt_key() {
-    return this_game() == 1 ? 0x29250E16 : 0x29222CC4;
-}
+// The chip's key (MAME): Power Edition's 0x29222CC4
+static uint32_t crypt_key() { return 0x29222CC4; }
 static Crypt5881 g_crypt;
 static uint8_t crypt_read(uint32_t a) {
     static bool init = false;
@@ -1223,25 +1220,10 @@ void d2_set(Eeprom93C46& e, int offset, uint8_t value) {
     e.set_byte(6, uint8_t(crc >> 8));
     e.set_byte(7, uint8_t(crc));
 }
-
-// The other game's EEPROM (save/eeprom_<other set>.bin): its program is not
-// running (the menu's GAME switch ends this one before starting it), so the
-// file is changed directly. Loaded on first use
-Eeprom93C46& other_eeprom() {
-    static Eeprom93C46 e;
-    static bool loaded = false;
-    if (!loaded) {
-        e.load(std::string("save/eeprom_") + GAME_SETS[1 - this_game()].set + ".bin", false);
-        loaded = true;
-    }
-    return e;
-}
 }  // namespace
 
 int dayto2pe_eeprom_setting(int offset) { return d2_setting(g_eeprom, offset); }
 void dayto2pe_eeprom_set(int offset, uint8_t value) { d2_set(g_eeprom, offset, value); }
-int dayto2pe_other_setting(int offset) { return d2_setting(other_eeprom(), offset); }
-void dayto2pe_other_set(int offset, uint8_t value) { d2_set(other_eeprom(), offset, value); }
 
 // The backup RAM: 128 KB at 0xF00C0000-0xF00DFFFF, battery backed on the
 // board (MAME's nvram there). Without it kept, the power-on check reported
@@ -1306,9 +1288,9 @@ void view_frame() {
 }
 
 bool d2_in_race() {
-    // Power Edition: 5 during a player's race, 0 otherwise. Battle on the Edge: counts up during one (0 otherwise)
-    const uint32_t at = this_game() == 0 ? 0x737C60u : 0x1054C9u;
-    return at && g_ram && g_ram[at] != 0;
+    // 5 during a player's race, 0 otherwise (Battle on the Edge's was 0x1054C9, counting up during one)
+    const uint32_t at = 0x737C60u;
+    return g_ram && g_ram[at] != 0;
 }
 
 void dayto2pe_queue_setting(int offset, uint8_t value) {

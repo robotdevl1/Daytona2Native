@@ -206,37 +206,6 @@ void enter_game_folder(int argc, char** argv) {
     if (!ec) printf("Folder: %s\n", exe.c_str());
 }
 
-std::string other_game_program() {
-    std::string exe = exe_folder();
-    if (exe.empty()) return "";
-#ifdef _WIN32
-    std::string path = exe + GAME_SETS[1 - this_game()].program + ".exe";
-#else
-    std::string path = exe + GAME_SETS[1 - this_game()].program;
-#endif
-    return file_exists(path) ? path : "";
-}
-
-void start_other_game(const std::string& program, bool play) {
-    printf("Starting %s\n", program.c_str());
-    fflush(stdout);
-#ifdef _WIN32
-    std::string cmd = "\"" + program + "\"" + (play ? " --play" : "");
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessA(program.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-        ExitProcess(0);
-    }
-#else
-    char* const args[] = {const_cast<char*>(program.c_str()), play ? const_cast<char*>("--play") : nullptr, nullptr};
-    execv(program.c_str(), args);   // the same process (and terminal) from here on
-#endif
-    fprintf(stderr, "Could not start %s\n", program.c_str());
-}
-
 // Loads the ROM from the first of: --rom or SR2_ROM_ZIP (a zip read
 // directly; Sega Rally 2's layout only), --data, data/<set>/ in the current
 // folder or next to the program (what build.sh extracts). If none is there, says

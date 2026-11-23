@@ -63,7 +63,6 @@ struct FrontendSettings {
     bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
     int news_seen = 0;             // the newest news.txt entry the player closed with LATER
     bool dome = false;             // Daytona PE: BEGINNER is raced on Battle on the Edge's dome (runtime dome.h)
-    std::string game;              // Daytona: the set last played (dayto2pe, daytona2), the one either program opens; "" none yet
 
     // save/settings.ini; missing keys keep their current value
     void load(const char* path);
@@ -96,8 +95,7 @@ class Frontend {
 public:
     enum class Screen { None, Splash, Main, Options, Pause, Records, Debug, Play };
     enum class Action { None, StartArcade, Resume, Quit, ToggleFullscreen, SettingsChanged,
-                        QuitToMenu, StartDebug, ArcadeChanged,
-                        SwitchGame };   // PLAY with the other game chosen (GAME): its program instead
+                        QuitToMenu, StartDebug, ArcadeChanged };
 
     bool init(const std::string& font_dir);
     void shutdown();
@@ -132,17 +130,8 @@ public:
     // records or DEBUG, PLAY straight into the game, and its operator
     // settings in the GAME tab (ArcadeChanged when one changes)
     bool daytona = false;
-    // Daytona: the game this program runs (game_set.h: 0 Power Edition, 1
-    // Battle on the Edge), the one chosen on the main menu's GAME row (shown
-    // only when the other's program is built, other_game), and its logo
-    // (<set>_logo.png, else logo.png)
-    int game = 0, game_choice = 0;
-    bool other_game = false;
-    // Each game's operator settings (by game_set.h index): the GAME tab shows
-    // and changes game_choice's. arcade_ready: there are some to change (the
-    // other game's EEPROM file exists: it has been run once)
-    Dayto2Arcade arcade[2];
-    bool arcade_ready[2] = {true, false};
+    // The game's operator settings (its EEPROM): the GAME tab shows and changes them
+    Dayto2Arcade arcade;
     bool dome_available = false;   // Power Edition with Battle on the Edge's ROM: BEGINNER COURSE is offered
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
     bool rt_available = false;   // the GPU can trace rays (RAY TRACING option)
@@ -181,14 +170,14 @@ public:
 
 private:
     enum Id {
-        PLAY, GAME, OPTIONS, QUIT, BACK, RESUME, SETTINGS, QUIT_TO_MENU, TABS,
+        PLAY, OPTIONS, QUIT, BACK, RESUME, SETTINGS, QUIT_TO_MENU, TABS,
         RECORDS, ARCADE, GHOST,   // ARCADE, GHOST: PLAY's page
         DEBUG, DEBUG_COURSE, DEBUG_CAR, DEBUG_GEARS, DEBUG_TIME, DEBUG_GO,
         OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SUN, OPT_SHADOWS, OPT_SOFT, OPT_HDR, OPT_SHARPEN, OPT_HUD, OPT_LIVERIES,
         OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES,
         OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
         // Daytona USA 2's operator settings
-        OPT_D2_GAME, OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
+        OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
         OPT_D2_DOME, OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
     };
     bool shown_for_game(Id id) const;   // the option belongs to the game on (Sega Rally 2's or Daytona's)
@@ -248,23 +237,15 @@ private:
         std::vector<uint32_t> px;   // BGRA, straight alpha
         int w = 0, h = 0;
     };
-    Picture backdrop_, logos_[2], credit_;
-    const Picture& logo() const { return logos_[daytona ? game_choice : 0]; }
-    // The menus' accent colour, the game chosen's: Power Edition blue, Battle
-    // on the Edge (and Sega Rally 2) red. accent(): ribbons, bands, lines;
-    // accent_light(): the edge bar and small headings; panel(): the dark shade
-    uint32_t accent() const { return daytona && game_choice == 0 ? 0x1E5ED8 : 0xC8241E; }
-    uint32_t accent_light() const { return daytona && game_choice == 0 ? 0x5CA4FF : 0xFF6A5A; }
-    uint32_t accent_text() const { return daytona && game_choice == 0 ? 0x6AAAF4 : 0xD8564A; }
-    uint32_t panel() const { return daytona && game_choice == 1 ? 0x12060A : 0x040914; }
-    // GAME switched (main menu or the GAME tab): game_choice flips and a
-    // slanted band of the new colour sweeps across the window (dir +1 left to
-    // right, -1 back), the old colour's tint ahead of it
-    void switch_game(int dir);
-    double wipe_from_ = -1;           // menu_clock() when it began (-1: none)
-    int wipe_dir_ = 1;
-    uint32_t wipe_old_ = 0;           // the accent switched from
-    bool draw_wipe();                 // over the picture drawn; true while it moves   // (backdrop_: always one, the drawn placeholder if no picture)
+    Picture backdrop_, logo_, credit_;   // (backdrop_: always one, the drawn placeholder if no picture)
+    const Picture& logo() const { return logo_; }
+    // The menus' accent colour: Power Edition blue (Sega Rally 2's red).
+    // accent(): ribbons, bands, lines; accent_light(): the edge bar and small
+    // headings; panel(): the dark shade
+    uint32_t accent() const { return daytona ? 0x1E5ED8 : 0xC8241E; }
+    uint32_t accent_light() const { return daytona ? 0x5CA4FF : 0xFF6A5A; }
+    uint32_t accent_text() const { return daytona ? 0x6AAAF4 : 0xD8564A; }
+    uint32_t panel() const { return 0x040914; }
     void picture(const Picture& p, int x0, int y0, int x1, int y1, float anchor_x = 0.5f);   // covering the box, opaque
     void sprite(const Picture& p, int x0, int y0, int w, int h);      // with its transparency
     // The gamepad's buttons in the key help (res/pad/<button>.png, CC0); w = 0:

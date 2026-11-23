@@ -1,15 +1,15 @@
 # Daytona USA 2
 
-Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1) and the original,
-Battle on the Edge (`daytona2`, Step 2.1), built on the recompiler and
-runtime of Sega Rally 2 Native. Each set is a program of its own:
-`Daytona2PE` and `Daytona2BOTE`. **Work in progress:** Power Edition boots, passes
+Daytona USA 2 Power Edition (`dayto2pe`, Model 3 Step 2.1), built on the
+recompiler and runtime of Sega Rally 2 Native: one program, `Daytona2PE`.
+With the original's ROM too (Battle on the Edge, `daytona2`), its BEGINNER
+course can be raced in Battle on the Edge's dome (below); Battle on the
+Edge's own program is no longer built. **Work in progress:** it boots, passes
 its protection, runs its attract mode and plays through: a coin, START, the
 course, car and transmission selects, the rolling start, a race with its HUD
 and pit stops, the time running out, GAME OVER, the name entry and the
-results, and back to the attract. Battle on the Edge does
-the same on its own course, Astro Waterfall Speedway. It starts on a menu
-(PLAY, GAME, OPTIONS, QUIT; Esc during the game pauses it). There is no HD HUD or achievements: those
+results, and back to the attract. It starts on a menu
+(PLAY, OPTIONS, QUIT; Esc during the game pauses it). There is no HD HUD or achievements: those
 hook into Sega Rally 2's RAM.
 
 With the default settings the game is set to JAPAN, so its selects are in
@@ -19,22 +19,21 @@ Japanese: OPTIONS, GAME, COUNTRY USA gives English ones.
 
 ```
 ./build.sh path/to/dayto2pe.zip path/to/daytona2.zip   # the zips only the first time (or in roms/)
-./Daytona2PE      # Power Edition
-./Daytona2BOTE    # Battle on the Edge
+./Daytona2PE
 ```
 
-`./build.sh` (re)builds every game whose ROM is there; `./build.sh pe`,
-`./build.sh bote` or `./build.sh all` the ones named. A zip given is
-recognised by its chips, so the order and the file names do not matter.
+A zip given is recognised by its chips, so the order and the file names do
+not matter; `daytona2.zip` is only needed for the dome.
 
-Both games live in the project's folder (all ignored by git): the extracted
-ROMs in `data/dayto2pe/` and `data/daytona2/`, the programs, the settings in
-`save/` (shared, but each game its own EEPROM, `save/eeprom_dayto2pe.bin` and
-`save/eeprom_daytona2.bin`, and its own backup RAM, `save/backup_dayto2pe.bin`
-and `save/backup_daytona2.bin`: the cabinet's battery-backed memory, kept
-between runs), captures in `out/`. The first start after these files are
-made shows BACKUP RAM: BROKEN DATA HAS DETECTED once, as a new board would. They can be started from any
-folder: they find their own.
+The game lives in the project's folder (all ignored by git): the extracted
+ROMs in `data/dayto2pe/` (and `data/daytona2/` for the dome), the program,
+the settings in `save/` (its EEPROM, `save/eeprom_dayto2pe.bin`, and its
+backup RAM, `save/backup_dayto2pe.bin`: the cabinet's battery-backed memory,
+kept between runs), captures in `out/`. The first start after these files
+are made shows BACKUP RAM: BROKEN DATA HAS DETECTED once, as a new board
+would. It can be started from any folder: it finds its own. (From the
+earlier two programs, `Daytona2BOTE` and Battle on the Edge's `save/` files
+are no longer used.)
 
 For Bazzite (or another machine with an older glibc), build a release with
 `tools/build_bazzite.sh` and copy `dist/Daytona2Native-bazzite/` over
@@ -46,8 +45,8 @@ F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc pauses. A pad or a
 wheel works as for Sega Rally 2, except for START (below). VIEW (V, a pad's
 top face button: Y on an Xbox pad) goes through the four views in turn.
 
-**The dome (Power Edition).** With Battle on the Edge built too, Power
-Edition can race BEGINNER in Battle on the Edge's indoor speedway: hold
+**The dome.** With Battle on the Edge's ROM there too (`data/daytona2/`), the
+game can race BEGINNER in Battle on the Edge's indoor speedway: hold
 VIEW as you choose BEGINNER on the course select (a notice says so as
 BEGINNER is highlighted, and another confirms THE DOME). The GAME tab's
 BEGINNER COURSE makes THE DOME the usual one instead; VIEW held then
@@ -61,46 +60,30 @@ pause menu, as before; just after a coin from the pad (BACK) or the wheel,
 it is the game's START once. On the keyboard, 1 is always START and Esc
 always the menu.
 
-**The menu.** At launch: PLAY, GAME, OPTIONS, QUIT, while the game's power-on
-screens go by unseen behind it (PLAY before they are over shows the rest).
-GAME (when both programs are built) chooses POWER EDITION or BATTLE ON THE
-EDGE with Left / Right or Enter; the logo follows it, the menus' colour too
-(Power Edition blue, Battle on the Edge red, swept across the screen as it
-changes), and PLAY's line says which
-game it starts. PLAY with the other game chosen closes this one and
-starts the other's program straight into its game (`--play`). The game last
-played is kept in `save/settings.ini` (`game = dayto2pe` or `daytona2`) and
-opens whichever program is started: with Battle on the Edge last played,
-`./Daytona2PE` hands over to `Daytona2BOTE` at once, so one launcher serves
-both (`--no-menu` and test runs start the program's own game).
-Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
+**The menu.** At launch: PLAY, OPTIONS, QUIT, while the game's power-on
+screens go by unseen behind it (PLAY before they are over shows the rest;
+`--play` chooses PLAY at once). Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
 where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
 controls settings (saved in `save/settings.ini`; the command line
 still wins, `./Daytona2PE --help`); in the sound settings, MENU MUSIC plays a
 tune of the arcade's music board that the game itself never uses, looped,
-in the menus of both games (your own `third_party/menu/music.mp3` takes its
-place if you add one). Those are shared by both games: the settings page says
-BOTH GAMES beside its title. GAME has the arcade's own settings, which each
-game keeps for itself: the tag beside the title then names the game, and the
-first row, GAME, switches between Power Edition's and Battle on the Edge's
-(Left / Right; it chooses that game on the main menu too). A game never
-played yet has no settings to change until it has been run once. From the
-pause menu the GAME tab shows the game being played. In GAME:
+in the menus (your own `third_party/menu/music.mp3` takes its place if you
+add one). GAME has the arcade's own settings:
 
 | GAME | |
 |---|---|
 | DIFFICULTY | EASY, NORMAL, HARD, HARDEST |
 | GAME MODE | SPRINT, GRAND PRIX, 100 to 500 MILES |
 | BEGINNER / ADVANCED / EXPERT LAPS | 8-16, 4-12, 2-8 (SPRINT) |
+| BEGINNER COURSE | OUTDOOR or THE DOME (with Battle on the Edge's ROM; not an arcade setting, kept in `save/settings.ini`) |
 | COUNTRY | JAPAN (Japanese text), USA (English, speeds in mph, a parental advisory screen), EXPORT, AUSTRALIA, KOREA (English, km/h); the courses, cars and modes are the same in all |
 | VOCAL | DENNIS or MITSUYOSHI |
 | ATTRACT SOUND | the demo's sound |
 | FREE PLAY | START without a coin |
 | WHEEL FORCE | the force feedback, 50-100% |
 
-They change at once and are kept where the arcade keeps them, in each game's
-EEPROM (`save/eeprom_dayto2pe.bin`, `save/eeprom_daytona2.bin`; deleting one
-brings back that game's defaults). The
+They change at once and are kept where the arcade keeps them, in the
+EEPROM (`save/eeprom_dayto2pe.bin`; deleting it brings back the defaults). The
 game's own TEST menu has the rest (F2 opens it, F3 moves the arrow, F2 picks).
 `--no-menu` starts the game straight away, as before.
 
@@ -116,10 +99,7 @@ the game with `--link host` (or `--link host:3` for three PCs in all, up to
 `ip -4 addr` there gives its address, and on Fedora or Bazzite `sudo
 firewall-cmd --add-port=7700/tcp` opens the port if needed, though between
 the laptop and the Bazzite PC nothing was). All must run the same build
-(another is turned away: "another game or version") and the same game: with `--link` the program started is the one that
-runs (`./Daytona2PE` or `./Daytona2BOTE`, or `daytona-usa-2.sh` in the
-Bazzite package, which starts Power Edition's), whichever game was last
-played. Each shows THIS IS MASTER CONTROLLER or THIS IS
+(another is turned away: "another game or version"). Each shows THIS IS MASTER CONTROLLER or THIS IS
 SLAVE MACHINE, then the linked attract (UP TO 2 PLAYERS MAY RACE AT ONCE).
 When one player starts, the others' screens show WAITING FOR YOUR ENTRY!
 with a countdown (about 15 seconds): press START before it ends to join
@@ -160,8 +140,8 @@ git and not part of the port; these are the ones used here:
   appreciated (given here); it may not be sold without significant
   changes, nor gathered with other Unsplash photos into a competing
   service.
-- `dayto2pe_logo.png` (Power Edition) and `daytona2_logo.png` (Battle on the
-  Edge): the games' logos, from French Wikipedia's
+- `dayto2pe_logo.png` (Power Edition; `daytona2_logo.png`, Battle on the
+  Edge's, is no longer used): the games' logos, from French Wikipedia's
   [Daytona USA 2 Power Edition Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Power_Edition_Logo.png)
   and
   [Daytona USA 2 Battle on the Edge Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Battle_on_the_Edge_Logo.png)

@@ -18,15 +18,16 @@ included. A launch menu (placeholder art) with the picture, sound and
 controls settings and the arcade's operator settings. The colours match Supermodel 0.4 within about 3%. No race has been
 finished yet: every race so far ended with the time running out.
 
-Battle on the Edge (`daytona2`, the original) boots as a set of its own,
-`Daytona2BOTE`, next to Power Edition's `Daytona2PE` (2026-11-19): its
-attract, and a race on Astro Waterfall Speedway, with no missing functions.
-The main menu's GAME row switches between the two programs, the last game
-played opens at the next start, and each has its own logo and menu colour
-(Power Edition blue, Battle on the Edge red); the settings say which game
-their GAME tab is for and switch between the two (2026-11-21). A container
-build for Bazzite (`tools/build_bazzite.sh`) packages both for a machine
-with an older glibc.
+**One program since 2026-11-23: `Daytona2PE`.** Battle on the Edge
+(`daytona2`, the original) was built as a program of its own, `Daytona2BOTE`,
+from 2026-11-19 (its attract and a race on Astro Waterfall Speedway, no
+missing functions), with a GAME choice between the two programs on the main
+menu and the GAME tab, each its own logo and menu colour. With its dome in
+Power Edition (below) it was dropped at the user's wish: its ROM is read
+for the dome and its code translated for `tools/transplant.py`, nothing
+else. The notes below about BOTE's own runs are kept as found. A container
+build for Bazzite (`tools/build_bazzite.sh`) packages the game for a
+machine with an older glibc.
 
 The flickering joints in races (the frame interpolation's unpaired
 vertices) are fixed (2026-11-19), and confirmed cured by eye on the Bazzite
@@ -64,14 +65,13 @@ retried between the PCs).
 
 ## Build
 
-- Two ROM sets, one program each (`src/runtime/game_set.h`): `dayto2pe`
-  (Power Edition) is `Daytona2PE`, `daytona2` (Battle on the Edge) is
-  `Daytona2BOTE`. CMake's `D2_SET` picks the set: the program's name, the
-  `D2_SET` define (its ROM folder `data/<set>/`, its EEPROM
-  `save/eeprom_<set>.bin`, its missing-functions log, the 315-5881 key) and
-  `GEN_DIR` (`build/gen_<set>`).
-- `./build.sh [pe] [bote] [all] [zips]`: with no game named, every set whose
-  ROM is in `data/<set>/` or `roms/<set>.zip`. For each set:
+- One program (`src/runtime/game_set.h`): `dayto2pe` (Power Edition),
+  `Daytona2PE`. `D2_SET` (game_set.h) names its ROM folder `data/dayto2pe/`,
+  its EEPROM `save/eeprom_dayto2pe.bin` and its missing-functions log;
+  `GEN_DIR` is `build/gen_dayto2pe`. Until 2026-11-23 CMake's `D2_SET` also
+  built `Daytona2BOTE` from `daytona2`.
+- `./build.sh [pe] [zips]`: the zips given are extracted (either set);
+  Power Edition is built:
   1. `tools/romtool.py` extracts the ROM to `data/<set>/` (the first time),
      recognising the set by its chips' CRCs and writing `data/<set>/game.txt`
      (`romtool.py --which zip` names a zip's set, so the zips given can be in
@@ -79,15 +79,19 @@ retried between the PCs).
   2. `tools/recomp.py data/<set>/crom.bin build/gen_<set>` translates the
      PowerPC code to C++ (the set's settings in `tools/games.py`; functions
      only reached through pointers in `tools/extra_entries_<set>.txt`).
-  3. CMake configures `build/<set>/` with `D2_SET` and `GEN_DIR`.
+  3. CMake configures `build/dayto2pe/` with `GEN_DIR`.
   4. The program is copied to the project's folder; then (once per run) the
      unit tests are built and run (`ctest`).
   It also moves the earlier layouts' files once: a flat `data/` to
   `data/<set>/`, `save/eeprom.bin` to `save/eeprom_dayto2pe.bin`, and the
-  former `daytona2/` run folder's ROM and EEPROM.
+  former `daytona2/` run folder's ROM and EEPROM; and it removes a
+  `Daytona2BOTE` left from before. With `data/daytona2/` (Battle on the
+  Edge's ROM) it then translates BOTE (`build/gen_daytona2`, not built)
+  for `tools/transplant.py`, and builds Power Edition again when the
+  dome's objects changed.
 - For a change to the runtime only (`src/`):
   `cmake --build build/dayto2pe --target Daytona2 && cp build/dayto2pe/Daytona2PE .`
-  (`build/daytona2`, `Daytona2BOTE` for the original), or `./build.sh pe`.
+  or `./build.sh`.
   Re-run the script after a change to `tools/` (the analysis or the
   translation).
 - The menu's GAME row (`Frontend::GAME`, shown when `other_game_program()`
@@ -903,39 +907,14 @@ Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
   (`background.png`/`.jpg`, `logo.png`); without them
   `placeholder_backdrop()` and the title in letters (`shade_backdrop()`).
   The port's credit (`snicolast.png`) stays.
-- Each game's colour (2026-11-21): the menus' accent follows `game_choice`,
-  Power Edition blue, Battle on the Edge red (`Frontend::accent()`,
-  `accent_light()`, `accent_text()`, `panel()` in frontend.h; they replaced
-  the fixed `SABER`, `GROUP_RED`, `PANEL`): the ribbons, the side menu's edge
-  bar, the settings page's shade, headings and panel. Sega Rally 2's red
-  stays for `!daytona`. Switching (`Frontend::switch_game(dir)`, from the
-  main menu's GAME and the GAME tab's row) starts a colour wipe
-  (`draw_wipe()`, 0.45 s easing out, drawn over the finished picture): a
-  slanted edge of the new `accent_light()` with a glow of `accent()`
-  trailing it, the old accent's tint (15%) over what it has not reached;
-  Right / Enter sweep left to right, Left back. Checked in menu films
-  (`LW_MENU_FILM=45,2`) on the main menu and the settings page.
-- Whose settings (2026-11-21): `settings.ini` (display, graphics, audio,
-  controls, the menu music) is one file for both programs; only the GAME
-  tab's operator settings are per game (each set's EEPROM). The settings
-  page shows a tag beside the breadcrumb: BOTH GAMES on the shared tabs, the
-  chosen game's name in its colour on GAME. The GAME tab's first row,
-  `OPT_D2_GAME` ("SETTINGS FOR" GAME), toggles `game_choice`, the same
-  choice as the main menu's GAME row (not from the pause menu: there it is
-  the running game's, disabled). `Frontend::arcade[2]` holds both games'
-  settings and `arcade_ready[2]` whether there are any: app.cpp reads this
-  program's from the live EEPROM and the other's from its file
-  (`dayto2pe_read_arcade(g, ...)`); a change to the other game's goes
-  straight into `save/eeprom_<other>.bin` (`dayto2pe_other_set`,
-  runtime.cpp: a second `Eeprom93C46` on that file, both copies and the CRC
-  through the same `d2_set`), since its program is not running (GAME's
-  switch ends this one first). An other game with no EEPROM file yet (never
-  run) has its rows disabled: a blank EEPROM has no block to write into.
-  Checked: BOTE's DIFFICULTY changed from Daytona2PE's menu wrote both copies
-  and a valid CRC, and Daytona2BOTE then booted with the file unchanged (a
-  bad CRC makes the game rewrite its defaults). Not handled: both programs
-  running at once (the other would write its own EEPROM back over the change
-  at its exit).
+- The two games' menus (2026-11-21 to 2026-11-23, removed with
+  `Daytona2BOTE`): a GAME row on the main menu and the GAME tab switched
+  between the programs with a colour wipe (Power Edition blue, Battle on
+  the Edge red), the settings page tagged BOTH GAMES / the game's name, and
+  the other game's operator settings were written straight into its
+  EEPROM file. Now one game: the accent is Power Edition's blue
+  (`Frontend::accent()`...; Sega Rally 2's red stays for `!daytona`), one
+  logo, `Frontend::arcade` the game's operator settings.
 - OPTIONS: `shown_for_game()` leaves out Sega Rally 2's dust, HD HUD,
   liveries, difficulty, menu music and update check; the GAME tab is
   `Dayto2Arcade` (frontend.h), read from the EEPROM at launch

@@ -324,11 +324,10 @@ static void dayto2pe_single_cabinet() {
     dayto2pe_eeprom_set(kLinkId, uint8_t(want));
 }
 
-// The menu's copy of Daytona USA 2's operator settings, from the EEPROM of
-// game g (this program's, or the other game's file). False: a blank one, not
-// run yet (the game's defaults are kept)
-static bool dayto2pe_read_arcade(int g, Dayto2Arcade& a) {
-    auto read = g == this_game() ? dayto2pe_eeprom_setting : dayto2pe_other_setting;
+// The menu's copy of Daytona USA 2's operator settings, from the EEPROM.
+// False: a blank one, not run yet (the game's defaults are kept)
+static bool dayto2pe_read_arcade(Dayto2Arcade& a) {
+    auto read = dayto2pe_eeprom_setting;
     if (read(0x15) < 0) return false;
     auto get = [&](int offset, int& v) {
         int b = read(offset);
@@ -345,15 +344,11 @@ static bool dayto2pe_read_arcade(int g, Dayto2Arcade& a) {
     return true;
 }
 
-// Each setting the menu changed (against `was`): this program's game through
-// the game thread (EEPROM and RAM), the other game's straight into its file
-static void dayto2pe_write_arcade(int g, const Dayto2Arcade& a, Dayto2Arcade& was) {
-    auto write = g == this_game() ? dayto2pe_queue_setting : dayto2pe_other_set;
+// Each setting the menu changed (against `was`), through the game thread
+// (EEPROM and RAM)
+static void dayto2pe_write_arcade(const Dayto2Arcade& a, Dayto2Arcade& was) {
     auto put = [&](int offset, int v, int& old) {
-        if (v != old) {
-            write(offset, uint8_t(v));
-            if (g != this_game()) printf("[settings] %s setting 0x%02X = %d (its EEPROM file)\n", GAME_SETS[g].set, offset, v);
-        }
+        if (v != old) dayto2pe_queue_setting(offset, uint8_t(v));
         old = v;
     };
     put(0x15, a.difficulty, was.difficulty);
@@ -404,15 +399,6 @@ int main(int argc, char** argv) {
     if (!parse_options(g_opt, argc, argv, nullptr, exit_code)) return exit_code;
     for (int i = 1; i < argc; i++)   // chosen on the command line instead
         if (strcmp(argv[i], "--aa") == 0 || strcmp(argv[i], "--msaa") == 0) aa_auto = false;
-    // The game last played opens, whichever program was started (a desktop
-    // launcher for either): the other one's, if it is built, in place of this
-    // one. Not with --play (that one was chosen in the menu just now), nor
-    // with --link (the program named is the game to link: the hand-over would
-    // drop the option)
-    if (g_opt.menu && !g_opt.play && g_opt.link.empty() && ini.game == GAME_SETS[1 - this_game()].set) {
-        std::string other = other_game_program();
-        if (!other.empty()) start_other_game(other, false);   // (returns only if it failed: this one, then)
-    }
     // What the options set outside the struct: emulation globals and the controls
     g_data_dir = g_opt.data_dir;
     {
@@ -457,7 +443,7 @@ int main(int argc, char** argv) {
         g_frame_limit = 600;
     }
     g_collect_stats = g_frame_limit != INT32_MAX;   // report() prints them when the run ends
-    printf("%s Native - part 4 (%s)\n", GAME_SETS[this_game()].title,
+    printf("%s Native - part 4 (%s)\n", GAME.title,
            g_opt.headless ? "no window" : "Vulkan window, 3D + 2D");
     {
         std::vector<uint8_t> program, samples, dsb_program, dsb_mpeg;
@@ -584,7 +570,7 @@ int main(int argc, char** argv) {
     if (!renderer.init(presenter, g_opt.supersample, g_opt.msaa, g_opt.aniso, g_opt.dlaa, g_opt.dlss)) {
         fprintf(stderr, "Could not start the 3D renderer\n");
         std::string msg = std::string("Could not start the 3D renderer: the graphics card or its driver lacks something the game needs. "
-                                      "Run ./") + GAME_SETS[this_game()].program + " from a terminal to see the details.";
+                                      "Run ./") + GAME.program + " from a terminal to see the details.";
         MessageBoxA(nullptr, msg.c_str(), "Daytona USA 2 Native", MB_OK | MB_ICONERROR);
         return 1;
     }
@@ -660,7 +646,7 @@ int main(int argc, char** argv) {
     // (dome.h), when its ROM (data/daytona2/) is there. The setting: the GAME
     // tab's BEGINNER COURSE (settings.ini), LW_DOME=1 over it, VIEW on the
     // course select
-    if (this_game() == 0 && dome::load()) {
+    if (dome::load()) {
         builder.set_vrom_alt(dome::vrom_data(), dome::vrom_size(), dome::vrom_pages());
         if (!getenv("LW_DOME")) dome::g_default = dome::g_wanted = ini.dome;
     }
@@ -754,21 +740,15 @@ int main(int argc, char** argv) {
     bool pad_in_menu = false;
     UiOverlay ui;
     std::vector<uint32_t> ui_pixels;
-    Dayto2Arcade arcade_written[2];   // each game's operator settings as its EEPROM has them
-    std::string switch_to;   // the menu's GAME choice: the other set's program, started at the exit
+    Dayto2Arcade arcade_written;   // the operator settings as the EEPROM has them
     float haze_strength = g_opt.haze > 0 ? g_opt.haze : 1;
     float ao_strength = g_opt.ao > 0 ? g_opt.ao : 1;
     if (g_opt.menu) {
         frontend.daytona = true;
-        frontend.game = frontend.game_choice = this_game();
-        // The menu's GAME choice: the other set's program, if it is built next to this one
-        frontend.other_game = !other_game_program().empty();
-        for (int g = 0; g < 2; g++) {   // both games' operator settings (the GAME tab shows the chosen one's)
-            // (this game's on a blank EEPROM: its defaults, the changes written once its boot has set it up)
-            bool found = (g == this_game() || frontend.other_game) && dayto2pe_read_arcade(g, frontend.arcade[g]);
-            frontend.arcade_ready[g] = found || g == this_game();
-            arcade_written[g] = frontend.arcade[g];
-        }
+        // The operator settings (on a blank EEPROM: the game's defaults, the
+        // changes written once its boot has set it up)
+        dayto2pe_read_arcade(frontend.arcade);
+        arcade_written = frontend.arcade;
         if (!frontend.init("third_party/fonts")) printf("[menu] fonts missing: using the Windows ones\n");
         if (!ui.init(presenter)) g_opt.menu = false;
         frontend.pause_blur = g_opt.menu && ui.can_freeze() && !getenv("SR2_PAUSE_DARK");   // SR2_PAUSE_DARK=1: the old nearly black shade
@@ -800,7 +780,7 @@ int main(int argc, char** argv) {
             frontend.open_splash();
             frontend.check_for_news();   // news.txt on GitHub while the logo plays
         }
-        // --play: started by the other game's menu (its GAME choice), so PLAY is chosen already
+        // --play: PLAY chosen at once
         if (g_opt.play) frontend.request(Frontend::Action::StartArcade);
         g_menu_open = true;
         presenter.input_hook = [&](UINT msg, WPARAM wp, LPARAM lp) -> bool {
@@ -1247,10 +1227,6 @@ int main(int argc, char** argv) {
                 FrontendSettings& s = frontend.settings;
                 switch (a) {
                 case Frontend::Action::StartArcade:
-                    if (frontend.settings.game != GAME_SETS[this_game()].set) {   // the game the next start opens
-                        frontend.settings.game = GAME_SETS[this_game()].set;
-                        save_settings(frontend.settings);
-                    }
                     // On from where the game stands (still booting: shown from there)
                     if (g_boot_skip) g_boot_reveal = true;
                     close_menu();
@@ -1271,15 +1247,10 @@ int main(int argc, char** argv) {
                     frontend.open(Frontend::Screen::Main);
                     break;
                 case Frontend::Action::ArcadeChanged: {   // Daytona's operator settings: EEPROM and RAM (runtime.cpp)
-                    for (int g = 0; g < 2; g++)
-                        if (frontend.arcade_ready[g]) dayto2pe_write_arcade(g, frontend.arcade[g], arcade_written[g]);
+                    dayto2pe_write_arcade(frontend.arcade, arcade_written);
                     break;
                 }
                 case Frontend::Action::Quit: presenter.close(); break;
-                case Frontend::Action::SwitchGame:   // the other set's program, once this one has shut down
-                    switch_to = other_game_program();
-                    presenter.close();
-                    break;
                 case Frontend::Action::ToggleFullscreen: presenter.toggle_fullscreen(); break;
                 case Frontend::Action::SettingsChanged:
                     g_sound.set_volume(float(s.volume));
@@ -1895,7 +1866,6 @@ int main(int argc, char** argv) {
     presenter.shutdown();
     g_pads.shutdown();
     net_board_stop();   // the other cabinets hear that this one left
-    if (!switch_to.empty()) start_other_game(switch_to, true);   // (returns only if it failed)
     console_prompt();
     ExitProcess(0);
 }

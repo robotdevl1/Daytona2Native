@@ -19,10 +19,11 @@ Then:
 
 ```
 ./build.sh ~/roms/dayto2pe.zip ~/roms/daytona2.zip   # the zips only the first time: extracted into data/<set>/
-./Daytona2PE      # or ./Daytona2BOTE
+./Daytona2PE
 ```
 
-`./build.sh pe` or `./build.sh bote` rebuilds only that game. A game reads
+`daytona2.zip` (Battle on the Edge) is only needed for the dome; its own
+program is no longer built. The game reads
 `res/`, `textures/`, `data/<set>/` and `third_party/fonts/` in the
 project's folder and writes `save/` and `out/` there. Started from another
 folder it changes to its own first.
@@ -35,22 +36,22 @@ Bazzite, on Fedora's older glibc, would refuse it. A release for Bazzite is
 built in a container instead, apart from the normal build:
 
 ```
-tools/build_bazzite.sh            # both games (their ROMs already in data/), or pe / bote / zips
+tools/build_bazzite.sh            # the ROMs already in data/, or zips
 ```
 
 It needs Docker or Podman. It runs `build.sh` inside Ubuntu 24.04 (glibc
-2.39), in `build/bazzite/` (this machine's `./Daytona2PE` and
-`./Daytona2BOTE` are left as they are), and packages
-`dist/Daytona2Native-bazzite/` and `dist/Daytona2Native-bazzite.tar.gz`: both
-programs, the ROMs' data, the art and fonts, and `daytona-usa-2.sh`. The
+2.39), in `build/bazzite/` (this machine's `./Daytona2PE` is left as it
+is), and packages `dist/Daytona2Native-bazzite/` and
+`dist/Daytona2Native-bazzite.tar.gz`: the program, the ROM's data (and the
+three files of Battle on the Edge's the dome reads), the art and fonts, and
+`daytona-usa-2.sh`. The
 package holds your ROMs: it is for your own machines, not for sharing.
 
 On the Bazzite machine: copy the folder (or unpack the `.tar.gz`) anywhere
-in your home and run `daytona-usa-2.sh`. It opens the game last played; the
-main menu's GAME choice switches. For Steam's Game Mode, add
+in your home and run `daytona-usa-2.sh`. For Steam's Game Mode, add
 `daytona-usa-2.sh` with Add a Non-Steam Game. Nothing needs installing: the
-programs need only glibc 2.39 or newer and a Vulkan 1.3 driver, which
-Bazzite has. The settings and EEPROMs are kept in `save/` in that folder.
+program needs only glibc 2.39 or newer and a Vulkan 1.3 driver, which
+Bazzite has. The settings and the EEPROM are kept in `save/` in that folder.
 
 Linked play with another PC (README, Linked play): `./daytona-usa-2.sh
 --link host` or `--link ADDRESS` from a terminal in that folder (or in the

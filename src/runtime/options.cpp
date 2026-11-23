@@ -60,7 +60,7 @@ const std::vector<Entry>& table() {
         text("--link", "host[:N]|ADDRESS",  &Options::link,
              "linked cabinets: host the race for N PCs in all (2-8, 2 by default), or join the host at ADDRESS"),
         num("--link-port", &Options::link_port, "TCP port of the link (7700)"),
-        flag("--play", &Options::play, "with the menu, PLAY at once (the menu's GAME choice starts the other game this way)"),
+        flag("--play", &Options::play, "with the menu, PLAY at once"),
         flag("--boot", &Options::show_boot, "show the power-on screens before the SEGA logo"),
         off("--no-trigger-rumble", &Options::trigger_rumble,
             "no rumble in the triggers of Xbox One / Series pads (they are then read through XInput)"),

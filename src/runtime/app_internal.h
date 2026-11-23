@@ -31,11 +31,6 @@ bool poll_gamepads(HWND hwnd);   // true: a pad asked for the pause menu
 
 // app_files.cpp
 void enter_game_folder(int argc, char** argv);
-// The other set's program next to this one (game_set.h), "" if it is not built
-std::string other_game_program();
-// Starts it in place of this one (with --play: the menu's GAME choice, PLAY
-// at once); returns only if it could not be started
-void start_other_game(const std::string& program, bool play);
 bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& sound_samples,
                    std::vector<uint8_t>& dsb_program, std::vector<uint8_t>& dsb_mpeg);
 void save_snapshot(const char* path, const R3DFrameState& state, const std::vector<uint8_t>& vram);

@@ -229,7 +229,6 @@ void FrontendSettings::load(const char* path) {
         else if (k == "beginner_course") dome = v == "dome";
         else if (k == "check_updates") check_updates = on;
         else if (k == "news_seen") news_seen = std::max(0, atoi(value));
-        else if (k == "game") game = v;
     }
     fclose(f);
 }
@@ -253,7 +252,6 @@ std::string FrontendSettings::text() const {
     snprintf(buf, sizeof(buf), "check_updates = %d\nnews_seen = %d\nrt_reflections = %d\nglobal_illumination = %s\ndust = %s\ndifficulty = %s\nhd_liveries = %d\ntrigger_rumble = %d\n", check_updates, news_seen, reflections, gi == 2 ? "high" : gi ? "low" : "off", dust ? "enhanced" : "original", DIFFICULTY_KEYS[std::clamp(difficulty, 0, 4)], hd_liveries, trigger_rumble);
     out += buf;
     out += std::string("beginner_course = ") + (dome ? "dome" : "outdoor") + "\n";
-    if (!game.empty()) out += "game = " + game + "\n";
     return out;
 }
 
@@ -313,15 +311,8 @@ bool Frontend::init(const std::string& font_dir) {
     };
     Picture splash;
     if (!daytona && load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
-    // Daytona: the set's own logo (dayto2pe_logo.png, daytona2_logo.png), else logo.png
-    // Daytona: each game's own logo (dayto2pe_logo.png, daytona2_logo.png), else logo.png
-    for (int g = 0; g < 2; g++) {
-        if (daytona && g != game && !other_game) continue;   // no GAME choice: only this one's
-        if (!daytona && g > 0) break;
-        std::string set = GAME_SETS[g].set;
-        std::wstring own = std::wstring(set.begin(), set.end()) + L"_logo.png";
-        if (!daytona || !load(own.c_str(), logos_[g])) load(L"logo.png", logos_[g]);
-    }
+    // Daytona: its own logo (dayto2pe_logo.png), else logo.png
+    if (!daytona || !load(L"dayto2pe_logo.png", logo_)) load(L"logo.png", logo_);
     for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the port's credit, for both games
         if (load_image(std::wstring(dir) + L"snicolast.png", credit_.px, credit_.w, credit_.h)) break;
     if (!load(L"background.png", backdrop_) && !load(L"background.jpg", backdrop_)) placeholder_backdrop();
@@ -412,7 +403,6 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_SPEAKERS, AUDIO_TAB, L"SOUND"}, {OPT_REAR, AUDIO_TAB}, {OPT_SAMPLES, AUDIO_TAB},
     {OPT_CONNECTED, CONTROLS_TAB, L"DEVICES"}, {OPT_VIBRATION, CONTROLS_TAB, L"GAMEPAD"}, {OPT_TRIGGERS, CONTROLS_TAB},
     {OPT_DIFFICULTY, GAME_TAB, L"ARCADE"},
-    {OPT_D2_GAME, GAME_TAB, L"SETTINGS FOR"},
     {OPT_D2_DIFFICULTY, GAME_TAB, L"RACE"}, {OPT_D2_MODE, GAME_TAB}, {OPT_D2_LAPS_BEGINNER, GAME_TAB},
     {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB}, {OPT_D2_DOME, GAME_TAB},
     {OPT_D2_COUNTRY, GAME_TAB, L"LANGUAGE AND VOICE"}, {OPT_D2_VOCAL, GAME_TAB}, {OPT_D2_ADVERTISE, GAME_TAB},
@@ -423,7 +413,7 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
 // the HD HUD and liveries, its difficulty in RAM), no menu music yet and no
 // update check; Sega Rally 2 none of Daytona's operator settings
 bool Frontend::shown_for_game(Id id) const {
-    bool d2 = id >= OPT_D2_GAME && id <= OPT_D2_MOTOR;
+    bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
     if (!daytona) return !d2;
     return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
                    id == OPT_UPDATES);
@@ -489,16 +479,10 @@ std::vector<Frontend::Item> Frontend::items() const {
     switch (screen_) {
     case Screen::Main: {
         if (daytona) {
-            // PLAY says which game it starts; GAME (both programs built) picks it
-            const char* title = GAME_SETS[game_choice].title;
-            std::vector<Item> list = {{PLAY, L"PLAY", L"", std::wstring(title, title + strlen(title)) + L": the original arcade game"},
-                                      {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
-                                      {QUIT, L"QUIT", L"", L"Close the game"}};
-            if (other_game)
-                list.insert(list.begin() + 1, {GAME, L"GAME", GAME_SETS[game_choice].menu_name,
-                                               std::wstring(pad_prompts ? L"LEFT / RIGHT" : L"LEFT / RIGHT or ENTER") +
-                                                   L" changes the game: Power Edition or the original, Battle on the Edge"});
-            return list;
+            const char* title = GAME.title;
+            return {{PLAY, L"PLAY", L"", std::wstring(title, title + strlen(title)) + L": the original arcade game"},
+                    {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
+                    {QUIT, L"QUIT", L"", L"Close the game"}};
         }
         std::vector<Item> list = {{PLAY, L"PLAY", L"", L"The original arcade game"},
                                   {OPTIONS, L"OPTIONS", L"", L"Display, sound and controls"},
@@ -632,21 +616,8 @@ std::vector<Frontend::Item> Frontend::items() const {
             static const wchar_t* const D2_MODES[7] = {L"SPRINT", L"GRAND PRIX", L"100 MILES", L"200 MILES",
                                                        L"300 MILES", L"400 MILES", L"500 MILES"};
             static const wchar_t* const D2_COUNTRIES[6] = {L"INTERNATIONAL", L"JAPAN", L"USA", L"EXPORT", L"AUSTRALIA", L"KOREA"};
-            const Dayto2Arcade& a = arcade[game_choice];
-            const bool ready = arcade_ready[game_choice];   // (the other game, never run: nothing to change yet)
-            bool sprint = ready && a.game_mode == 0;
-            const wchar_t* other_name = game_choice ? L"Power Edition" : L"Battle on the Edge";
-            const wchar_t* this_name = game_choice ? L"Battle on the Edge" : L"Power Edition";
-            // Which game the rows below belong to: each keeps its own (its EEPROM)
-            all.push_back({OPT_D2_GAME, L"GAME", GAME_SETS[game_choice].menu_name,
-                           !other_game ? std::wstring(L"These are ") + this_name + L"'s own arcade settings"
-                           : options_from_pause_
-                               ? std::wstring(L"The settings of the game being played, ") + this_name +
-                                     L".  The other game's are in OPTIONS on the main menu"
-                               : std::wstring(L"Each game keeps its own arcade settings: these are ") + this_name +
-                                     L"'s.  LEFT / RIGHT shows " + other_name + L"'s (and chooses it on the main menu too)" +
-                                     (ready ? L"" : L".  It has not been played yet: play it once to set them up"),
-                           other_game && !options_from_pause_});
+            const Dayto2Arcade& a = arcade;
+            bool sprint = a.game_mode == 0;
             auto laps = [&](int n) { return std::to_wstring(n) + L" LAPS"; };
             const wchar_t* sprint_only = L"  (SPRINT only)";
             all.push_back({OPT_D2_DIFFICULTY, L"DIFFICULTY", D2_DIFFICULTY[std::clamp(a.difficulty, 0, 3)],
@@ -661,7 +632,7 @@ std::vector<Frontend::Item> Frontend::items() const {
                            std::wstring(L"Laps of the expert course, 2 to 8") + (sprint ? L"" : sprint_only), sprint});
             // Not an operator setting (settings.ini): which scenery BEGINNER is
             // raced in, Power Edition only, when Battle on the Edge's ROM is there
-            if (game_choice == 0 && dome_available)
+            if (dome_available)
                 all.push_back({OPT_D2_DOME, L"BEGINNER COURSE", settings.dome ? L"THE DOME" : L"OUTDOOR",
                                settings.dome ? L"Battle on the Edge's indoor speedway (the same track).  "
                                                L"Hold VIEW as you choose BEGINNER for the outdoor one"
@@ -677,8 +648,6 @@ std::vector<Frontend::Item> Frontend::items() const {
                                                              : L"OFF: a coin (5) for each credit, then START"});
             all.push_back({OPT_D2_MOTOR, L"WHEEL FORCE", std::to_wstring(50 + 10 * std::clamp(a.motor, 0, 5)) + L"%",
                            L"Strength of the steering wheel's force feedback (the arcade's MOTOR POWER)"});
-            for (Item& it : all)
-                if (it.id > OPT_D2_GAME && it.id <= OPT_D2_MOTOR && !ready) it.enabled = false;
         }
         std::vector<Item> list = {{TABS, L"", L"", pad_prompts ? L"LB / RB change the section"
                                                                : L"Q / E or Tab change the section, or click one"}};
@@ -774,17 +743,14 @@ void Frontend::select(int index) {
 
 void Frontend::activate(const Item& it, int dir) {
     dirty_ = true;
-    Dayto2Arcade& a = arcade[game_choice];   // the GAME tab's rows: the chosen game's settings
-    if (it.id > OPT_D2_GAME && it.id <= OPT_D2_MOTOR && !arcade_ready[game_choice]) return;
+    Dayto2Arcade& a = arcade;   // the GAME tab's rows
     switch (it.id) {
     case PLAY:
-        if (daytona && game_choice != game) push(Action::SwitchGame);   // the other game's program
-        else if (daytona) push(Action::StartArcade);   // no page of modes: the arcade game
+        if (daytona) push(Action::StartArcade);   // no page of modes: the arcade game
         else slide_to(Screen::Play, 0);
         break;
     case ARCADE: push(Action::StartArcade); break;   // the arcade game as it was
     case GHOST: break;                               // coming soon
-    case GAME: switch_game(dir); break;   // two games: either way is the other one
     case OPTIONS: options_from_pause_ = false; tab_ = 0; open(Screen::Options); selected_ = 1; break;
     case RECORDS: tab_ = 0; record_scroll_ = 0; open(Screen::Records); break;
     case QUIT: push(Action::Quit); break;
@@ -872,10 +838,6 @@ void Frontend::activate(const Item& it, int dir) {
         break;
     }
     case OPT_CONNECTED: break;   // shows what is plugged in, nothing to change
-    case OPT_D2_GAME:   // the other game's settings, and the main menu's choice with them
-        if (!other_game || options_from_pause_) break;
-        switch_game(dir);
-        break;
     case OPT_D2_DIFFICULTY: a.difficulty = (a.difficulty + dir + 4) % 4; push(Action::ArcadeChanged); break;
     case OPT_D2_MODE: a.game_mode = (a.game_mode + dir + 7) % 7; push(Action::ArcadeChanged); break;
     case OPT_D2_LAPS_BEGINNER: case OPT_D2_LAPS_ADVANCED: case OPT_D2_LAPS_EXPERT: {
@@ -952,7 +914,7 @@ bool Frontend::key(int vk) {
     if (news_open_ && screen_ == Screen::Main) return news_key(vk);
     auto list = items();
     int n = int(list.size());
-    bool option_row = selected_ < n && (list[selected_].id >= OPT_QUALITY || list[selected_].id == GAME || list[selected_].id == DEBUG_COURSE ||
+    bool option_row = selected_ < n && (list[selected_].id >= OPT_QUALITY || list[selected_].id == DEBUG_COURSE ||
                                         list[selected_].id == DEBUG_CAR || list[selected_].id == DEBUG_GEARS ||
                                         list[selected_].id == DEBUG_TIME);
     bool tabs_row = selected_ < n && list[selected_].id == TABS;
@@ -1921,48 +1883,6 @@ void Frontend::shade_backdrop() {
     }
 }
 
-void Frontend::switch_game(int dir) {
-    wipe_old_ = accent();
-    game_choice = 1 - game_choice;
-    bg_.clear();   // the backdrop is drawn again with that game's logo
-    bg_blur_.clear();
-    wipe_from_ = menu_clock();
-    wipe_dir_ = dir < 0 ? -1 : 1;
-    dirty_ = true;
-}
-
-// The colour wipe: its leading edge slanted as the ribbons (leaning right at
-// the top), a bright line of the new colour with a glow trailing behind it,
-// and the old colour's tint over what it has not reached yet. 0.45 s, easing out
-bool Frontend::draw_wipe() {
-    constexpr double WIPE = 0.45;
-    if (wipe_from_ < 0) return false;
-    double t = (menu_clock() - wipe_from_) / WIPE;
-    if (t >= 1 || t < 0) {
-        wipe_from_ = -1;
-        return false;
-    }
-    const float e = float(1 - (1 - t) * (1 - t) * (1 - t));
-    const int slant = h_ * 35 / 100, line = std::max(2, int(6 * u_ + 0.5f)), trail = std::max(8, int(520 * u_));
-    const int travel = w_ + slant + trail;
-    const int lead = int(-slant + e * float(travel));   // the edge at the bottom row, going right
-    const uint32_t now = accent(), light = accent_light();
-    for (int y = 0; y < h_; y++) {
-        int x = lead + (h_ - 1 - y) * slant / std::max(1, h_);   // (going right; mirrored going left)
-        auto span = [&](int x0, int x1, uint32_t rgb, float a) {
-            if (wipe_dir_ < 0) std::swap(x0, x1), x0 = w_ - x0, x1 = w_ - x1;
-            fill(x0, y, x1, y + 1, rgb, a);
-        };
-        span(x, w_ + slant, wipe_old_, 0.15f);                     // not reached yet: the old colour
-        for (int k = 0; k < trail; k += 4) {                       // the glow behind the edge
-            float a = 0.42f * (1 - float(k) / float(trail));
-            span(x - k - 4, x - k, now, a * a * 2.2f);
-        }
-        span(x - line, x, light, 0.95f);                           // the edge
-    }
-    return true;
-}
-
 double Frontend::menu_clock() const {
     static const double fps = getenv("SR2_MENU_FPS") ? atof(getenv("SR2_MENU_FPS")) : 0;
     return fps > 0 ? double(menu_frames_) / fps : now_seconds();
@@ -2107,7 +2027,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         int tw = text(TITLE, px, it.label, ix, ty, 2, st);
         if (sel && on_main && it.enabled && !gliding_)   // a chevron before the chosen one, once the ribbon is there
             triangle(ix - tw - U(28), y + sp / 2, U(22), +1, 0xFFE08A, 0.95f);
-        if (!it.value.empty() && (screen_ == Screen::Debug || it.id == GAME)) {   // DEBUG's choices, GAME: between arrows, left of the name
+        if (!it.value.empty() && screen_ == Screen::Debug) {   // DEBUG's choices: between arrows, left of the name
             int vx = ix - tw - U(40), vy = y + sp / 2;
             triangle(vx, vy, U(18), +1, sel ? 0xFFE08A : 0xB0B8C8, 0.9f);
             int vw = text(ITEM, U(30), it.value, vx - U(22), vy - U(19), 2, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(2)});
@@ -2307,15 +2227,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
     fill(mx + U(2), U(134), mx + U(74), U(139), accent(), 1);
     std::wstring crumb = std::wstring(over_game ? L"Pause" : L"Main menu") + L"  ›  " +
                          (over_game ? L"Settings" : L"Options") + L"  ›  " + title_case(TAB_NAMES[tab_]);
-    int crumb_w = text(ROW_MEDIUM, U(24), crumb, mx + U(92), U(120), 0, {PAGE_DIM, PAGE_DIM});
-    if (daytona) {   // whose settings these are: the GAME tab's the chosen game's, the rest both games'
-        bool own = tab_ == GAME_TAB || !other_game;
-        std::wstring tag = own ? GAME_SETS[game_choice].menu_name : L"BOTH GAMES";
-        int tx = mx + U(92) + crumb_w + U(22), tw = measure(ROW, U(20), tag) + U(28), ty0 = U(119), ty1 = U(149);
-        fill(tx, ty0, tx + tw, ty1, own ? accent() : TAG, own ? 0.9f : 1.0f);
-        if (own) frame(tx, ty0, tx + tw, ty1, std::max(1, U(1.5f)), accent_light(), 1);
-        text(ROW, U(20), tag, tx + tw / 2, ty0 + U(3), 1, own ? Style{0xFFFFFF, 0xFFFFFF} : Style{TAG_TEXT, TAG_TEXT});
-    }
+    text(ROW_MEDIUM, U(24), crumb, mx + U(92), U(120), 0, {PAGE_DIM, PAGE_DIM});
     if (const Picture& lg = logo(); lg.w > 0) {   // fitted in 300 x 140 (240 x 112): clear of the columns at U(196)
         int lw = U(wide ? 300.0f : 240.0f), lh = lw * lg.h / lg.w;
         if (int max_h = U(wide ? 140.0f : 112.0f); lh > max_h) lh = max_h, lw = lh * lg.w / lg.h;
@@ -2590,7 +2502,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
     auto list = items();
     if (screen_ == Screen::Options) {   // the settings page, over the backdrop or the paused game
         draw_options_page(list, over_game);
-        dirty_ = gliding_ | draw_wipe();
+        dirty_ = gliding_;
         fade_in();
         return true;
     }
@@ -2601,7 +2513,7 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
         if (pause_side) shade_backdrop();   // the main menu's shade and logo, over the blurred game
         draw_side_menu(list);
         if (news_open_ && screen_ == Screen::Main) draw_news();
-        dirty_ = (slide_from_ >= 0 || gliding_) | draw_wipe();   // moving: drawn again every refresh
+        dirty_ = slide_from_ >= 0 || gliding_;   // moving: drawn again every refresh
         fade_in();
         return true;
     }

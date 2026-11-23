@@ -48,8 +48,9 @@ to load its data; the repository never contains ROM data (`data/` is in
 data/<set>/crom.bin ──analyze.py──▶ out/listing.asm, functions.txt, report.txt
                     ──recomp.py──▶ build/gen_<set>/*.cpp  (one C++ function per PPC function)
 build/gen_<set>/*.cpp + src/ (memory, Real3D, SCSP, input)
-                    ──CMake (D2_SET=<set>)──▶ build/<set>/Daytona2PE or Daytona2BOTE ──▶ ./
-(build.sh runs all of it, for each set: dayto2pe, daytona2)
+                    ──CMake──▶ build/dayto2pe/Daytona2PE ──▶ ./
+(build.sh runs all of it for dayto2pe; daytona2 is only translated, for
+tools/transplant.py's dome objects, and its ROM read by the dome)
 ```
 
 ## Status

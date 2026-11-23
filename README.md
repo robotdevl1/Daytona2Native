@@ -1,7 +1,8 @@
 # Daytona USA 2 Native
 
-**Sega's 1998 arcade racer Daytona USA 2, running natively on PC: Power
-Edition, and the original, Battle on the Edge.** Not an emulator: the original PowerPC code recompiled to C++, around a
+**Sega's 1998 arcade racer Daytona USA 2 Power Edition, running natively on
+PC, with the original Battle on the Edge's dome as its BEGINNER course's
+other scenery.** Not an emulator: the original PowerPC code recompiled to C++, around a
 model of the Model 3 board, with a Vulkan renderer. Work in progress.
 
 It is built on [Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Native)
@@ -25,25 +26,23 @@ colours match Supermodel's.
 
 ## Build (Linux)
 
-You need your own ROM sets: `dayto2pe.zip` (Power Edition) and/or
-`daytona2.zip` (Battle on the Edge). Python 3.10+, CMake 3.27+, Ninja,
+You need your own ROM sets: `dayto2pe.zip` (Power Edition) and, for the
+dome, `daytona2.zip` (Battle on the Edge). Python 3.10+, CMake 3.27+, Ninja,
 a C++20 compiler, a Vulkan 1.3 driver and SDL3's build dependencies
 ([docs/LINUX.md](docs/LINUX.md)).
 
 ```
 ./build.sh path/to/dayto2pe.zip path/to/daytona2.zip   # the zips only the first time (or put them in roms/)
-./Daytona2PE      # Power Edition
-./Daytona2BOTE    # Battle on the Edge
+./Daytona2PE
 ```
 
-Each set is recompiled into a program of its own; both go in the project's
-folder, which is the games' folder. `./build.sh` (re)builds every game whose
-ROM it has; `./build.sh pe` or `./build.sh bote` only that one. With both
-built, the main menu's GAME choice switches between them. `build.sh` extracts
-each ROM to `data/<set>/`; the games keep their settings in `save/` (each its
-own EEPROM, `save/eeprom_<set>.bin`) and their captures in `out/` (all
-ignored by git). Started from elsewhere (`~/src/Daytona2Native/Daytona2PE`),
-a game finds its folder by itself.
+Power Edition is recompiled into one program, `Daytona2PE`, in the
+project's folder, which is the game's folder. Battle on the Edge is not built
+on its own: with its ROM there, Power Edition offers its dome (hold VIEW as
+you choose BEGINNER). `build.sh` extracts each ROM to `data/<set>/`; the
+game keeps its settings in `save/` (its EEPROM in `save/eeprom_dayto2pe.bin`)
+and its captures in `out/` (all ignored by git). Started from elsewhere
+(`~/src/Daytona2Native/Daytona2PE`), it finds its folder by itself.
 
 Keys, the menu, the settings and the picture options:
 [docs/DAYTONA2.md](docs/DAYTONA2.md).
@@ -58,8 +57,7 @@ cabinets do. Both need the same game and the same build.
 ./Daytona2PE --link 192.168.1.20    # on the other, with the host's address
 ```
 
-(`daytona-usa-2.sh --link ...` in the Bazzite package; `./Daytona2BOTE` for
-Battle on the Edge on both.) The host's address: `ip -4 addr` on it. Port
+(`daytona-usa-2.sh --link ...` in the Bazzite package.) The host's address: `ip -4 addr` on it. Port
 7700 must be reachable on the host (`--link-port` to change it; on Fedora
 or Bazzite, if its firewall blocks it, `sudo firewall-cmd
 --add-port=7700/tcp`). The screens show THIS IS MASTER CONTROLLER and THIS
@@ -74,7 +72,7 @@ power, not battery), on a fast home network. Pausing one pauses both. More
 in [docs/DAYTONA2.md](docs/DAYTONA2.md) (Linked play).
 
 For Bazzite or another Linux with an older glibc than the build machine's,
-`tools/build_bazzite.sh` builds both games in a container and packages them
+`tools/build_bazzite.sh` builds the game in a container and packages it
 to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).
 
 ## Working on it
