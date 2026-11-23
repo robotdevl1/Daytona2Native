@@ -162,6 +162,19 @@ void tree_in() {
     }
 }
 
+// The course's textures: BOTE's course load sends them through the
+// texture FIFO, 25 DMAs of 0x2AAB0 bytes straight from its banked file at
+// 0x1055560 (frames 3090-3114; LW_DMA_LOG); PE's code sends PE's own
+constexpr size_t kTexFrom = 0x1055560, kTexBytes = 25 * 0x2AAB0;
+// (each a texture entry [size][header][texels]; the DMA reverses each word's bytes)
+void textures_in() {
+    std::vector<uint8_t> swapped(kTexBytes);
+    const uint8_t* src = g_banked.data + kTexFrom;
+    for (size_t i = 0; i < kTexBytes; i += 4)
+        for (int b = 0; b < 4; b++) swapped[i + b] = src[i + 3 - b];
+    r3d_texture_fifo_push(swapped.data(), kTexBytes);
+}
+
 void tree_out() {
     if (g_cull_saved.empty()) return;
     r3d_copy_in(0x8C000000 + kCullFrom * 4, g_cull_saved.data(), g_cull_saved.size());
@@ -250,6 +263,16 @@ void course_load() {
 
 void frame() {
     if (!g_loaded) return;
+    {   // BOTE's course textures once the race is on: sent at the course's load
+        // they are overwritten by PE's own, which PE's load sends after
+        static bool pushed = false;
+        if (!g_active) pushed = false;
+        else if (!pushed && d2_in_race()) {
+            textures_in();
+            pushed = true;
+            printf("[dome] textures sent at frame %llu\n", (unsigned long long)g_video_frame);
+        }
+    }
     static bool view_was = false;
     static uint8_t cursor_was = 0xFF;
     bool view = g_inputs.view;

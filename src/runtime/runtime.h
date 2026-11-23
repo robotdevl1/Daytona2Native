@@ -49,6 +49,8 @@ void backup_ram_load();
 // or read from outside the game (dome.cpp); writes reach the next 3D frame
 void r3d_copy_in(uint32_t a, const uint8_t* src, size_t n);
 void r3d_copy_out(uint32_t a, uint8_t* dst, size_t n);
+// Bytes into the texture FIFO, as a DMA to 0x94000000 sends them (dome.cpp)
+void r3d_texture_fifo_push(const uint8_t* src, size_t n);
 void backup_ram_save();
 // PLAY while the power-on screens go by unseen behind the menu: shown from here
 extern std::atomic<bool> g_boot_reveal;

@@ -928,8 +928,15 @@ static void note_range(uint32_t a, uint32_t n, bool write, uint8_t last) {
 // as the per-word copy did, so overlapping RAM copies give the same result.
 void rt_dma_copy(uint32_t dst, uint32_t src, uint32_t n, bool swap) {
     static const bool log = getenv("LW_DMA_LOG") != nullptr;   // (debugging aid) each block copy
-    if (log) printf("[dma] %08X <- %08X, %X bytes%s, frame %llu\n", dst, src, n, swap ? " (swapped)" : "",
-                    (unsigned long long)g_frame);
+    if (log) {
+        long long file = -1;   // a banked CROM source: its offset in the banked file
+        if (src >= 0xFF000000 && src < 0xFF800000 && !g_banked.empty())
+            if (const uint8_t* p = rom_ptr(src)) file = p - g_banked.data();
+        printf("[dma] %08X <- %08X, %X bytes%s, frame %llu", dst, src, n, swap ? " (swapped)" : "",
+               (unsigned long long)g_frame);
+        if (file >= 0) printf(", banked file %llX", file);
+        printf("\n");
+    }
     if (swap) n &= ~3u;
     while (n) {
         uint32_t run = std::min(n, 0x10000 - (src & 0xFFFF));
@@ -1811,4 +1818,7 @@ void r3d_copy_out(uint32_t a, uint8_t* dst, size_t n) {
         memcpy(dst + i, dev_ptr(uint32_t(a + i)), run);
         i += run;
     }
+}
+void r3d_texture_fifo_push(const uint8_t* src, size_t n) {
+    g_texture_fifo.insert(g_texture_fifo.end(), src, src + n);
 }
