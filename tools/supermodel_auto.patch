@@ -1,0 +1,109 @@
+--- a/Src/OSD/SDL/Main.cpp	2026-11-20 15:06:45.830593406 +0000
++++ b/Src/OSD/SDL/Main.cpp	2026-11-23 20:41:19.226691626 +0000
+@@ -115,6 +115,44 @@
+ #include "OSD/ConfigFile.h"
+ #include "Gui.h"
+ 
++// (Daytona2Native testing, a scratch build) SM_AUTO="name@F,...": inputs by
++// frame F, or rF: F frames after the race's start (the scene byte 0x105005
++// reaching 0x10). coin, start, gas (a trailing + holds; otherwise 6 frames),
++// aimX (the steering's value X from then on). SM_SHOTS="EVERY,FROM,TO" (r
++// allowed) saves those frames to SM_SHOTDIR/NNNNNN.bmp (NNNNNN: frames from
++// the race's start, or from boot before it); SM_QUIT=F (r allowed) quits.
++#include <cstdlib>
++static uint64_t s_smFrame = 0;
++static long s_smRace = -1;
++static bool s_smShot = false;
++static std::string s_smShotPath;
++struct SmEvent { std::string name; long frame; bool race; bool hold; };
++static std::vector<SmEvent> s_smEvents;
++static long SmParse(const std::string& t, bool& race) { race = !t.empty() && t[0] == 'r'; return atol(t.c_str() + (race ? 1 : 0)); }
++static void SmInit()
++{
++  const char* a = getenv("SM_AUTO");
++  if (!a) return;
++  std::string s(a);
++  size_t p = 0;
++  while (p < s.size()) {
++    size_t c = s.find(',', p);
++    std::string item = s.substr(p, c == std::string::npos ? std::string::npos : c - p);
++    size_t at = item.find('@');
++    if (at != std::string::npos) {
++      SmEvent e;
++      e.name = item.substr(0, at);
++      e.hold = !e.name.empty() && e.name.back() == '+';
++      if (e.hold) e.name.pop_back();
++      e.frame = SmParse(item.substr(at + 1), e.race);
++      s_smEvents.push_back(e);
++    }
++    if (c == std::string::npos) break;
++    p = c + 1;
++  }
++}
++static long SmAt(long f, bool race) { return race ? (s_smRace < 0 ? -1 : s_smRace + f) : f; }
++
+ 
+ /******************************************************************************
+  Global Run-time Config
+@@ -881,6 +919,7 @@
+   if (videoInputs)
+     s_crosshair->Update(currentInputs, videoInputs, xOffset, yOffset, xRes, yRes);
+ 
++  if (s_smShot) { SaveFrameBuffer(s_smShotPath); s_smShot = false; }   // (scratch build) SM_SHOTS
+   // Swap the buffers
+   SDL_GL_SwapWindow(s_window);
+ }
+@@ -1083,6 +1122,53 @@
+     if (!Inputs->Poll(&game, xOffset, yOffset, xRes, yRes))
+       quit = true;
+ 
++    {   // (scratch build) SM_AUTO, SM_SHOTS, SM_QUIT
++      static bool init = false;
++      if (!init) { init = true; SmInit(); }
++      long f = long(s_smFrame);
++      if (s_smRace < 0) {
++        if (CModel3* m3 = dynamic_cast<CModel3*>(Emu))
++          if (m3->Read8(0x105005) == 0x10) { s_smRace = f; printf("[sm] race at frame %ld\n", f); }
++      }
++      static int aim = -1;
++      bool coin = false, start = false, gas = false;
++      for (const SmEvent& e : s_smEvents) {
++        long at = SmAt(e.frame, e.race);
++        if (at < 0 || f < at) continue;
++        bool on = e.hold || f < at + 6;
++        if (e.name == "coin") coin |= on;
++        else if (e.name == "start") start |= on;
++        else if (e.name == "gas") gas |= on;
++        else if (e.name.rfind("aim", 0) == 0 && f == at) aim = atoi(e.name.c_str() + 3);
++      }
++      if (!s_smEvents.empty()) {
++        if (Inputs->coin[0]) Inputs->coin[0]->value = coin;
++        if (Inputs->start[0]) Inputs->start[0]->value = start;
++        if (Inputs->accelerator) Inputs->accelerator->value = gas ? 0xFF : 0;
++        if (Inputs->steering && aim >= 0) Inputs->steering->value = UINT16(aim);
++      }
++      s_smShot = false;
++      if (const char* sh = getenv("SM_SHOTS")) {
++        std::string v(sh);
++        size_t c1 = v.find(','), c2 = v.find(',', c1 + 1);
++        bool r1, r2;
++        long every = atol(v.c_str()), from = SmParse(v.substr(c1 + 1, c2 - c1 - 1), r1), to = SmParse(v.substr(c2 + 1), r2);
++        long a = SmAt(from, r1), b = SmAt(to, r2);
++        if (a >= 0 && b >= 0 && f >= a && f <= b && every > 0 && (f - a) % every == 0) {
++          char name[64];
++          snprintf(name, sizeof name, "/%06ld.bmp", s_smRace >= 0 ? f - s_smRace : f);
++          const char* dir = getenv("SM_SHOTDIR");
++          s_smShotPath = std::string(dir ? dir : ".") + name;
++          s_smShot = true;
++        }
++      }
++      if (const char* q = getenv("SM_QUIT")) {
++        bool r; long qf = SmParse(q, r); long at = SmAt(qf, r);
++        if (at >= 0 && f >= at) quit = true;
++      }
++      s_smFrame++;
++    }
++
+     // Render if paused, otherwise run a frame
+     if (paused)
+       Emu->RenderFrame();

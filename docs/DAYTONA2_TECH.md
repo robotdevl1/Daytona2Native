@@ -736,6 +736,28 @@ columns. Scene `0x07` also follows a finished game, so the picture is
 checked too: white at (8, 80), flame blue at (8, 30), a light check at (8,
 150). Checked at 1365x768 through the logo's fade-in.
 
+### The dome's open outer side by FOREST DOME (not a fault)
+
+Reported 2026-11-23 with two screen recordings (`out/screencaputre/
+Screencast From 2026-11-23 19-*.mp4`; the "blue triangles" earlier were the
+same place): just before and just after the FOREST DOME lettering on the
+outer wall, with the car on the outer side, there is no wall beside the car
+and the road runs on to the window's edge; the lettering seen close is
+drawn huge by perspective. **Supermodel shows the same** at the same places
+(scripted, Testing: `aim112@r42,aim128@r142,aim134@r360`, race frames
+380-560): it is Battle on the Edge's own course (its visibility data and
+models), not the port. Checked on the way: our Battle on the Edge program
+showed it too; not LOD (`LW_NOLOD=1`), the widescreen culling (`--aspect
+4:3`) or the motion smoothing (`--no-interp`). How the scenery is chosen:
+the visibility stream (`fn_00053804` / BOTE `fn_000526C0`), one entry by
+the camera's track point (`[0x540F00 + 6]`, the nearest track point to the
+camera, `fn_0002F974` / BOTE `fn_0002ADC4`) through the course's table
+`[0x105FA8]` (384 points, an entry every 4), each entry 6 groups of node
+numbers (`[0x105F88]`); each group goes into a Real3D list slot
+(`fn_0000F330`; slot starts `0x10029C`, ends `0x1002DC`; the scenery's slot
+1 holds 2816 entries in PE, 768 in BOTE). A stream keeping the nodes of
+earlier entries was tried and dropped (it changed nothing there).
+
 ### The cars at the window's sides (the game's own culling)
 
 Reported 2026-11-21: in the attract, "some cars on the edge of the screen
@@ -1628,6 +1650,22 @@ At run time:
   SELECT at about 11 s in one run. To press its keys: a uinput keyboard
   that only presses while its window has the focus. Match the window by its
   exact title: other windows' titles contain the project's name.
+- **Supermodel scripted** (2026-11-23): `tools/supermodel_auto.patch` (to
+  `Supermodel/`'s `Src/OSD/SDL/Main.cpp`; `git apply -p1` there, then
+  `make -f Makefiles/Makefile.UNIX`, best in a copy) adds, all off unless set:
+  `SM_AUTO="coin@1000,start@1100,start@1400,start@1700,start@2000,gas+@2300,aim112@r42,aim128@r142"`
+  (inputs by frame, or `rN`: N frames after the race's start, the scene byte
+  `0x105005` reaching `0x10`; `aimX` the steering's value from then on),
+  `SM_SHOTS="EVERY,FROM,TO"` (`r` too) into `SM_SHOTDIR` (BMPs written
+  bottom-up: `tools/bmp2png.py`, then `magick ... -flip`), `SM_QUIT=N`. Run
+  from `supermodel-0.4-*/` with `-no-throttle -no-vsync` (about 35 frames a
+  second here) and the X11 variables above. Battle on the Edge needs
+  `NVRAM/daytona2.nv`: made from `dayto2pe.nv` with the game name at 0x53,
+  the EEPROM's 128 bytes at 0x83 (`save/eeprom_daytona2.bin`, the same byte
+  order: LINK ID SINGLE) and the backup RAM after the "Backup RAM" block's
+  header (`save/backup_daytona2.bin`). Its boot is faster, so the same
+  select presses pick another car (Chums, not Scorpio): compare places on
+  the track, not frames.
 - **MAME** (0.289 installed, 2026-11-20) as a second reference: it needs
   `segabill`'s `epr-18022.ic2` (the billboard board's program, not the
   picture); a blank 64 KB stand-in in a folder of its own on the rompath
@@ -1724,31 +1762,6 @@ At run time:
 
 ## Next
 
-- **The dome's wall gap** (reported 2026-11-23 with two screen recordings,
-  `out/screencaputre/Screencast From 2026-11-23 19-*.mp4`; the "blue
-  triangles" were the same place): just after the FOREST DOME lettering,
-  with the car near the outer wall (steering a little left after the
-  start: `--auto ...,aim112/128@3880,aim128/128@3980`, game frames about
-  4040-4100), the outer wall beside the car is not drawn and the road runs
-  on to the window's edge; the lettering itself, seen close, is drawn huge
-  by perspective (not a fault). Found: **our Battle on the Edge program
-  (`build/daytona2/Daytona2BOTE`, the last build) shows the same gap at
-  the same place**; not LOD (`LW_NOLOD=1`), not widescreen culling
-  (`--aspect 4:3`), not the motion smoothing (`--no-interp`). The scenery is
-  drawn from a visibility stream (`fn_00053804` / BOTE `fn_000526C0`): one
-  entry by the camera's track point (`[0x540F00 + 6]`, from the camera's
-  nearest track point, `fn_0002F974` / BOTE `fn_0002ADC4`) through the
-  course's table `[0x105FA8]` (384 points, an entry every 4), each entry 6
-  groups of node numbers (`[0x105F88]`, BOTE's bank 0). The track point
-  climbs smoothly through the gap (96-112); entries 35-37 drop wall nodes
-  (texture `06980100`: nodes 478-496, 260, 299, 338...). Serving a rebuilt
-  stream that keeps the nodes of the 4 or 12 entries before (tried,
-  dome.cpp, not kept) did **not** bring the wall back, so the piece is not
-  simply dropped early by the stream. Left: whether the arcade shows the
-  same (Supermodel, or footage of the real game at that corner); if not,
-  what both programs' Real3D model leaves out there (the culling nodes'
-  own tests). List slots (`0x10029C` starts, `0x1002DC` ends): PE's slot 1
-  (the scenery's) has room for 2816 entries, BOTE's 768: not an overflow.
 - Linked play between the laptop (on mains power) and the Bazzite PC
   again, with SETS: both on the new build (link version 2), the second
   START during WAITING FOR YOUR ENTRY!. If they still race apart, both
