@@ -43,6 +43,11 @@ menu) and the pause menu in a race (2026-11-20; the banners checked in
 captures, START not yet with a real pad). In a race the HUD spreads to the
 sides of a wide window (2026-11-20; checked in captures of both games).
 
+Under way on the branch `bote-course-in-pe` (2026-11-23): Battle on the
+Edge's dome (its BEGINNER course, the only course PE lacks) inside Power
+Edition; research done, a plan written ([DOME_PLAN.md](DOME_PLAN.md)),
+nothing in the game changed yet.
+
 Linked cabinets work (2026-11-22, `--link`; The network board): two copies
 of either game on one PC linked, the attract and the selects together and
 a race of two. Between two PCs (the laptop and the Bazzite PC): linked both
@@ -941,6 +946,81 @@ LW_MENU_FILM_KEYS="2:40,3:13,..."` (picture:virtual key; 13 Enter, 27 Esc,
 `SR2_AUTO=start@F` presses game buttons with the menu on (`--auto` turns the
 menu off).
 
+### The courses of the two games (for the dome in Power Edition)
+
+Found 2026-11-23 on the branch `bote-course-in-pe`, for putting Battle on
+the Edge's BEGINNER course (the dome) into Power Edition; the plan built on
+it is [DOME_PLAN.md](DOME_PLAN.md). How: scripted races on each course of
+both games (Testing, the courses) with the ROM page map (`LW_ROMMAP`,
+`tools/rommap.py`), the disassembly in the generated code's comments
+(`tools/disasm_refs.py`), and the ROMs compared with `tools/romdiff.cpp`.
+
+- **What differs.** Seen side by side at frame 5000 of a race on each
+  course: ADVANCED (the night course) and EXPERT (the city) have the same
+  scenery in both games; BEGINNER is outdoors in PE and the dome in BOTE.
+  The tracks, by their segment count (the first word of directory block e0,
+  `[0x105FB4]` in RAM): BEGINNER 191 in both (block e0's 0x900 bytes 97.9%
+  identical word for word), ADVANCED 533 in PE and 536 in BOTE, EXPERT 1148
+  and 1149, PE's CHALLENGE (MIX) 1986. So the dome is the same track as PE's
+  BEGINNER with other scenery, and PE retouched ADVANCED and EXPERT a little.
+- **The course number** is the byte `0x105FC4` in both programs, and not in
+  the select's order: 0 PE's CHALLENGE (in BOTE a stub of 31 segments),
+  1 BEGINNER, 2 ADVANCED, 3 EXPERT, and in BOTE a stub 4 (59 segments).
+  (The races read directory entries 1, 2 and 3 for BEGINNER, ADVANCED and
+  EXPERT.) PE writes it in 10 places, BOTE in 20 (some listed twice by the
+  translation); PE reads it in 288 places: 163 as a table index, and
+  compares it with 0 (62), 1 (29), 2 (18), 3 (6); BOTE with 0 (5), 1 (16),
+  2 (18), 3 (2).
+- **The course's load**, `fn_0001ACC4` (BOTE `fn_00019680`, the same code
+  and RAM variables): clamps the course to 0-3 (BOTE 0-4) and takes its
+  descriptor, 0x80 bytes per course, from `0xDA11C` (BOTE `0xCDD64`). Words
+  0-4 point into the program's data: [0] a byte, 40 in both (the cars,
+  `0x105018`); [1] halfwords by `0x1001A3` (8, 40, 100 ... 600: the laps
+  by GAME MODE, `0x105016`); [2] 8-byte rows by `0x1001A1` (DIFFICULTY:
+  time limits, slightly different in BOTE; `0x105FBC`); [3] `0x105FB8`;
+  [4] a structure (`0x105FC0`) that differs. Words 5-20 point at the
+  course's entry in a **directory in the fixed CROM**, 16 words per course
+  (PE at `0xFF800000`, CROM offset 0; BOTE at `0xFF900000`, offset
+  0x100000), each a pointer to a block of course data in the fixed CROM
+  (e0 the segments, `0x105FB4` its count and `0x105FB0` the list after it;
+  e1 `0x105FAC`; e2 `0x105F88`; the rest into `0x105F80`, `0x105F8C`,
+  `0x105FE0`-`0x105FE8` and others not yet named). The function then calls
+  `0x4DE88`, `0x4DD04`, `0x4DF28`, `0x8F5E4`, `0x3D47C`, `0x7BECC`,
+  `0x1AF34` (course setup, not looked at yet).
+- **Where the data lies.** PE's fixed CROM below the program (0-0x5FFFFF)
+  is all course data (the directory, then the blocks; free only at
+  0x410000-0x41FFFF and 0x5B0000-0x5FFFFF); BOTE's first 1 MB is `DEADDEAD`
+  filler and its course data starts at 0x100000. PE's BEGINNER entry:
+  `1E2B50 4CA550 000B10 000104 000190 1E3450 1E5450 1E5450 1EEEB0 208170
+  21AF80 21BC30 58DA70 551490`; BOTE's: `11FD20 372FF0 100BD4 100144 1001D4
+  120620 122620 122620 12BED0 145490 1584E0 1591B0 4201F0 3F08B0` (CROM
+  offsets). Block for block the two BEGINNERs have about the same sizes;
+  words identical: e0 98%, e3 89%, e5 88%, e9 68%, e4 56%, e8 48%, the rest
+  5-35%.
+- **What a race reads** (`LW_ROMMAP_FROM=2000`: the selects, the load and
+  the race to frame 5000, about 25 s of lap 1). Pages read on BEGINNER and
+  on neither other course: PE 220 KB of fixed CROM, 124 KB of banked CROM,
+  4864 KB of VROM; BOTE 264 KB, 676 KB and 3276 KB. The banked CROM is
+  mostly common to all courses (the load's bulk read, PE 0x201000-0x468000,
+  BOTE 0x2169000-0x23F3000, 2.5 MB, is read for every course). So a
+  course's own data is mostly in the VROM (models and textures), then its
+  fixed CROM blocks.
+- **The two VROMs.** 80% of BOTE's VROM is somewhere in PE's (64-byte
+  windows at any 4-byte alignment; BOTE 0x1800000-0x1FFFFFF the least, 15-56%),
+  73% of PE's in BOTE's: PE moved its models and textures rather than
+  rebuilding them. (The earlier note, "53 pieces out of 13,000", compared
+  aligned 4 KB pieces only.) The banked CROMs share 52%. PE's VROM fills
+  the whole 64 MB a 24-bit model address reaches (only its first 4 MB,
+  which addresses below 0x100000 cannot reach, is blank).
+- **The overlap**: none of the 5204 KB of VROM the dome race reads is the
+  same in PE at the same address, but none falls on a page PE reads on more
+  than one course (its cars, HUD, effects); in the fixed CROM 24 KB do, in
+  the banked CROM 100 KB. So BOTE's dome pages can be served at their own
+  addresses while the dome is raced, with no relocation of the VROM data:
+  the plan's page overlay.
+- The two games' sound programs and samples are different chips (romtool
+  lists them); the music board is the same (The music board's streams).
+
 ## Memory and code map
 
 What is known of the program, for finding things again:
@@ -968,6 +1048,11 @@ What is known of the program, for finding things again:
 | `0x18714`, `0x93DB8` | the board's self test; the link's start and wait (LINK ID not SINGLE) |
 | `0x737B90` | LINK ID in RAM; `0x10062A`/`0x10062B` the cabinets linked and this one's number (each + 1) |
 | 2D layer A' (1), rows 224-279 | ROLLING START!!: picture in plane columns 0-457, moved by line scroll, its copy hidden by the mask |
+| `0x105FC4` | the course (both games): 0 CHALLENGE / BOTE stub, 1 BEGINNER, 2 ADVANCED, 3 EXPERT, BOTE 4 a stub |
+| `fn_0001ACC4` | the course's load (BOTE `fn_00019680`): descriptor table `0xDA11C` (BOTE `0xCDD64`), 0x80 bytes per course |
+| `0xFF800000` | the fixed CROM's course directory, 16 pointers per course (BOTE `0xFF900000`) |
+| `0x105FB4`, `0x105FB0` | the course's segment count and segment list; a car's segment is its `+0x112` |
+| `0x105FAC`, `0x105F88`, `0x105FC0`, `0x105FBC`, `0x105FB8` | other blocks and tables of the course (The courses of the two games) |
 
 
 ## Debugging aids
@@ -1043,6 +1128,21 @@ At run time:
 - `[race] on/off at frame N` in the log: `d2_in_race()` changing.
 - `tools/diff_unicorn.py` with `--diff FN@FRAME` compares a function with
   Unicorn's PowerPC; it works on Daytona too.
+- `LW_ROMMAP=file` (2026-11-23, `src/common/rom_map.h`): at the exit, a
+  line `<rom> <offset> <frame>` for every 4 KB page of the fixed CROM
+  (`crom`), the banked CROM (`banked`, offsets in `g_banked`) and the VROM
+  (`vrom`) that was read, with the first game frame that read it: the CPU's
+  reads of the CROM windows (`rom_ptr`), the texture port's uploads and the
+  scene builder's model reads. `LW_ROMMAP_FROM=N`: only reads from frame N
+  on (the boot's tests read most of the VROM). Costs nothing when unset.
+- `tools/rommap.py ranges MAP [rom]` and `only A B [C...]`: an `LW_ROMMAP`
+  file as merged ranges, and the pages one run read that others did not.
+- `tools/disasm_refs.py SET ADDR...`: the instructions of the translated
+  program (the generated code's comments) that form one of the addresses
+  with a `lis` pair; `--cmp ADDR`: for each byte load of it, the immediate
+  it is compared with next, or "table" (how the course number is used).
+- `tools/romdiff.cpp` (`g++ -O2`): how much of one ROM is anywhere in
+  another (64-byte windows at any alignment), per region.
 
 ## Testing
 
@@ -1069,6 +1169,11 @@ At run time:
     select, 3200 the load, 3800 the rolling start.
   - GAME ASSIGNMENTS: `test@300`, then `service` 8 times every 20 frames
     from 360, then `test@540` (the arrow starts on EXIT).
+  - Each course (2026-11-23, both games): `coin@1000,start@1100,
+    aimA/128@1300,start@1400,start@1700,aim128/128@1850,start@2000,gas+@2300`
+    with A 128 BEGINNER, 160 ADVANCED, 190 EXPERT; at frame 5000 the race
+    is about 25 s into lap 1. Run each from its own folder (Two runs side by
+    side) to run two at once.
 - **Supermodel 0.4** is in `supermodel-0.4-*/` (ignored by git), its NVRAM patched
   to LINK ID SINGLE (or it loops on "network board not present"). It is the
   reference for the picture. Its source (a later commit, 596f154) is in
@@ -1235,22 +1340,16 @@ At run time:
 - How the controls and the drive board's force feedback feel; VIEW 2-4 have
   no keys yet. The wheel and the pedals' ADC channels, the VR buttons, the
   drive board and the sound checked against the hardware.
-- Maybe later: Battle on the Edge's course inside Power Edition's game, as
-  an extra course (the two programs side by side already play both). What
-  is known (2026-11-19): its beginner course is Astro Waterfall
-  Speedway (indoors, a greenhouse), the same layout as Power Edition's Sega
-  International Speedway (outdoors). Same boards and chip map (CROM 4x2 MB,
-  VROM 16x4 MB, the same DSB and drive programs), but the banked CROM is 8
-  chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit it).
-  Compared in 4 KB pieces found anywhere in PE's: of the VROM only 53 pieces
-  out of 13,000 non-blank ones are in PE's (PE rebuilt it); of the banked CROM
-  about 22% are, 39 MB is not. PE's CROM adds a fourth course (MIX,
-  "challenge"). So swapping only that course's data into PE's program means
-  finding how the course load picks its models (VROM) and textures (banked
-  CROM) and pointing it at BOTE's, with no shared addresses to lean on.
-  Booting BOTE as a ROM set of its own is the other way, and it works
-  (2026-11-19): `./build.sh bote` builds it as `Daytona2BOTE`
-  (`romtool.py`: its chips, the banked CROM mirrored as the board
-  decodes it; `games.py`: its protection, its key 0x29250E16, `local_calls`
-  for fn_000085B0; `analyze.py`: its absolute jump tables), and the scripted
-  race above plays on Astro Waterfall Speedway with no missing functions.
+- **The dome in Power Edition** (branch `bote-course-in-pe`, begun
+  2026-11-23): Battle on the Edge's BEGINNER course in Daytona2PE, so that
+  Daytona2BOTE can go. The plan and its phases: [DOME_PLAN.md](DOME_PLAN.md);
+  the findings: The courses of the two games. Next step: Phase 0's page
+  sets over whole laps and the blocks e0-e13 identified, then Phase 1, the
+  proof of concept (`LW_DOME=1`: the dome's pages overlaid on BEGINNER).
+  Background (2026-11-19): BOTE has the same boards and chip map (CROM 4x2
+  MB, VROM 16x4 MB, the same DSB and drive programs), but its banked CROM is
+  8 chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit
+  it). It boots as a ROM set of its own (`./build.sh bote`, `Daytona2BOTE`;
+  `romtool.py`: its chips, the banked CROM mirrored as the board decodes it;
+  `games.py`: its protection, its key 0x29250E16, `local_calls` for
+  fn_000085B0; `analyze.py`: its absolute jump tables).

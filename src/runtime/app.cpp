@@ -34,6 +34,7 @@
 #endif
 
 #include "gamepad.h"
+#include "../common/rom_map.h"
 #include "inputs.h"
 #include "options.h"
 #include "net_board.h"
@@ -1861,6 +1862,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 100 && !g_parked; i++) Sleep(10);   // a frame takes ~17 ms; 1 s is plenty
     g_audio.stop();
     if (g_parked || !g_opt.replay.empty()) backup_ram_save();
+    rom_map::dump();
     stats_save();
     fflush(stdout);
     ui.shutdown();

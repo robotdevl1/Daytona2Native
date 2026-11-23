@@ -4,6 +4,7 @@
 
 #include "r3d_dust.h"
 #include "r3d_screen.h"
+#include "../common/rom_map.h"
 
 #include <algorithm>
 #include <array>
@@ -113,6 +114,7 @@ uint32_t R3DSceneBuilder::model_word(uint32_t addr) const {
     // VROM mirrored over 64 MB (a mask for the usual power-of-two size: a
     // division per vertex word was measurable)
     size_t at = vrom_mask_ ? (addr & vrom_mask_) : addr % vrom_words_;
+    if (rom_map::g_on) rom_map::touch(rom_map::VROM, at * 4);
     uint32_t v;
     memcpy(&v, vrom_ + at * 4, 4);
     return v;

@@ -36,6 +36,7 @@
 #include "stats.h"
 #include "options.h"
 #include "game_set.h"
+#include "../common/rom_map.h"
 #include "net_board.h"
 
 extern Options g_opt;   // app.cpp: command line and menu settings (DIFFICULTY)
@@ -261,15 +262,21 @@ const uint8_t* rom_ptr(uint32_t a) {
     // 0xFF000000 window shows one 8 MB bank of the banked CROM.
     // The bank is the inverted low nibble of system register 0x08 (written
     // at 0xFE100008, folded onto 0xF0100008 by io_addr)
-    if (a >= 0xFF800000) return &g_crom[(a - 0xFF800000) % g_crom.size()];
+    if (a >= 0xFF800000) {
+        size_t off = (a - 0xFF800000) % g_crom.size();
+        if (rom_map::g_on) rom_map::touch(rom_map::CROM, off);
+        return &g_crom[off];
+    }
     if (a >= 0xFF000000 && !g_banked.empty()) {
         uint32_t bank = (~*dev_ptr(0xF0100008)) & 0xF;
-        size_t off = bank_offset(bank) + (a - 0xFF000000);
-        return &g_banked[off % g_banked.size()];
+        size_t off = (bank_offset(bank) + (a - 0xFF000000)) % g_banked.size();
+        if (rom_map::g_on) rom_map::touch(rom_map::BANKED, off);
+        return &g_banked[off];
     }
     if (a >= 0xC3000000 && a < 0xC3800000 && !g_banked.empty()) {
-        size_t off = bank_offset(g_c3_bank) + (a - 0xC3000000);
-        return &g_banked[off % g_banked.size()];
+        size_t off = (bank_offset(g_c3_bank) + (a - 0xC3000000)) % g_banked.size();
+        if (rom_map::g_on) rom_map::touch(rom_map::BANKED, off);
+        return &g_banked[off];
     }
     return nullptr;
 }
@@ -492,6 +499,8 @@ void texture_port_word(uint32_t w) {
         if (g_vrom.empty()) return;
         size_t words_total = g_vrom.size() / 4;
         size_t start = src % words_total;
+        if (rom_map::g_on)
+            rom_map::touch(rom_map::VROM, start * 4, size_t(32u << ((header >> 14) & 7)) * (32u << ((header >> 17) & 7)) * 2);
         const uint16_t* p = reinterpret_cast<const uint16_t*>(g_vrom.data() + start * 4);
         g_texture_ram.upload_direct(header, p, (words_total - start) * 2);
     } else {
@@ -1310,6 +1319,7 @@ ULONGLONG g_boot_ms = GetTickCount64();
 // stopped here before the process goes away
 [[noreturn]] void exit_from_game_thread(int code) {
     backup_ram_save();
+    rom_map::dump();
     stats_save();   // runs that end here (--frames, --headless) keep what they counted
     fflush(stdout);
     g_audio.stop();
@@ -1556,6 +1566,7 @@ void rt_event(Ctx& c) {
             net_board_frame(g_frame);   // linked cabinets (--link): the blocks go round
             ffb_frame();
             g_frame++;
+            if (rom_map::g_on) rom_map::g_frame_now = g_frame;
             g_frame_start = g_next_phase;
             tilegen_dump_frame(g_frame);
             {   // CPU time of the frame just finished, without the waits

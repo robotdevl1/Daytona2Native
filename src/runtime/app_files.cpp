@@ -27,6 +27,7 @@
 #endif
 
 #include "gamepad.h"
+#include "../common/rom_map.h"
 #include "inputs.h"
 #include "options.h"
 #include "ppc_rt.h"
@@ -255,6 +256,9 @@ bool load_game_rom(std::vector<uint8_t>& sound_program, std::vector<uint8_t>& so
                 if (!load_rom("crom.bin", g_crom, true)) return false;
                 load_rom("banked_crom.bin", g_banked, false);
                 load_rom("vrom.bin", g_vrom, false);
+                rom_map::init(rom_map::CROM, g_crom.size());
+                rom_map::init(rom_map::BANKED, g_banked.size());
+                rom_map::init(rom_map::VROM, g_vrom.size());
                 load_rom("drive_program.bin", g_drive_rom, false);
                 load_rom("sound_program.bin", sound_program, false);
                 load_rom("sound_samples.bin", sound_samples, false);
