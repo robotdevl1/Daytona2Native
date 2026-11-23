@@ -697,6 +697,27 @@ puts it. The margin is the view's (`front_margin`, from `g_wide_view`, app.cpp);
 at 4:3 nothing changes. A whole run logs only ROLLING START!! and RESULTS
 (`LW_SLIDE_LOG`). Not moved, so as before: THE HEAT IS BACK (primary layer).
 
+### GENTLEMEN, START YOUR ENGINES in widescreen (the flames)
+
+Seen: in a 16:9 window the screen's blue flames, in bands at the top and
+bottom, stopped at the 4:3 middle, the sides showing their edge columns
+stretched. How the game draws it (2D dumps, `LW_SNAP_AT=5050,80,3`, and
+`tools/tilegen_view.py` on its `capture_N_vram.bin`): one picture, about
+496 pixels wide, on one layer above the 3D image, the letters included;
+nothing of it lies beyond the screen in the 512-pixel plane, so the plane's
+wrap has nothing to show there. The flames are rows 0-71 and 312-383. The
+screen comes in scene `0x0F` (the course's load, game frames about
+3040-3200 of the race recipe), as does the rolling start after it.
+
+The fix (`compose_2d`, app.cpp, after `TileGen::compose`): in scene `0x0F`
+(`d2_scene()`, runtime.cpp) with the foreground opaque over the whole
+screen (sampled every 4 pixels; the rolling start's HUD never covers it),
+the flame rows' sides are the picture mirrored at the screen's edges
+(`front_sides`; no seam), the rows between keep their edge columns
+repeated (mirrored, the letters at the edges would show at the sides).
+Checked at 1365x768 through the screen's fade-in and the rolling start
+after it (unchanged).
+
 ### The cars at the window's sides (the game's own culling)
 
 Reported 2026-11-21: in the attract, "some cars on the edge of the screen
@@ -1685,8 +1706,6 @@ At run time:
 
 ## Next
 
-- Work on getting the flame effect on the "Gentlemen start your engines" 
-  screen to render the full width of the screen
 - Linked play between the laptop (on mains power) and the Bazzite PC
   again, with SETS: both on the new build (link version 2), the second
   START during WAITING FOR YOUR ENTRY!. If they still race apart, both

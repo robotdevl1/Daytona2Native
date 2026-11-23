@@ -1287,6 +1287,8 @@ void view_frame() {
     was = view;
 }
 
+int d2_scene() { return g_ram ? g_ram[0x105005] : -1; }
+
 bool d2_in_race() {
     // 5 during a player's race, 0 otherwise (Battle on the Edge's was 0x1054C9, counting up during one)
     const uint32_t at = 0x737C60u;

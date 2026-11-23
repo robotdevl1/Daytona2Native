@@ -880,6 +880,35 @@ int main(int argc, char** argv) {
                           .front_sides = out.front_sides.data(),
                           .front_margin = (g_wide_view.load() - 1.0f) * SCREEN_W / 2},
                          hd_text, sky_on ? &sky : nullptr);
+        // GENTLEMEN, START YOUR ENGINES (the course's load, scene 0x0F, before
+        // the rolling start): one 2D picture over the whole 4:3 screen, the 3D
+        // hidden, its blue flames in bands at the top (rows 0-71) and the
+        // bottom (312-383). In a wide window those rows go on into the sides
+        // mirrored, so the flames reach the window's edges; the rows between
+        // keep the edge columns repeated (mirrored, the letters at the screen's
+        // edges would come out at the sides). Told from the rolling start (the
+        // same scene) by the picture covering the screen
+        if (d2_scene() == 0x0F) {
+            bool covers = true;
+            for (int y = 0; y < SCREEN_H && covers; y += 4)
+                for (int x = 0; x < SCREEN_W; x += 4)
+                    if ((out.front[size_t(y) * SCREEN_W + x] >> 24) != 0xFF) {
+                        covers = false;
+                        break;
+                    }
+            if (covers) {
+                constexpr int SIDES_W = 2 * BACK_MARGIN;
+                for (int y = 0; y < SCREEN_H; y++) {
+                    if (y >= 72 && y < 312) continue;
+                    const uint32_t* row = &out.front[size_t(y) * SCREEN_W];
+                    uint32_t* side = &out.front_sides[size_t(y) * SIDES_W];
+                    for (int i = 0; i < BACK_MARGIN; i++) {
+                        side[i] = row[std::min(BACK_MARGIN - 1 - i, SCREEN_W - 1)];               // x = i - margin: from -x - 1
+                        side[BACK_MARGIN + i] = row[std::max(SCREEN_W - 1 - i, 0)];              // x = width + i: from width - 1 - i
+                    }
+                }
+            }
+        }
         // How far each row of the back layers scrolled since the previous
         // 2D frame composed, for drawing them in between (renderer.set_back_shift)
         {

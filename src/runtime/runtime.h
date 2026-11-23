@@ -35,6 +35,11 @@ void dayto2pe_queue_setting(int offset, uint8_t value);
 // to RESULTS. Not the attract's race demo, the selects or the name entry
 // (a RAM byte found by comparing dumps: tech doc, The START button)
 bool d2_in_race();
+// The game's scene byte (0x105005, found by comparing RAM dumps): 01-05 the
+// attract, 0C-0D the entry and selects, 0E-0F the course's load (GENTLEMEN,
+// START YOUR ENGINES, then the rolling start), 10-11 the race, 16-17
+// RESULTS, 18-19 the name entry; -1 before the RAM exists
+int d2_scene();
 // The backup RAM (0xF00C0000, 128 KB) kept in save/backup_<set>.bin: loaded
 // before the boot; saved when it has changed (the game thread, once a second)
 // and at the exit (the game thread parked). Not saved by scripted runs
