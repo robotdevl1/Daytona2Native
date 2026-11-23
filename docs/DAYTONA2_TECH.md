@@ -713,8 +713,14 @@ The fix (`compose_2d`, app.cpp, after `TileGen::compose`): in scene `0x0F`
 (`d2_scene()`, runtime.cpp) with the foreground opaque over the whole
 screen (sampled every 4 pixels; the rolling start's HUD never covers it),
 the flame rows' sides are the picture mirrored at the screen's edges
-(`front_sides`; no seam), the rows between keep their edge columns
-repeated (mirrored, the letters at the edges would show at the sides).
+(`front_sides`; no seam). The checks behind the letters (rows 96-292, the
+user's ask the same day) are 24 x 24 cells from x = 20 (+ 24 k), each one
+colour across, shaded down its height: the sides carry them on cell by
+cell, each pixel from column 8 (clear of the letters' outlines: copying
+the outermost 20 columns as they are brought the outlines out as dark
+lines) of its row, or a cell lower (higher at the bottom) for the other
+colour's cells. Mirroring them would bring the letters at the screen's
+edges out at the sides. The white rows between keep their edge columns.
 Checked at 1365x768 through the screen's fade-in and the rolling start
 after it (unchanged).
 

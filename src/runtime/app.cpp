@@ -884,10 +884,10 @@ int main(int argc, char** argv) {
         // the rolling start): one 2D picture over the whole 4:3 screen, the 3D
         // hidden, its blue flames in bands at the top (rows 0-71) and the
         // bottom (312-383). In a wide window those rows go on into the sides
-        // mirrored, so the flames reach the window's edges; the rows between
-        // keep the edge columns repeated (mirrored, the letters at the screen's
-        // edges would come out at the sides). Told from the rolling start (the
-        // same scene) by the picture covering the screen
+        // mirrored, so the flames reach the window's edges; the checks behind
+        // the letters are carried on cell by cell (mirrored, the letters at the
+        // screen's edges would come out at the sides). Told from the rolling
+        // start (the same scene) by the picture covering the screen
         if (d2_scene() == 0x0F) {
             bool covers = true;
             for (int y = 0; y < SCREEN_H && covers; y += 4)
@@ -898,6 +898,26 @@ int main(int argc, char** argv) {
                     }
             if (covers) {
                 constexpr int SIDES_W = 2 * BACK_MARGIN;
+                // The checks behind the letters (rows 96-292): 24 x 24 cells,
+                // their columns from x = 20 (+ 24 k), each one colour across
+                // (shaded down its height). The screen's outermost columns hold
+                // no letters (x 8 well clear of their outlines), in a cell of
+                // one colour: a side pixel in a cell of that colour takes x 8 of
+                // its row, one in a cell of the other colour x 8 a cell lower
+                // (or higher)
+                constexpr int CHECK_FROM = 96, CHECK_TO = 292, CELL = 24, ORIGIN = 20, SAFE_X = 8;
+                auto check_at = [&](int x, int y) {
+                    int cell = (x - ORIGIN + 1000 * CELL) / CELL;   // (cell -1 + 1000: x 0-19, the safe column's)
+                    if (cell % 2 == 0) y = y + CELL <= CHECK_TO ? y + CELL : y - CELL;
+                    return out.front[size_t(y) * SCREEN_W + SAFE_X];
+                };
+                for (int y = CHECK_FROM; y <= CHECK_TO; y++) {
+                    uint32_t* side = &out.front_sides[size_t(y) * SIDES_W];
+                    for (int i = 0; i < BACK_MARGIN; i++) {
+                        side[i] = check_at(i - BACK_MARGIN, y);
+                        side[BACK_MARGIN + i] = check_at(SCREEN_W + i, y);
+                    }
+                }
                 for (int y = 0; y < SCREEN_H; y++) {
                     if (y >= 72 && y < 312) continue;
                     const uint32_t* row = &out.front[size_t(y) * SCREEN_W];
