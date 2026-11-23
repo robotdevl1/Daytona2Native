@@ -46,6 +46,7 @@ GAMES = {
         extra_entries="extra_entries_dayto2pe.txt",
         runtime_code=lambda ram: (protection(ram, "dayto2pe"), dome_transplant(ram)),
         more_entries=lambda: dome_transplant_entries(),
+        entry_hooks=lambda: dome_redirects(),
         insn_hooks={0x427D0: _CULL_WIDE,    # (fmr f19, f1: in the car loop at 0x42740)
                     0x42A54: _BUDGET_WIDE,     # (li r20, 5000: the budget in the attract's race)
                     0x42A70: _BUDGET_WIDE,     # (lwzx r20: the budget from the table; also after the li)
@@ -116,19 +117,35 @@ def _dome_file():
     k = 16 + n
     count = struct.unpack_from(">I", d, k)[0]
     entries = list(struct.unpack_from(f">{count}I", d, k + 4))
-    return at, data, entries
+    k += 4 + 4 * count + 4   # (then the object list's address)
+    redirects = {}
+    if len(d) >= k + 4:
+        nr = struct.unpack_from(">I", d, k)[0]
+        for i in range(nr):
+            pe, new = struct.unpack_from(">II", d, k + 4 + 8 * i)
+            redirects[pe] = new
+    return at, data, entries, redirects
 
 
 def dome_transplant(ram):
     f = _dome_file()
     if f:
-        at, data, _ = f
+        at, data, _, _ = f
         ram[at:at + len(data)] = data
 
 
 def dome_transplant_entries():
     f = _dome_file()
     return f[2] if f else []
+
+
+def dome_redirects():
+    """PE functions that, while the dome is on, run BOTE's moved function in
+    their place (tools/transplant.py REDIRECTS): C++ at their entry."""
+    f = _dome_file()
+    if not f:
+        return {}
+    return {pe: f"if (rt_dome_on()) {{ fn_{new:08X}(c); return; }}   // the dome: BOTE's" for pe, new in f[3].items()}
 
 
 def game_of(crom_path):

@@ -83,6 +83,7 @@ void rt_call(Ctx& c, uint32_t addr);          // bctrl / blrl / tables
 void rt_event(Ctx& c);                        // frame, interrupts
 void rt_bad(Ctx& c, uint32_t addr);           // invalid instruction
 double rt_cull_wide();                         // the game's culling widened by this (games.py: insn_hooks)
+bool rt_dome_on();                             // the dome's overlay is on (dome.cpp; games.py: entry_hooks)
 void rt_dome_course_load();                    // the course's load: the dome's overlay on or off (dome.cpp; games.py: insn_hooks)
 void rt_sc(Ctx& c, uint32_t addr);            // sc
 void rt_rfi(Ctx& c);                          // rfi

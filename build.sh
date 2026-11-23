@@ -109,7 +109,8 @@ BUILD_ROOT="${D2_BUILD_DIR:-build}"
 TESTS_OK=1
 TESTED=
 BUILT=()
-for set in "${SETS[@]}"; do
+build_set() {
+    local set=$1
     prog=$(program "$set")
     echo
     echo "==== $prog: Daytona USA 2 $(title "$set") ($set)"
@@ -141,7 +142,31 @@ for set in "${SETS[@]}"; do
         TESTED=1
         { cmake --build "$BUILD_DIR" --parallel && ctest --test-dir "$BUILD_DIR" --output-on-failure; } || TESTS_OK=
     fi
-done
+}
+for set in "${SETS[@]}"; do build_set "$set"; done
+
+# Battle on the Edge's dome inside Power Edition (docs/DOME_PLAN.md): its
+# course-object code moved into PE's program, made from both ROMs by
+# tools/transplant.py (it reads both translations' function lists), and
+# Power Edition translated again when that changed. Without BOTE's ROM,
+# Power Edition is built as before (no dome)
+if [[ " ${SETS[*]} " == *" dayto2pe "* ]] && [ -f data/daytona2/crom.bin ]; then
+    echo
+    echo "==== The dome: Battle on the Edge's course objects for Power Edition"
+    if [ ! -d "$BUILD_ROOT/gen_daytona2" ]; then
+        "$PY" tools/recomp.py data/daytona2/crom.bin "$PWD/$BUILD_ROOT/gen_daytona2" || fail "see the message above."
+    fi
+    before=$(cksum data/dayto2pe/dome_transplant.bin 2>/dev/null || true)
+    TRANSPLANT_BUILD="$BUILD_ROOT" "$PY" tools/transplant.py build || fail "see the message above."
+    if [ "$before" != "$(cksum data/dayto2pe/dome_transplant.bin)" ]; then
+        echo "(changed: Power Edition again)"
+        keep=()
+        for b in "${BUILT[@]}"; do [[ $b == *Daytona2PE ]] || keep+=("$b"); done
+        BUILT=("${keep[@]+"${keep[@]}"}")
+        TESTED=1
+        build_set dayto2pe
+    fi
+fi
 echo
 for prog in "${BUILT[@]}"; do echo "Done: $prog"; done
 echo "(docs/DAYTONA2.md: the keys, the menu, and the options that help on a small GPU.

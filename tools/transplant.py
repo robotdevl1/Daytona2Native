@@ -19,7 +19,9 @@ dome's object list).
 
 Needs both sets extracted and translated (build/gen_<set>/ for the
 function lists)."""
-import collections, difflib, glob, re, struct, sys
+import collections, difflib, glob, os, re, struct, sys
+
+BUILD = os.environ.get("TRANSPLANT_BUILD", "build")   # build.sh's build folder (the Bazzite build has its own)
 
 PROGRAM = 0x100000                  # the program the boot copies (RAM 0 .. 1 MB)
 FREE_AT, FREE_END = 0x240000, 0x2E0000   # zero in every PE RAM dump (attract, selects, races)
@@ -31,6 +33,18 @@ OBJECT_LIST = (0xBA8DC, 0xBB7BC)    # BOTE's BEGINNER course objects (descriptor
 # starts), which PE's code dropped
 DOME_VARS = {0x735048: 4597}
 DOME_VARS_AT = FREE_END - 0x100
+# PE functions that, while the dome is on, run BOTE's (moved) in their place
+# (an entry hook, games.py): PE's start of the course's texture-animation
+# task (0x4E768, its steps 0x4E854 / 0x4E8AC) -> BOTE's (0x4E2B0: on
+# BEGINNER its step 0x4E3B0 fills the texture-port queue with the dome's
+# animated textures, the waterfalls' among them, from BOTE's tables)
+REDIRECTS = {0x4E768: 0x4E2B0}
+# BOTE's texture-animation table in RAM at 0x63F000 (10 lists of [VROM
+# source, header, size] each ending in -1, then the animated textures'
+# frames), copied there at boot from its banked file at 0x1FFF000 (the code
+# at 0x4ACC): copied along (PE's own, which the shared functions learn, is
+# PE's table)
+DECRYPTED = (0x63F000, 0x63F600)
 
 
 def image(game_set):
@@ -47,7 +61,7 @@ def functions(game_set, img=None):
     (the next start). Code addresses the program builds (an object's next
     step) that are instructions but no function's start become starts too."""
     starts, insns = set(), set()
-    for f in glob.glob(f"build/gen_{game_set}/fn_*.cpp"):
+    for f in glob.glob(f"{BUILD}/gen_{game_set}/fn_*.cpp"):
         for line in open(f):
             m = re.match(r"void fn_([0-9A-F]{8})", line)
             if m:
@@ -200,7 +214,7 @@ class Programs:
         """BOTE functions without an exact copy -> (PE's closest, ratio), for
         ratios of 0.85 and more; cached in build/transplant_near.txt."""
         import os
-        cache = "build/transplant_near.txt"
+        cache = f"{BUILD}/transplant_near.txt"
         if os.path.exists(cache):
             out = {}
             for line in open(cache):
@@ -244,7 +258,7 @@ def records(P):
 
 
 def roots(P):
-    return {word(P.bote, r + 0x14) for r in records(P)}
+    return {word(P.bote, r + 0x14) for r in records(P)} | set(REDIRECTS.values())
 
 
 def closure(P):
@@ -256,7 +270,7 @@ def closure(P):
         f = todo.pop()
         if f in moved or f >= PROGRAM:
             continue
-        if f in P.exact:
+        if f in P.exact and f not in REDIRECTS.values():
             used_pe.add(f)
             continue
         if f not in P.fb:
@@ -354,7 +368,7 @@ def build_once(P, moved):
     # ... and every data pointer in BOTE's data: a word that is not an
     # instruction, whose value is a data address (0x80000 on, not code)
     insns = set()
-    for fn in glob.glob("build/gen_daytona2/fn_*.cpp"):
+    for fn in glob.glob(f"{BUILD}/gen_daytona2/fn_*.cpp"):
         for line in open(fn):
             m = re.search(r"/\* ([0-9A-F]{8}) ", line)
             if m:
@@ -373,7 +387,11 @@ def build_once(P, moved):
     crom_b = open("data/daytona2/crom.bin", "rb").read()
     CROM = 0xFF800000
 
-    def source(a, n):   # BOTE bytes at a (program image or fixed CROM)
+    banked_b = open("data/daytona2/banked_crom.bin", "rb").read()
+
+    def source(a, n):   # BOTE bytes at a (program image, its decrypted block, or fixed CROM)
+        if DECRYPTED[0] <= a < DECRYPTED[1]:   # (copied there at boot from the banked file, 0x4ACC)
+            return banked_b[0x1FFF000 + (a - DECRYPTED[0]):0x1FFF000 + (a - DECRYPTED[0]) + n]
         return P.bote[a:a + n] if a < PROGRAM else crom_b[a - CROM:a - CROM + n]
 
     # every PE function's normalized code, for finding BOTE code PE has
@@ -453,7 +471,13 @@ def build_once(P, moved):
         for (s0, e0, d0) in blobs:
             if s0 <= a < e0:
                 return d0 + (a - s0)
-        if a < PROGRAM:
+        want = a
+        if DECRYPTED[0] <= a < DECRYPTED[1]:
+            a, end = DECRYPTED[0], DECRYPTED[1]
+            for (s0, e0, d0) in blobs:
+                if s0 == a:
+                    return d0
+        elif a < PROGRAM:
             i = bisect.bisect_right(edges, a)
             end = min(edges[i] if i < len(edges) else a + 0x100, a + 0x4000, PROGRAM)
         else:
@@ -464,6 +488,8 @@ def build_once(P, moved):
         blobs.append((a, end, at))
         data_at[0] = (at + (end - a) + 3) & ~3
         out[at - FREE_AT:at - FREE_AT + (end - a)] = source(a, end - a)
+        if want != a:
+            return at + (want - a)
         # pointers inside: words naming a function, a data object or the CROM
         edge_set = set(edges)
         for q in range(a & ~3, end - 3, 4):
@@ -482,6 +508,8 @@ def build_once(P, moved):
         return m
 
     def map_address_(t):
+        if DECRYPTED[0] <= t < DECRYPTED[1]:
+            return blob(t)
         if t in DOME_VARS:
             return DOME_VARS_AT + 4 * sorted(DOME_VARS).index(t)
         if BOTE_LIST <= t < BOTE_LIST + 4 * 6000:
@@ -575,8 +603,11 @@ def build_once(P, moved):
         ents = sorted(new.values())
         f.write(struct.pack(">I", len(ents)) + b"".join(struct.pack(">I", a) for a in ents))
         f.write(struct.pack(">I", lst))
+        f.write(struct.pack(">I", len(REDIRECTS)))
+        for pe, b in sorted(REDIRECTS.items()):
+            f.write(struct.pack(">II", pe, new[b]))
     print("written data/dayto2pe/dome_transplant.bin")
-    with open("build/transplant_map.txt", "w") as f:
+    with open(f"{BUILD}/transplant_map.txt", "w") as f:
         for fn in sorted(new):
             f.write(f"function {fn:06X} -> {new[fn]:06X}\n")
         for (s0, e0, d0) in blobs:

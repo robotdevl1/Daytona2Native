@@ -62,6 +62,9 @@ class FuncGen:
         self.entry = entry
         self.local_calls = GAMES[mem.game].get("local_calls", set())
         self.insn_hooks = GAMES[mem.game].get("insn_hooks", {})
+        # (games.py: entry_hooks) C++ at a function's start, before its first instruction
+        eh = GAMES[mem.game].get("entry_hooks", {})
+        self.entry_hooks = eh() if callable(eh) else eh
         self.body = self._collect()
         # (analyze.py, games.py: local_calls) the return points of the local
         # calls in this function, where its plain blr may go back to
@@ -130,6 +133,8 @@ class FuncGen:
         # The labels in use are now known
         out.append(f"void fn_{self.entry:08X}(Ctx& c) {{")
         out.append(f"    ENTER(0x{self.entry:08X});")
+        if self.entry in self.entry_hooks:
+            out.append("    " + self.entry_hooks[self.entry])
         # The body is emitted in address order, but it may contain code below
         # the entry point (shared tails reached by branches): jump to the entry.
         if addrs and addrs[0] != self.entry:

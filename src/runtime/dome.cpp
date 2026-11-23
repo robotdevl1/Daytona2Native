@@ -122,6 +122,13 @@ constexpr Word kWords[] = {
 };
 std::vector<uint8_t> g_cull_saved;
 std::vector<uint32_t> g_list_saved;
+// The texture-animation table (lists of [VROM source, header, size], then
+// the animated textures' frames): copied to RAM at boot from the banked
+// file, PE's at 0x55F000 (from 0x17FF000), BOTE's at 0x63F000 (from
+// 0x1FFF000). PE's own code reads PE's: while the dome is on it holds BOTE's
+constexpr uint32_t kTexTableAt = 0x55F000;
+constexpr size_t kTexTableFrom = 0x1FFF000, kTexTableBytes = 0x600;
+std::vector<uint8_t> g_textable_saved;
 uint32_t g_words_saved[std::size(kWords)];
 // Experiments (not needed so far): BOTE's culling-hi words from its boot
 // (LW_DOME_HI=1) and its polygon RAM (LW_DOME_POLY=1: its fixed CROM's first
@@ -182,6 +189,11 @@ void tree_in() {
             for (int b = 0; b < 4; b++) swapped[i + b] = g_crom.data[i + 3 - b];
         r3d_copy_in(0x98000000, swapped.data(), kPolyBytes);
     }
+    g_textable_saved.resize(kTexTableBytes);
+    for (size_t i = 0; i < kTexTableBytes; i++) {
+        g_textable_saved[i] = rd8(kTexTableAt + uint32_t(i));
+        wr8(kTexTableAt + uint32_t(i), g_banked.data[kTexTableFrom + i]);
+    }
     uint32_t entry = kListAt;
     for (const TreePart& t : kTree) {
         r3d_copy_in(0x8C000000 + t.cull_at * 4, g_banked.data + t.block_from, size_t(t.cull_words) * 4);
@@ -211,6 +223,7 @@ void tree_out() {
     r3d_copy_in(0x8C000000 + kCullFrom * 4, g_cull_saved.data(), g_cull_saved.size());
     for (uint32_t i = 0; i < g_list_saved.size(); i++) wr32(kPeList + 4 * (kListAt + i), g_list_saved[i]);
     for (size_t k = 0; k < std::size(kWords); k++) wr32(kWords[k].addr, g_words_saved[k]);
+    for (size_t i = 0; i < g_textable_saved.size(); i++) wr8(kTexTableAt + uint32_t(i), g_textable_saved[i]);
     for (int k = 0; k < 3; k++)
         if (!g_hi_saved[k].empty()) r3d_copy_in(kHi[k].at, g_hi_saved[k].data(), g_hi_saved[k].size()), g_hi_saved[k].clear();
     if (!g_poly_saved.empty()) r3d_copy_in(0x98000000, g_poly_saved.data(), g_poly_saved.size()), g_poly_saved.clear();
@@ -330,3 +343,4 @@ void frame() {
 }  // namespace dome
 
 void rt_dome_course_load() { dome::course_load(); }
+bool rt_dome_on() { return dome::g_active.load(std::memory_order_relaxed); }
