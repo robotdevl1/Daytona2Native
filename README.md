@@ -48,6 +48,31 @@ a game finds its folder by itself.
 Keys, the menu, the settings and the picture options:
 [docs/DAYTONA2.md](docs/DAYTONA2.md).
 
+## Linked play (work in progress)
+
+Two PCs on the same network can race each other, as linked arcade
+cabinets do. Both need the same game and the same build.
+
+```
+./Daytona2PE --link host            # on the first PC (the host)
+./Daytona2PE --link 192.168.1.20    # on the other, with the host's address
+```
+
+(`daytona-usa-2.sh --link ...` in the Bazzite package; `./Daytona2BOTE` for
+Battle on the Edge on both.) The host's address: `ip -4 addr` on it. Port
+7700 must be reachable on the host (`--link-port` to change it; on Fedora
+or Bazzite, if its firewall blocks it, `sudo firewall-cmd
+--add-port=7700/tcp`). The screens show THIS IS MASTER CONTROLLER and THIS
+IS SLAVE MACHINE, then the linked attract. To race together, one player
+presses START; the other presses START while their screen shows WAITING
+FOR YOUR ENTRY! (about 15 seconds), or races alone. The joining PC uses the
+host's race settings (country, difficulty, game mode, laps) while linked.
+
+Each picture waits for the other PC, so both run at the slower one's
+speed: every PC must run the game smoothly on its own (a laptop on mains
+power, not battery), on a fast home network. Pausing one pauses both. More
+in [docs/DAYTONA2.md](docs/DAYTONA2.md) (Linked play).
+
 For Bazzite or another Linux with an older glibc than the build machine's,
 `tools/build_bazzite.sh` builds both games in a container and packages them
 to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).

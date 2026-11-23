@@ -52,6 +52,13 @@ main menu's GAME choice switches. For Steam's Game Mode, add
 programs need only glibc 2.39 or newer and a Vulkan 1.3 driver, which
 Bazzite has. The settings and EEPROMs are kept in `save/` in that folder.
 
+Linked play with another PC (README, Linked play): `./daytona-usa-2.sh
+--link host` or `--link ADDRESS` from a terminal in that folder (or in the
+launch options Steam keeps for it). Tried between this laptop and the
+Bazzite PC: no firewall change was needed either way; if hosting on
+Bazzite is blocked, `sudo firewall-cmd --add-port=7700/tcp` opens the port
+until the next restart. Both PCs need a package of the same build.
+
 ## What is different from Windows
 
 The code still builds for Windows (CMake with MSVC or clang), as Sega Rally 2

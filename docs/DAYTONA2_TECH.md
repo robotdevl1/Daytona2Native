@@ -259,13 +259,42 @@ The link between the PCs (TCP, port 7700, `--link-port`): a star, not the
 cabinets' ring. The master (`--link host[:N]`, N cabinets in all, 2 by
 default, up to 8 here) listens; the others (`--link ADDRESS`) connect, and
 once their game has started the link send HELO (a version, the game set,
-so PE and BOTE never meet). With all N in, the master numbers them in the
-order they came (WELC). Every frame each sends its block (DATA) and waits
-for the master's RING: for each cabinet the blocks in its ring order. So
-the game frames go in step: a copy waits for the others (one round trip a
-frame; the slowest PC sets everyone's speed: the laptop on battery ran the
-race at 23-31 frames a second alone, and held the Bazzite PC to the same), which on a LAN is well under a millisecond but over the internet
-would slow the whole game down (Next).
+so PE and BOTE never meet, nor builds of another link version: 2 since
+SETS). With all N in, the master numbers them in the order they came
+(WELC) and sends its shared settings (SETS, again whenever they change,
+before that frame's RING). Every frame each sends its block (DATA) and
+waits for the master's RING: for each cabinet the blocks in its ring
+order. A joining PC turned away is told why (FULL: the master has all its
+cabinets; DIFF: another game or version). So the game frames go in step: a
+copy waits for the others (one round trip a frame), which on a LAN is well
+under a millisecond but over the internet would slow the whole game down
+(Next).
+
+Between two PCs (2026-11-22, the laptop hosting the Bazzite PC, then the
+other way round, over the home network): each joined in under a second,
+with no firewall change on either (Bazzite hosting too: its firewall let
+port 7700 in). The joining PC got CAR NUMBER 2, both went through the linked
+attract and the selects, and the race started (`[race] on`). Findings:
+
+- **The slowest PC sets everyone's speed.** The race stuttered on both
+  screens: the laptop (Intel HD 620, 4 threads) ran at 28-35 game frames a
+  second linked, and the Bazzite PC with it. Alone, the same race on the
+  laptop ran at 23-31 (pictures 13-21 a second), so the link cost nothing:
+  the laptop was **on battery**, its CPU held back by the power profile (on
+  mains it reads `balance_performance` and the user saw it run better at
+  once). The game is mostly CPU work (the game thread and the scene's
+  preparation, 30-60 ms a frame on battery), so lower graphics settings do
+  not help. Linked play wants every PC able to run the game at full speed
+  alone.
+- **Each raced alone**, both at the back behind the CPU cars, the other's
+  car never seen, on both screens. Not reproduced with two copies on one
+  PC, even with the second START 150-250 frames after the first: there
+  the second sees WAITING FOR YOUR ENTRY! Closing entry in N seconds (from
+  about 15), joins, and the race is of two (the other's car beside it,
+  positions 1 and 2). Two suspects, neither confirmed: the PCs' settings
+  differing (taken care of since by SETS, above), or the second START
+  after the entry closed.
+- Pausing the host (Esc) stops the game on both, as expected.
 
 ### The black screen after the boot
 
@@ -1154,9 +1183,11 @@ At run time:
 
 ## Next
 
-- Linked play over a LAN between two PCs (the laptop and the Bazzite PC):
-  `./Daytona2PE --link host` on one, `--link ADDRESS` on the other. Then
-  the internet: every frame waits for a round trip, so 30 ms of ping would
+- Linked play between the laptop (on mains power) and the Bazzite PC
+  again, with SETS: both on the new build (link version 2), the second
+  START during WAITING FOR YOUR ENTRY!. If they still race apart, both
+  logs: whether the joining PC's `[link] the master's settings` line
+  appears, and what each shows when the other starts. Then the internet: every frame waits for a round trip, so 30 ms of ping would
   slow the game to about 30 frames a second. To try: the blocks sent a few
   frames ahead (the game would see the others' blocks that many frames
   late, as it already sees them one frame late), keeping the frames in step

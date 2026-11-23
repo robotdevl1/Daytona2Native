@@ -104,8 +104,11 @@ put back if it is changed in the TEST menu.
 can race each other, as linked cabinets do in the arcade. On one PC start
 the game with `--link host` (or `--link host:3` for three PCs in all, up to
 8); on each of the others with `--link ADDRESS`, the first PC's address
-(`--link-port` if port 7700 is taken; it must be open on the first PC). All
-must run the same game: with `--link` the program started is the one that
+(`--link-port` if port 7700 is taken; it must be open on the first PC:
+`ip -4 addr` there gives its address, and on Fedora or Bazzite `sudo
+firewall-cmd --add-port=7700/tcp` opens the port if needed, though between
+the laptop and the Bazzite PC nothing was). All must run the same build
+(another is turned away: "another game or version") and the same game: with `--link` the program started is the one that
 runs (`./Daytona2PE` or `./Daytona2BOTE`, or `daytona-usa-2.sh` in the
 Bazzite package, which starts Power Edition's), whichever game was last
 played. Each shows THIS IS MASTER CONTROLLER or THIS IS
@@ -120,9 +123,10 @@ and CAR NUMBER are set for you (LINK ID goes back to SINGLE the next time
 the game starts without `--link`). Keep a laptop on mains power: on
 battery it may run the game at half speed, and every linked PC waits for
 the slowest. For now: the
-command line only; tried between two PCs on a home network (2026-11-22)
-and with two copies on one PC; a fast local network is needed (each
-picture waits for the others),
+command line only; a race of two is checked with two copies on one PC,
+while between two PCs on a home network they link but a race of two is
+not confirmed yet; a fast local network is needed (each picture waits for
+the others),
 and pausing one game holds up the others.
 
 **Menu art.** For now a drawn placeholder: the backdrop and the title in
