@@ -1230,8 +1230,8 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    **`0x73797A` is not a screen step** (7e and the course select below were
    wrong): it goes up by one every 256 frames (the top byte of a counter);
    it read 3 on the course select only because the scripted runs reach the
-   select at frames 1413-1669. The VIEW toggle tests it, so it works only
-   then: to be replaced by a real test of the course select.
+   select at frames 1413-1669. The VIEW toggle tested it, so it worked only
+   then (fixed: the selects' step `0x500338`, below).
 7d. *Missing until 2026-11-23:* the rock behind and between the
    waterfalls (blue there) and the fence away from the car, both fixed (the
    section visibility, below); some roof pieces still to check. Found while looking:
