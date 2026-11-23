@@ -49,6 +49,7 @@ enum : uint32_t {
     R3D_ACTOR = 1 << 18,       // a model of the world turned its own way: the other cars, people (r3d_world.cpp)
     R3D_UNCLAMPED_SUN = 1 << 19,   // opaque, the sun's term may go below 0 (the Real3D's sun clamp off: Daytona USA 2)
     R3D_NO_SHADOW = 1 << 20,   // receives no sun shadows (the dust's particles)
+    R3D_LAYERED = 1 << 21,     // a layered polygon (h6 bit 3): a decal on the surface under it, pulled towards the viewer (r3d.vert)
     R3D_DUST = 1 << 23,        // DUST: ENHANCED: a particle drawn by r3d.frag's dust() (r3d_dust.cpp)
 };
 

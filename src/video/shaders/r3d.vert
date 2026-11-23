@@ -102,6 +102,13 @@ void main() {
     params = in_params;
     replace = in_replace;
     gl_Position = vp.proj * vec4(pos, 1.0);
+    // Layered polygons (the Real3D's decals: the start line's band and
+    // checks, the walls' banners) lie on the surface under them, in the same
+    // plane or just off it (17.7 fixed point vertices: ~1/128 unit), and must
+    // win against it whatever the order: pulled towards the viewer by 1/512
+    // of their depth (reverse Z: larger is nearer), as Supermodel's New3D
+    // does. Without it the surface under them won and they went missing
+    if ((in_flags & 2097152u) != 0u) gl_Position.z *= 1.0 + 1.0 / 512.0;
     vec4 before = vp.proj * vec4(mix(in_prev, in_pos, vp.params.w), 1.0);
     clip_now = gl_Position;
     clip_before = before;

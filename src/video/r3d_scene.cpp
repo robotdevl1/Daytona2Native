@@ -1396,6 +1396,7 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
                 if (h[3] & 0x80) flags |= R3D_SMOOTH_U;
                 if (h[3] & 0x40) flags |= R3D_SMOOTH_V;
                 if (h[6] & 0x10000) flags |= R3D_LUMINOUS;
+                if (h[6] & 0x8) flags |= R3D_LAYERED;   // a decal (the start line's band and checks, the walls' banners)
                 // (luminous and fixed shading: r3d.frag brightens them by the fixed shade and
                 // the ambient, as Step 1.5 boards do; Step 2.x ones do not (Supermodel). Kept
                 // for Sega Rally 2, whose look was tuned with it)

@@ -736,6 +736,30 @@ columns. Scene `0x07` also follows a finished game, so the picture is
 checked too: white at (8, 80), flame blue at (8, 30), a light check at (8,
 150). Checked at 1365x768 through the logo's fade-in.
 
+### Layered polygons: the decals on the road and walls (fixed 2026-11-23)
+
+Reported on the Bazzite PC as "blue triangles" / parts of the road early in
+the dome race (the recordings in `out/screencaputre/`, 2026-11-23 19:09 and
+19:11). Compared with Supermodel at the same race frames (scripted, Testing;
+the start is the same place in every run): at the start line Supermodel
+draws a yellow band behind the red GOAL letters and big white checks on the
+road, and white SEGA banners on the right wall a few frames on; the port
+drew only the letters, and no banners. The same in our Battle on the Edge
+program, and the outdoor course's banners: the renderer, not the dome.
+These are **layered polygons** (polygon header word 6, bit 3: decals lying
+on the surface under them, in its plane or about 1/128 unit off it, the
+vertices being 17.7 fixed point). The port ignored the bit, so the depth
+test let the surface beneath win (or each, by turns: the flicker on the
+road). Supermodel's New3D draws them after the viewport's other polygons
+with their depth scaled by 1 + 1/512 towards the viewer (reverse Z) and a
+stencil so one decal is drawn a pixel. The port now sets `R3D_LAYERED`
+(r3d_scene.h, bit 21) from the bit and `r3d.vert` scales their clip z by
+1 + 1/512 (the depth pre-pass and the colour passes alike, the same
+shader). Not done: the stencil (decals over decals). Checked: the start
+line (band, letters, checks) and the SEGA banners as in Supermodel; the
+outdoor course's start and first stretch and the attract unchanged
+otherwise.
+
 ### The dome's open outer side by FOREST DOME (not a fault)
 
 Reported 2026-11-23 with two screen recordings (`out/screencaputre/
