@@ -1287,6 +1287,24 @@ void backup_ram_save() {
     if (ok && rename(tmp.c_str(), BACKUP_PATH) == 0) g_backup_saved = std::move(now);
 }
 
+// The view in use, 0-3 for VIEW 1-4 (both programs; found by pressing each
+// VIEW button in a race and comparing RAM dumps)
+constexpr uint32_t D2_VIEW = 0x1052C3;
+
+void view_frame() {
+    static bool was = false;
+    static int hold = 0;   // frames the chosen VIEW button stays down, so the game sees it
+    bool view = g_inputs.view;
+    if (view && !was) {
+        int next = (rd8(D2_VIEW) + 1) & 3;
+        g_inputs.view_bits = 1 << next;
+        hold = 6;
+    } else if (hold > 0 && --hold == 0) {
+        g_inputs.view_bits = 0;
+    }
+    was = view;
+}
+
 bool d2_in_race() {
     // Power Edition: 5 during a player's race, 0 otherwise. Battle on the Edge: counts up during one (0 otherwise)
     const uint32_t at = this_game() == 0 ? 0x737C60u : 0x1054C9u;
@@ -1605,6 +1623,7 @@ void rt_event(Ctx& c) {
             ffb_frame();
             g_frame++;
             if (rom_map::g_on) rom_map::g_frame_now = g_frame;
+            if (g_inputs.daytona2) view_frame();
             dome::frame();
             {   // LW_OBJ_KILL=LIST,END,F1,F2... (hex; debugging aid): in the course
                 // object list at LIST (records of 0x20 bytes, the first step at

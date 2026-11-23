@@ -110,12 +110,12 @@ visibility table, DAYTONA2_TECH.md 7d). To do, in order:
 The user's wish: on the game's own course select. Ways, in order of
 cost:
 
-- **A setting** (the user's choice, done 2026-11-23, hidden until the dome
-  draws right): GAME tab, BEGINNER COURSE: OUTDOOR / THE DOME
+- **A setting** (the user's choice, done 2026-11-23): GAME tab, BEGINNER COURSE: OUTDOOR / THE DOME
   (`settings.ini` `beginner_course`).
-- **A variant on the course select** (the user's choice, done 2026-11-23,
-  hidden likewise): with BEGINNER highlighted, VIEW toggles OUTDOOR / THE
-  DOME, with a notice in the corner, and the setting follows. To do: the
+- **A variant on the course select** (the user's choice, done 2026-11-23;
+  changed the same day at the user's wish): BEGINNER chosen with VIEW held
+  is the dome (the other scenery than the setting's), a notice as BEGINNER
+  is highlighted and one at the choice. To do: the
   notice's own look (it borrows the achievement toast), and perhaps BOTE's
   own BEGINNER preview on the select.
 - **A fifth position on the wheel** (the user's preferred end state): the
@@ -217,3 +217,6 @@ right and the user agrees:
 - 2026-11-23: the VIEW toggle works for the whole course select (the
   selects' task's step `0x500338`), and its notice shows the new choice at
   once.
+- 2026-11-23: offered without `LW_DOME_TEST` (tried on Bazzite). VIEW held
+  as BEGINNER is chosen in place of the toggle; VIEW cycles the four views
+  (it pressed only VIEW 1, the bonnet).

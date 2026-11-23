@@ -50,9 +50,10 @@ draws the dome in PE's race with PE's car and HUD: its scenery, roof,
 billboards, waterfalls and course map (BOTE's object code moved into PE's
 program, tools/transplant.py); the rock behind the waterfalls and some
 roof pieces are still missing (The courses of the two games, the proof of
-concept). The
-GAME tab setting and the VIEW toggle on the course select work, hidden
-until the dome draws right; normal play is unchanged.
+concept). Offered
+(2026-11-23, no longer hidden): VIEW held as BEGINNER is chosen on the
+course select gives the dome; the GAME tab setting makes it the default.
+`LW_DOME=0` leaves it out.
 
 Linked cabinets work (2026-11-22, `--link`; The network board): two copies
 of either game on one PC linked, the attract and the selects together and
@@ -147,6 +148,14 @@ retried between the PCs).
 | Return addresses | | a function keeps an address inside its own loop in a register and goes back with `mtlr rX ; bgelr` | `analyze.py`: `saved_constant_lr` |
 | FPSCR | never read | its square root and atan2 read the result class (FPRF) with `mcrfs` | `recomp.py`: `fprf_before`; `set_fprf` |
 | Controls | VIEW, hand brake, shifter as an index | four VIEW buttons, a bit per gear (MAME) | `Inputs::player_port` |
+
+**The VIEW button** (2026-11-23): one key (V) and one pad button (north)
+for the cabinet's four. The view in use is `0x1052C3` in both programs (0-3
+for VIEW 1-4; VIEW 1 the bonnet, the race starts on VIEW 3; found by
+pressing each VIEW bit in a race and comparing RAM dumps). A press of VIEW
+holds the next one's bit for 6 frames (`view_frame`, runtime.cpp, the game
+thread; `Inputs::view_bits`); checked in a race, five presses: 2, 3, 0, 1,
+2, 3.
 | Function pointers | after a blr, `stwu` prologue | objects keep callbacks that start with `addi r1,r1,-N` or right after a stack pop, and "go on from here" pointers | `analyze.py`: `looks_like_function` |
 | 2D layers | copied at the start of VBlank | copied at its end: the VBlank interrupt rewrites them | `rt_event`, `video_snapshot` |
 | Picture | its own looks and scene fixes | as the hardware: none of them, sun clamp off | `app.cpp`: `set_sr2_tweaks`, `set_sun_clamp` |
@@ -1337,21 +1346,24 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
 8. Also per course and visual: `fn_0008F5E4` loads 8 floats by course from
    `0xE31A4` (PE; the light or fog) into `fn_0000E34C`.
 
-The setting and the toggle (`dome::g_wanted`) are in place but offered
-only with `LW_DOME=1` or `LW_DOME_TEST=1` until the dome draws right: the
-GAME tab's BEGINNER COURSE (OUTDOOR / THE DOME, `settings.ini`
-`beginner_course`), and VIEW on the course select with BEGINNER
-highlighted, which flips it and shows a notice (checked with `--auto
-view@1500,...`: the log's `[dome] course select: BEGINNER DOME`, the notice
-on screen). The course select (2026-11-23, by comparing RAM dumps of two
+The setting and VIEW held (`dome::g_default`, `dome::g_wanted`; offered
+whenever BOTE's ROM is there, `LW_DOME=0` not): the GAME tab's BEGINNER
+COURSE (OUTDOOR / THE DOME, `settings.ini` `beginner_course`) is the
+default; BEGINNER chosen with VIEW held is the other one, for that game
+(`dome::frame`: decided as the select's step leaves `0xADDD4`, with the
+course still highlighted; VIEW no longer changes the setting). Notices:
+a hint as BEGINNER is highlighted, the choice when VIEW was held (checked
+2026-11-23 with `--auto coin@1000,start@1100,view+@1600,start@1400,
+start@1700,...`: the log's `[dome] course select: course 1 chosen, VIEW
+held: DOME`, both notices on screen, the race in the dome; without VIEW,
+OUTDOOR). The course select (2026-11-23, by comparing RAM dumps of two
 runs whose selects came at different times, one left to its countdown): the
 selects' task keeps its step at `0x500338`: `0xADDD4` the course select
 (then `0xADED0`, `0xADF98` as it closes), `0xAF218` the car select,
 `0xAF310` AT/MT, `0xB079C`... (an index at `0x500334`: 0, 3, 4 ... 9 in the
 race); the highlighted course is `0x500340` (1 BEGINNER, 2 ADVANCED, 3
 EXPERT; it stays after the choice). The toggle tests the scene byte 0x0D
-and the step `0xADDD4` (checked: VIEW late in the countdown flips it, VIEW
-on the car select does nothing). Wrong first tries: `0x73797A` (a frame
+and the step `0xADDD4`. Wrong first tries: `0x73797A` (a frame
 counter, 7f) and `0x731271` (0x34 for only part of the select). The notice
 replaces an earlier one still showing (`AchievementToast::replace`), so a
 press shows the new choice at once.
@@ -1501,8 +1513,8 @@ At run time:
   (`out/real3d/culling_lo.bin`, `culling_hi.bin`, `polygon.bin`, the last
   closed 3D frame; culling words little-endian) on those frames; needs a
   window.
-- The dome (`src/runtime/dome.cpp`): `LW_DOME=1` the dome on for BEGINNER,
-  `LW_DOME_TEST=1` the setting and the toggle offered; `LW_DOME_HI=1`,
+- The dome (`src/runtime/dome.cpp`): `LW_DOME=1` the dome the default for
+  BEGINNER, `LW_DOME=0` the dome not offered; `LW_DOME_HI=1`,
   `LW_DOME_POLY=1` experiments (BOTE's culling-hi words, its polygon RAM).
   Not in `--headless` runs (loaded with the window's set-up).
 - `LW_OBJ_KILL=LIST,END,F1,...` (hex): at frame 60, the records of the
@@ -1722,8 +1734,7 @@ At run time:
   settings against the GAME tab: done 2026-11-20, The operator settings).
 - Steering the race well enough to finish all its laps (by default 8 on the
   beginner course, 4 on advanced, 2 on expert: GAME MODE NORMAL (SPRINT)).
-- How the controls and the drive board's force feedback feel; VIEW 2-4 have
-  no keys yet. The wheel and the pedals' ADC channels, the VR buttons, the
+- How the controls and the drive board's force feedback feel. The wheel and the pedals' ADC channels, the VR buttons, the
   drive board and the sound checked against the hardware.
 - **The dome in Power Edition** (branch `bote-course-in-pe`, begun
   2026-11-23): Battle on the Edge's BEGINNER course in Daytona2PE, so that

@@ -17,6 +17,9 @@ struct Inputs {
     std::atomic<int> steer{128}, accel{0}, brake{0};
     std::atomic<int> gear{1};
     std::atomic<bool> view{false}, handbrake{false};
+    // Daytona USA 2: the VIEW button cycles the four VIEW buttons; the one
+    // being pressed (bits 0-3; set by view_frame, the game thread)
+    std::atomic<int> view_bits{0};
     std::atomic<int> port_clear{0};   // --auto bitN: raw bits of the player port held low (probing)
     bool daytona2 = false;            // Daytona USA 2's player port (set once at start)
 
@@ -37,12 +40,13 @@ struct Inputs {
     // F0040008 (the game's INPUT TEST, fn_00074CD8): bit0 VIEW CHANGE, bit1
     // hand brake; the shifter on bits 4-6, read as the index (bit5 4, bit4 2,
     // bit6 1) of "NN3142NN"
-    // Daytona USA 2 (MAME's daytona2 inputs): bits 0-3 the four VIEW buttons,
-    // the shifter one bit a gear (0x40 1st, 0x80 2nd, 0x10 3rd, 0x20 4th)
+    // Daytona USA 2 (MAME's daytona2 inputs): bits 0-3 the four VIEW buttons
+    // (VIEW 1 the bonnet ... the race starts on VIEW 3), the shifter one bit
+    // a gear (0x40 1st, 0x80 2nd, 0x10 3rd, 0x20 4th)
     uint8_t player_port() const {
         uint8_t v = uint8_t(0xFF & ~port_clear);
         if (daytona2) {
-            if (view) v &= ~0x01;
+            v &= uint8_t(~(view_bits & 0x0F));
             static constexpr uint8_t D2_GEAR_BITS[5] = {0x00, 0x40, 0x80, 0x10, 0x20};
             int g = gear;
             if (g >= 0 && g <= 4) v &= uint8_t(~D2_GEAR_BITS[g]);
@@ -66,6 +70,10 @@ struct Inputs {
         view = handbrake = false;
     }
 };
+
+// Daytona USA 2, each frame on the game thread: a press of VIEW presses the
+// VIEW button after the one in use (runtime.cpp)
+void view_frame();
 
 extern Inputs g_inputs;
 

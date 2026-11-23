@@ -664,9 +664,9 @@ std::vector<Frontend::Item> Frontend::items() const {
             if (game_choice == 0 && dome_available)
                 all.push_back({OPT_D2_DOME, L"BEGINNER COURSE", settings.dome ? L"THE DOME" : L"OUTDOOR",
                                settings.dome ? L"Battle on the Edge's indoor speedway (the same track).  "
-                                               L"VIEW on the course select switches it too"
-                                             : L"Power Edition's outdoor speedway.  THE DOME: Battle on the Edge's, "
-                                               L"the same track indoors (VIEW on the course select switches it too)"});
+                                               L"Hold VIEW as you choose BEGINNER for the outdoor one"
+                                             : L"Power Edition's outdoor speedway.  Hold VIEW as you choose BEGINNER "
+                                               L"for THE DOME, Battle on the Edge's (the same track indoors)"});
             all.push_back({OPT_D2_COUNTRY, L"COUNTRY", D2_COUNTRIES[std::clamp(a.country, 0, 5)],
                            L"The arcade's country: JAPAN has Japanese text on the selects, the others English"});
             all.push_back({OPT_D2_VOCAL, L"VOCAL", a.vocal ? L"MITSUYOSHI" : L"DENNIS", L"Who sings the songs"});

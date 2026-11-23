@@ -18,15 +18,18 @@ namespace dome {
 bool load();
 bool available();
 
-// BEGINNER COURSE: DOME, from the menu's setting, LW_DOME=1, or VIEW on the
-// course select with BEGINNER highlighted (the game thread flips it)
+// BEGINNER COURSE: the menu's setting (LW_DOME=1 over it): the scenery
+// BEGINNER has unless VIEW is held as it is chosen on the course select
+extern std::atomic<bool> g_default;
+// This game's: the setting, or the other scenery when BEGINNER was chosen
+// with VIEW held (the game thread, at the course select)
 extern std::atomic<bool> g_wanted;
 // The overlay is on: set at the course's load (course 1 and the dome wanted),
 // off at the load of anything else
 extern std::atomic<bool> g_active;
-// For the window: 1 the dome / 2 the outdoor course was just shown or chosen
-// on the course select (a notice); the window takes it and, when g_wanted
-// changed, saves the setting
+// For the window, a notice: 1 the dome / 2 the outdoor course chosen with
+// VIEW held, 3 BEGINNER highlighted on the course select (how to get the
+// other scenery)
 extern std::atomic<int> g_notice;
 
 // The overlay's pages, or nullptr when it is off or the page is PE's
@@ -41,7 +44,7 @@ const uint8_t* vrom_pages();   // one byte per 4 KB page: 1 = BOTE's
 size_t vrom_size();
 
 // The game thread: the course's load (games.py hook at the start of
-// fn_0001ACC4) and each frame (the course select's VIEW toggle)
+// fn_0001ACC4) and each frame (the course select's VIEW held)
 void course_load();
 void frame();
 

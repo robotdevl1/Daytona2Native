@@ -21,7 +21,7 @@
 
 namespace dome {
 
-std::atomic<bool> g_wanted{false}, g_active{false};
+std::atomic<bool> g_default{false}, g_wanted{false}, g_active{false};
 std::atomic<int> g_notice{0};
 
 namespace {
@@ -271,9 +271,8 @@ void tree_out() {
 }  // namespace
 
 bool load() {
-    // Not offered yet (the proof of concept draws the dome wrongly, docs/DOME_PLAN.md):
-    // LW_DOME=1 (the dome on) or LW_DOME_TEST=1 (the setting and the toggle) to try it
-    if (!getenv("LW_DOME") && !getenv("LW_DOME_TEST")) return false;
+    // LW_DOME=0: not offered (LW_DOME=1: the dome by default, over the setting)
+    if (const char* e = getenv("LW_DOME"); e && atoi(e) == 0) return false;
     // data/dayto2pe -> data/daytona2
     std::string dir = g_data_dir;
     while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
@@ -309,7 +308,7 @@ bool load() {
         printf("[dome] data/dayto2pe/dome_transplant.bin missing (tools/transplant.py build): no objects\n");
     printf("[dome] Battle on the Edge's dome: %zu KB of CROM, %zu KB of banked CROM, %zu KB of VROM\n",
            counts[0] * 4, counts[1] * 4, counts[2] * 4);
-    if (const char* e = getenv("LW_DOME")) g_wanted = atoi(e) != 0;
+    if (const char* e = getenv("LW_DOME")) g_default = g_wanted = atoi(e) != 0;
     return true;
 }
 
@@ -386,23 +385,28 @@ void frame() {
         g_active = false;
         printf("[dome] off at frame %llu (%s)\n", (unsigned long long)g_video_frame, over ? "the game is over" : "the name entry");
     }
-    static bool view_was = false;
+    // The course select: BEGINNER chosen with VIEW held is the other scenery
+    // than the setting's (by default the dome). The choice is made when the
+    // select's step moves on (0xADED0 as it closes: the course confirmed, by
+    // the player or the countdown), with the course still highlighted
+    static bool on_select_was = false, view_held = false;
     static uint8_t cursor_was = 0xFF;
     bool view = g_inputs.view;
     bool on_select = rd8(kScene) == 0x0D && rd32(kSelectStep) == kCourseSelect;   // 0x0D: the selects
-    uint8_t cursor = on_select ? rd8(kCursor) : 0xFF;
-    if (on_select && cursor == 1) {
-        if (view && !view_was) {
-            g_wanted = !g_wanted;
-            g_notice = g_wanted ? 1 : 2;
-            printf("[dome] course select: BEGINNER %s at frame %llu\n", g_wanted ? "DOME" : "OUTDOOR",
-                   (unsigned long long)g_video_frame);
-        } else if (cursor_was != 1) {
-            g_notice = g_wanted ? 1 : 2;   // landed on BEGINNER: say which, and that VIEW switches
-        }
+    if (on_select) {
+        uint8_t cursor = rd8(kCursor);
+        if (cursor == 1 && cursor_was != 1) g_notice = 3;   // landed on BEGINNER: how to get the other one
+        cursor_was = cursor;
+        view_held = view;
+    } else if (on_select_was) {
+        bool beginner = cursor_was == 1, held = view_held || view;
+        g_wanted = g_default != (beginner && held);
+        if (beginner && held) g_notice = g_wanted ? 1 : 2;
+        printf("[dome] course select: course %d chosen, VIEW %s: %s at frame %llu\n", cursor_was, held ? "held" : "not held",
+               g_wanted ? "DOME" : "OUTDOOR", (unsigned long long)g_video_frame);
+        cursor_was = 0xFF;
     }
-    view_was = view;
-    cursor_was = cursor;
+    on_select_was = on_select;
 }
 
 }  // namespace dome

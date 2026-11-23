@@ -41,9 +41,17 @@ For Bazzite (or another machine with an older glibc), build a release with
 ([LINUX.md](LINUX.md#for-bazzite-or-another-machine)).
 
 **Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
-Left / Right steer, A / Z shift up / down, V VIEW 1, F2 TEST, F3 SERVICE,
+Left / Right steer, A / Z shift up / down, V VIEW, F2 TEST, F3 SERVICE,
 F11 or Alt+Enter full screen, F12 a capture to `out/`, Esc pauses. A pad or a
-wheel works as for Sega Rally 2, except for START (below).
+wheel works as for Sega Rally 2, except for START (below). VIEW (V, a pad's
+top face button: Y on an Xbox pad) goes through the four views in turn.
+
+**The dome (Power Edition).** With Battle on the Edge built too, Power
+Edition can race BEGINNER in Battle on the Edge's indoor speedway: hold
+VIEW as you choose BEGINNER on the course select (a notice says so as
+BEGINNER is highlighted, and another confirms THE DOME). The GAME tab's
+BEGINNER COURSE makes THE DOME the usual one instead; VIEW held then
+gives the outdoor course.
 
 **START on a pad or wheel.** Outside a race (the attract, the selects, the
 name entry) a press is the game's START: it starts a game on free play or
