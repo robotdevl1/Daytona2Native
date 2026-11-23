@@ -46,8 +46,9 @@ sides of a wide window (2026-11-20; checked in captures of both games).
 Under way on the branch `bote-course-in-pe` (2026-11-23): Battle on the
 Edge's dome (its BEGINNER course, the only course PE lacks) inside Power
 Edition ([DOME_PLAN.md](DOME_PLAN.md)). A proof of concept (`LW_DOME=1`)
-draws the dome's own nodes in PE's race, but PE's outdoor scenery is still
-drawn over it (The courses of the two games, the proof of concept). The
+draws the dome's scenery in PE's race with PE's car and HUD; its animated
+objects (the roof, the waterfalls, the course map) are still missing (The
+courses of the two games, the proof of concept). The
 GAME tab setting and the VIEW toggle on the course select work, hidden
 until the dome draws right; normal play is unchanged.
 
@@ -1107,6 +1108,28 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    and polygon RAM (`LW_DOME_POLY=1`), and BOTE's list over PE's entries
    0-5896 (PE's HUD dial, map and car then vanish: its shared objects are
    in that part).
+6b. *Step 1 done (2026-11-23, later):* the PE models still drawn were not
+   from objects (the dome's object list is empty and those objects are
+   never created in a dome run: the trace that showed `fn_000A6438` drawing
+   entries 4404... was of a normal PE run, `--headless` runs not loading the
+   dome). Two things were missing: **the course's textures** and **the
+   stream's group mask**. Textures reach the Real3D through the texture FIFO:
+   BOTE's course load sends 25 entries of 0x2AAB0 bytes ([size][header]
+   [texels], words byte-reversed by the DMA: the first word read big-endian
+   is 0x0005555C) by DMA from its banked file at `0x1055560` (frames
+   3090-3114; the boot sends others from `0x800000` and `0x1000000`); PE
+   builds its own DMA lists (`fn_0004E448`: chunks staged in RAM at
+   `0x400000`/`0x440000`). dome.cpp sends BOTE's once `d2_in_race()` comes on
+   (sent at the load, PE's load overwrites them). The group mask: the
+   stream skips group g where bit g (from the top) of a mask by track
+   position is set (`fn_00054134`, lists by course at `0xCC008`; BOTE
+   `fn_000527D0`, `0xBA700`): BOTE's BEGINNER has `0x80000000` throughout
+   (group 0 never drawn), PE's 0; PE's group 0 was its 3D clouds. dome.cpp
+   sets it (word `0xCC01C`). With both, the dome's track, walls, stands,
+   greenery, the PALM ROCK VALLEY gate and the cliffs are drawn with PE's
+   car and HUD, over a plain blue backdrop as in BOTE (BOTE's 2D back layer
+   is plain blue: the roof is 3D). Section remap tables (`0xCC080` / BOTE
+   `0xBA77C`) are empty for course 1 in both.
 7. *The course's animated objects* (descriptor word 4, `0x105FC0`,
    `fn_000546B0`: records of 0x20 bytes, -1 the end, -2 "include the list
    at `0xEEC58`" then -3 back): PE's BEGINNER has one (function `0x56EDC`,
@@ -1115,6 +1138,22 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    BOTE's program, `0xBFAE2`...). They run BOTE's code, which PE does not
    have at those addresses: PE's functions for the same kinds of object
    would have to be found (the programs are near-identical, moved).
+   In full the dome's list is 119 records (`0xBA8DC`-`0xBB7BC`) of 18 kinds;
+   `tools/match_functions.py` finds PE's copy of 11 (e.g. BOTE `0x54C4C` ->
+   PE `0x56EDC` 0.98, `0x59574` -> `0x581A4` 0.96, `0x597F8` -> `0x58330`
+   0.95, `0x5F504` -> `0x5AC54`, `0x5F58C` -> `0x5ACEC`, `0x57868` ->
+   `0xA5C88` 0.93) and none for `0x56EC4` (51 records), `0x56AB8`, `0x5735C`,
+   `0x57D14`, `0x5BFEC`, `0x5F4A8` (and only weak ones for `0x54AC8`,
+   `0x55CB0`). Switching kinds off in BOTE (`LW_OBJ_KILL`): with the whole
+   list off BOTE draws no world at all (its stream task is one of the
+   course's objects; PE starts its own elsewhere) and its course map turns
+   to a PE-like triangle (the map is an object too); `0x55CB0` (step
+   `0x55CD4`) is **the dome's roof**, drawn around the camera from a table
+   of 0x17 entries at `0xBFBF8`; `0x52DA0` another roof piece (node 0x4176
+   at the object's position). BOTE's `fn_0000C8DC` takes node numbers
+   flagged 0x4000 as relative to `[0x735048]`; PE's `fn_0000F574` has no
+   such flag (absolute numbers only). PE's own BEGINNER list is "include
+   `0xEEC58`" (25 records: `0x57F20` x20, `0x58330` x4, `0x581A4`).
 8. Also per course and visual: `fn_0008F5E4` loads 8 floats by course from
    `0xE31A4` (PE; the light or fog) into `fn_0000E34C`.
 
@@ -1266,6 +1305,12 @@ At run time:
   `LW_DOME_TEST=1` the setting and the toggle offered; `LW_DOME_HI=1`,
   `LW_DOME_POLY=1` experiments (BOTE's culling-hi words, its polygon RAM).
   Not in `--headless` runs (loaded with the window's set-up).
+- `LW_OBJ_KILL=LIST,END,F1,...` (hex): at frame 60, the records of the
+  course object list at LIST whose first step is one of F1... get the step
+  END (BOTE: `LW_OBJ_KILL=BA8DC,52D04,55CB0` takes away the dome's roof):
+  what each kind of object draws.
+- `tools/match_functions.py SET_A SET_B ADDR...`: a function of one program
+  matched in the other (instructions compared with addresses left out).
 - `tools/dome_pages.py`: `res/dome/pages.txt`, the pages of BOTE's ROMs
   served while the dome is on, from `LW_ROMMAP` runs (its docstring).
 - `tools/rommap.py ranges MAP [rom]` and `only A B [C...]`: an `LW_ROMMAP`
@@ -1476,13 +1521,14 @@ At run time:
 - **The dome in Power Edition** (branch `bote-course-in-pe`, begun
   2026-11-23): Battle on the Edge's BEGINNER course in Daytona2PE, so that
   Daytona2BOTE can go. The plan and its phases: [DOME_PLAN.md](DOME_PLAN.md);
-  the findings: The courses of the two games. Next step (Phase 1, item 6
-  of the proof of concept): where the objects that draw PE's list entries
-  4300-4599 come from, and the node numbers settled (BOTE's list at its own
-  numbers where PE's shared objects do not need theirs); then the dome's
-  animated objects (PE's functions for BOTE's object kinds), the per-course
-  light (`0xE31A4`), the notice's look (it borrows the achievement toast:
-  "ACHIEVEMENT UNLOCKED", and queues), and the setting offered.
+  the findings: The courses of the two games. The dome's scenery is drawn
+  (2026-11-23). Next step: the dome's objects (item 7: the roof, the HORNET
+  billboard and fences at the start, the waterfalls, the course map): BOTE's
+  object code moved into PE's program (functions PE has: its own; those it
+  lacks: BOTE's code with its addresses mapped to PE's, placed in free RAM
+  before the translation), then the per-course light (`0xE31A4`), the
+  notice's look (it borrows the achievement toast: "ACHIEVEMENT UNLOCKED",
+  and queues), and the setting offered.
   Background (2026-11-19): BOTE has the same boards and chip map (CROM 4x2
   MB, VROM 16x4 MB, the same DSB and drive programs), but its banked CROM is
   8 chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit

@@ -1585,6 +1585,26 @@ void rt_event(Ctx& c) {
             g_frame++;
             if (rom_map::g_on) rom_map::g_frame_now = g_frame;
             dome::frame();
+            {   // LW_OBJ_KILL=LIST,END,F1,F2... (hex; debugging aid): in the course
+                // object list at LIST (records of 0x20 bytes, the first step at
+                // +0x14, -1 the end), the records whose step is one of F1.. get the
+                // step END (the list loader's end step): what each kind draws
+                static bool done = false;
+                if (!done && g_frame == 60) {
+                    done = true;
+                    if (const char* e = getenv("LW_OBJ_KILL")) {
+                        std::vector<uint32_t> v;
+                        for (const char* q = e; *q;) {
+                            v.push_back(uint32_t(strtoul(q, const_cast<char**>(&q), 16)));
+                            while (*q == ',') q++;
+                        }
+                        int n = 0;
+                        for (uint32_t a = v.size() > 2 ? v[0] : 0; a && rd32(a) != 0xFFFFFFFF; a += 0x20)
+                            if (std::find(v.begin() + 2, v.end(), rd32(a + 0x14)) != v.end()) wr32(a + 0x14, v[1]), n++;
+                        printf("[objkill] %d records\n", n);
+                    }
+                }
+            }
             g_frame_start = g_next_phase;
             tilegen_dump_frame(g_frame);
             {   // CPU time of the frame just finished, without the waits

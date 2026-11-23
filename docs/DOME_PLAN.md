@@ -77,20 +77,22 @@ another course, `src/runtime/dome.cpp` makes PE see BOTE's dome:
    group's set-up; all PE's words kept aside and put back after.
 5. **The course's animated objects**: none for now (BOTE's need BOTE's code).
 
-Where it stands (2026-11-23): the stream draws BOTE's dome nodes, but
-course data that hands out absolute node numbers still draws PE's own
-BEGINNER scenery (PE's list entries 4300-4599) over it, with the dome's
-textures. To do, in order:
+6. **The course's textures**: BOTE's 25 texture entries sent through the
+   texture FIFO once the race is on, and **the stream's group mask** set to
+   BOTE's (group 0 never drawn).
 
-- find where those absolute node numbers come from (object tasks
-  `fn_000A6438` / `fn_000A6400`, culling-hi nodes the CPU builds), and
-  settle the node numbers: BOTE's list at BOTE's own numbers wherever PE's
-  shared objects (cars, the HUD's 3D parts) do not need PE's, if the two
-  sets do not overlap; else move one side and patch the numbers where they
-  are handed out;
-- the dome's animated objects: find PE's functions for BOTE's object kinds
-  (the two programs are near-identical, moved) and give PE BOTE's records
-  and their data;
+Where it stands (2026-11-23): the dome's scenery is drawn in PE's race
+with PE's car and HUD. Missing: the dome's objects (the roof, the HORNET
+billboard and fences at the start, the waterfalls, the course map). To do,
+in order:
+
+- the dome's objects (119 records of 18 kinds): 11 kinds have a copy in
+  PE (`tools/match_functions.py`), 7 do not (the roof's among them). The
+  way: move BOTE's object code into PE's program: where PE has the
+  function, its own; where not, BOTE's code with its calls and addresses
+  mapped to PE's (the map learnt from the functions the two programs
+  share), placed in free RAM before the translation, its data copied too;
+  then BOTE's records (with node numbers in PE's list) as the course's list;
 - per-course visual values (`0xE31A4`, the light or fog) and anything else
   `course == 1` tests do for the outdoor course;
 - then the plan's checks: a whole race, other cars than the default, the
@@ -182,3 +184,6 @@ right and the user agrees:
   toggle (hidden: `LW_DOME_TEST=1`). The dome's nodes are drawn, PE's
   outdoor scenery still over them. Debugging aids `LW_MODEL_LOG`,
   `LW_DMA_LOG`, `SR2_RAM_DUMPS_R3D`.
+- 2026-11-23: step 1 done: the course's textures and the stream's group
+  mask; the dome's scenery drawn. The objects mapped (`LW_OBJ_KILL`,
+  `tools/match_functions.py`): the roof is one.

@@ -116,6 +116,10 @@ constexpr Word kWords[] = {
     // objects run BOTE's code, which PE does not have: for now none (PE's
     // own list's end record, 0xEA4A0)
     {kDescriptor + 4 * 4, 0xEA4A0},
+    // BOTE never draws the stream's first group on BEGINNER (its group-mask
+    // list by course, 0xBA700: 999, 0x80000000); PE's list for course 1
+    // (0xCC018, shared with course 0) has mask 0
+    {0xCC018 + 4, 0x80000000},
 };
 std::vector<uint8_t> g_cull_saved;
 std::vector<uint32_t> g_list_saved;
