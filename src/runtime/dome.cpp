@@ -317,7 +317,19 @@ bool available() { return g_loaded; }
 // name entry (checked at each read: its load starts within a frame)
 bool serving() { return g_active.load(std::memory_order_relaxed) && rd8(kScene) != kNameEntry; }
 
+// The courses' section visibility at 0xFFFD0000 (CROM 0x7D0000): per course a
+// list by track section of bitsets, the camera's sections that see it
+// (BOTE's fn_00052D38 / fn_00052D60, moved: which per-section pieces the
+// roof object fn_00055F0C draws, the wall's fence among them). It lies in
+// the program image's part of the CROM, which stays PE's, so the page list
+// leaves it out; these pages hold only that table in both games (BOTE's to
+// 0xFFFDCA54, PE's to 0xFFFD96B0; LW_ROMMAP: PE reads nothing else there).
+// With PE's, the dome's pieces were tested against the outdoor course's
+// sections and most of the fence went missing away from the car
+constexpr size_t kVisFrom = 0x7D0000, kVisTo = 0x7DD000;
+
 const uint8_t* crom(size_t offset) {
+    if (offset >= kVisFrom && offset < kVisTo) return serving() ? g_crom.data + offset : nullptr;
     return offset < 0x600000 && serving() ? g_crom.at(offset) : nullptr;
 }
 

@@ -94,15 +94,12 @@ another course, `src/runtime/dome.cpp` makes PE see BOTE's dome:
 
 Where it stands (2026-11-23): the dome is drawn in PE's race with PE's car
 and HUD: scenery, roof, billboards, waterfalls, BOTE's course map; the
-results and name entry after it are PE's own. Missing (DAYTONA2_TECH.md
-7d): the rock behind and between the waterfalls, some roof pieces, and the
-fence above the outer wall away from the car. To do, in order:
+results and name entry after it are PE's own; the rock behind the
+waterfalls and the fence along the outer wall are drawn (BOTE's section
+visibility table, DAYTONA2_TECH.md 7d). To do, in order:
 
-- the fence: the object that builds the per-section wall pieces each frame
-  picks the fenceless piece beyond a short distance in PE (7d);
-- the rock behind the waterfalls: drawn by objects one dome node each, of
-  which PE draws only some (7d; perhaps the same cause as the fence); then
-  the viewports (PE's 13 against BOTE's 16, fog, sun, far distance);
+- check the roof pieces once more against BOTE, and the viewports (PE's 13
+  against BOTE's 16, fog, sun, far distance);
 - the VIEW toggle's "on the course select" test (`0x73797A` is a frame
   counter);
 - per-course visual values (`0xE31A4`, the light or fog) and anything else
@@ -215,3 +212,7 @@ right and the user agrees:
   (the overlay off from scene `0x19`; the scene byte `0x105005` found); the
   course select's "screen step" found to be a frame counter (the VIEW toggle
   works only at frames 1413-1669: to fix).
+- 2026-11-23: the fence and the rock behind the waterfalls: the moved code
+  tested the dome's track sections against PE's section visibility table
+  (CROM 0x7D0000, outside the page list); BOTE's now served while the dome
+  is on.

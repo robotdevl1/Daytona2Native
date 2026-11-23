@@ -1232,8 +1232,9 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    it read 3 on the course select only because the scripted runs reach the
    select at frames 1413-1669. The VIEW toggle tests it, so it works only
    then: to be replaced by a real test of the course select.
-7d. *Still missing (2026-11-23):* the rock behind and between the
-   waterfalls (blue there) and some roof pieces. Found while looking:
+7d. *Missing until 2026-11-23:* the rock behind and between the
+   waterfalls (blue there) and the fence away from the car, both fixed (the
+   section visibility, below); some roof pieces still to check. Found while looking:
    - **The viewport layout differs.** BOTE sets up 16 world viewports for
      its BEGINNER, PE 13 (scene dumps at the same stretch, `out/scene.txt`):
      the dome's scenery lands one viewport earlier in PE (most of it under
@@ -1308,11 +1309,26 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
      fewer four-child groups (the mesh 3 against 11): the builder picks the
      piece, and in PE picks the fenceless one beyond a short distance. The
      pieces' table, (node | 0x4000, section) pairs: BOTE `0xC1F00`-`0xC2358`.
-     Next: find the builder (the object that makes node `0x801018`) and its
-     distance test, and check its BOTE variables against
-     `build/transplant_map.txt` as done here for kind `0x56EC4` (which is
-     the small flying creatures, 16 animation frames, not the fence: its
-     variables map correctly).
+     (Kind `0x56EC4` is the small flying creatures, 16 animation frames, not
+     the fence; its variables map correctly.)
+   - **Fixed (2026-11-23): the section visibility.** A store-watching BOTE
+     (writes to the piece list, RAM `0x676384` = `0x660010` + 4 x (culling
+     word - `0x800000`), little-endian) named the builder: `fn_00055F0C`,
+     the roof object's routine, walks (node, section) pairs at `0xC1FFC`
+     and keeps a piece when `fn_00052D38` / `fn_00052D60` say its section
+     is seen from the camera's: `[0xFFFD0000 + course x 4]` -> by section a
+     bitset of camera sections (indexed through `[0x105FA8] + 4` by the
+     camera's section `[[0x1058E4] + 6]`); `[0x1052C4]` != 0 keeps all. The
+     table is in the CROM's program image part (0x7D0000), which the page
+     list leaves to PE, so the moved code read PE's outdoor BEGINNER's
+     bitsets (0x24 bytes each, 239 sections) for the dome's sections
+     (BOTE's: 0x34 bytes, 280). dome.cpp now serves BOTE's CROM 0x7D0000-
+     0x7DCFFF while the dome is on (only that table in both; PE reads
+     nothing else there, `LW_ROMMAP`). The fence's list then matches BOTE's
+     (87 entries, 21 fenced groups, against BOTE's 83 and 21; PE had 103
+     and 7), and **the rock behind the waterfalls is back** too (kind
+     `0x5F4A8`'s table holds its nodes 5052-5060 by section: the same test):
+     no blue left at the waterfalls over three laps.
    - Aids added: `LW_MODEL_LOG_FROM=N` (models from frame N on, to compare
      two games at the same stretch); pointer lists in the model path (`L`
      before the entry's culling address); `LW_WATCH_FROM=N` and
