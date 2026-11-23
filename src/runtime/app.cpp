@@ -1223,7 +1223,7 @@ int main(int argc, char** argv) {
         }
         if (int notice = dome::g_notice.exchange(0)) {   // the course select's BEGINNER: which scenery
             if (toast_shown)
-                toast.push(notice == 1 ? L"BEGINNER: THE DOME" : L"BEGINNER: OUTDOOR",
+                toast.replace(1, notice == 1 ? L"BEGINNER: THE DOME" : L"BEGINNER: OUTDOOR",
                            notice == 1 ? L"Battle on the Edge's indoor speedway.  VIEW: the outdoor one"
                                        : L"Power Edition's speedway.  VIEW: Battle on the Edge's dome");
             if (g_opt.menu && frontend.settings.dome != dome::g_wanted) {   // VIEW changed it: kept for next time

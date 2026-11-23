@@ -177,6 +177,16 @@ void AchievementToast::chime() {
 
 void AchievementToast::push(const std::wstring& name, const std::wstring& text) { queue_.push_back({name, text}); }
 
+void AchievementToast::replace(int kind, const std::wstring& name, const std::wstring& text) {
+    for (size_t i = 0; i < queue_.size(); i++)
+        if (queue_[i].kind == kind) {
+            queue_[i].name = name, queue_[i].text = text;
+            if (i == 0 && shown_at_ >= 0) restart_ = true;
+            return;
+        }
+    queue_.push_back({name, text, kind});
+}
+
 HFONT AchievementToast::font(Family f, int px) {
 #ifndef _WIN32
     (void)f, (void)px;
@@ -326,6 +336,10 @@ bool AchievementToast::draw(int w, int h, double now, std::vector<uint32_t>& out
     bool resized = w != w_ || h != h_ || out.size() != size_t(w) * h;
     double t = 0;
     bool toast_redraw = drawn_;   // an empty queue: wipe the last panel
+    if (restart_) {   // new text on the panel already shown: landed, the shine again, its full time
+        restart_ = false;
+        if (shown_at_ >= 0) shown_at_ = now - SLIDE_IN;
+    }
     if (!queue_.empty()) {
         if (shown_at_ < 0) {
             shown_at_ = now;

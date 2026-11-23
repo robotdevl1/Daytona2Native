@@ -22,6 +22,10 @@ public:
     bool init(const std::string& font_dir);
     void shutdown();
     void push(const std::wstring& name, const std::wstring& text);
+    // A notice of a kind (not 0) that takes the place of an earlier one of the
+    // same kind still on screen or waiting, rather than queueing after it (the
+    // dome's VIEW toggle: the panel shows the latest choice at once)
+    void replace(int kind, const std::wstring& name, const std::wstring& text);
     void set_volume(float v) { volume_ = v; }   // the game's gain, 0..10 (5 default); 0 = no chime
     // The author's credit, two small lines in the bottom right corner, faded
     // in while `shown` (the attract and its INSERT COIN, with the menu off)
@@ -46,9 +50,10 @@ private:
     void chime();
     RECT draw_credit(float alpha);
 
-    struct Notice { std::wstring name, text; };
+    struct Notice { std::wstring name, text; int kind = 0; };
     std::deque<Notice> queue_;
     double shown_at_ = -1;   // when the front notice appeared
+    bool restart_ = false;   // the front notice's text replaced: its time again, from where it lands
     bool drawn_ = false;     // the last picture has a panel
     RECT dirty_{};           // where it was
     float volume_ = 5;

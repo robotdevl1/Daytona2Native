@@ -74,11 +74,13 @@ constexpr uint32_t kDescriptor = 0xDA11C + 0x80 * 1;
 constexpr uint32_t kPeDirectory = 0xFF800040;     // PE's entry for course 1 (CROM offset 0x40)
 constexpr uint32_t kBoteDirectory = 0xFF900040;   // BOTE's (CROM offset 0x100040)
 
-// The course select (found by comparing RAM dumps, tech doc): the highlighted
-// course (1 BEGINNER). kScreen is NOT a screen step: it is the top byte of a
-// counter that goes up every 256 frames (3 from frame 1413 to 1669, where the
-// scripted runs happened to be on the course select); to be replaced
-constexpr uint32_t kScreen = 0x73797A, kCursor = 0x500340;
+// The course select (found by comparing RAM dumps of two runs whose selects
+// came at different times, tech doc): the selects' task's step, 0xADDD4 (PE's
+// code) on the course select (0xAF218 the car select, 0xAF310 AT/MT), and the
+// highlighted course (1 BEGINNER; it stays after the choice). Not the step:
+// 0x73797A (a frame counter) and 0x731271 (0x34 for only part of the select)
+constexpr uint32_t kSelectStep = 0x500338, kCursor = 0x500340;
+constexpr uint32_t kCourseSelect = 0x000ADDD4;
 // A game is in progress (a player has started: 1 from the entry to the name
 // entry, 0 in the attract, before and after a game; found by comparing RAM
 // dumps, one of several such flags at 0x737B64-0x737B9C)
@@ -369,8 +371,12 @@ void frame() {
     if (!g_loaded) return;
     {   // the scene in the log, to place what follows
         static int was = -1;
+        static uint32_t step_was = ~0u;
         int st = rd8(kScene);
-        if (st != was) printf("[dome] scene %02X game %d at frame %llu\n", st, rd8(kGame), (unsigned long long)g_video_frame), was = st; }
+        uint32_t step = st == 0x0D ? rd32(kSelectStep) : 0;   // the selects' step, on the selects
+        if (st != was || step != step_was)
+            printf("[dome] scene %02X select step %06X game %d at frame %llu\n", st, step, rd8(kGame),
+                   (unsigned long long)g_video_frame), was = st, step_was = step; }
     // The name entry or the game over (no name entry): PE's own again
     if (g_active && (rd8(kGame) == 0 || rd8(kScene) == kNameEntry)) {
         bool over = rd8(kGame) == 0;
@@ -383,7 +389,7 @@ void frame() {
     static bool view_was = false;
     static uint8_t cursor_was = 0xFF;
     bool view = g_inputs.view;
-    bool on_select = rd8(kScreen) == 3;
+    bool on_select = rd8(kScene) == 0x0D && rd32(kSelectStep) == kCourseSelect;   // 0x0D: the selects
     uint8_t cursor = on_select ? rd8(kCursor) : 0xFF;
     if (on_select && cursor == 1) {
         if (view && !view_was) {

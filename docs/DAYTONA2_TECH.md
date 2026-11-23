@@ -1343,11 +1343,18 @@ GAME tab's BEGINNER COURSE (OUTDOOR / THE DOME, `settings.ini`
 `beginner_course`), and VIEW on the course select with BEGINNER
 highlighted, which flips it and shows a notice (checked with `--auto
 view@1500,...`: the log's `[dome] course select: BEGINNER DOME`, the notice
-on screen). The course select: the highlighted course `0x500340` (1
-BEGINNER, 2 ADVANCED, 3 EXPERT), found by comparing RAM dumps. The toggle
-also tests `0x73797A == 3` for "on the course select", which is wrong
-(7f: a frame counter), so it works only at frames 1413-1669; the scene
-byte `0x105005` is 0x0D on every select, so another test is needed.
+on screen). The course select (2026-11-23, by comparing RAM dumps of two
+runs whose selects came at different times, one left to its countdown): the
+selects' task keeps its step at `0x500338`: `0xADDD4` the course select
+(then `0xADED0`, `0xADF98` as it closes), `0xAF218` the car select,
+`0xAF310` AT/MT, `0xB079C`... (an index at `0x500334`: 0, 3, 4 ... 9 in the
+race); the highlighted course is `0x500340` (1 BEGINNER, 2 ADVANCED, 3
+EXPERT; it stays after the choice). The toggle tests the scene byte 0x0D
+and the step `0xADDD4` (checked: VIEW late in the countdown flips it, VIEW
+on the car select does nothing). Wrong first tries: `0x73797A` (a frame
+counter, 7f) and `0x731271` (0x34 for only part of the select). The notice
+replaces an earlier one still showing (`AchievementToast::replace`), so a
+press shows the new choice at once.
 
 ## Memory and code map
 
@@ -1386,6 +1393,7 @@ What is known of the program, for finding things again:
 | `0x72E068` | the node list's base by course (5328, 5514, 5916, 7833); `[0x105038]` the course's |
 | `0xCBFF8`, `0xCBFD4` | the stream's groups a section by course, a set-up value by group (BOTE `0xBA6C4`, `0xBA6A0`) |
 | `fn_00053804` | the stream's step: a section's groups to Real3D lists (BOTE `fn_000526C0`) |
+| `0x500338` | the selects' task's step: `0xADDD4` the course select, `0xAF218` the car select, `0xAF310` AT/MT |
 | `0x500340` | the course select's highlighted course (1 BEGINNER, 2 ADVANCED, 3 EXPERT) |
 | `0x73797A` | not a screen step: the top byte of a frame counter (+1 every 256 frames) |
 | `0x105005` | the game's scene: 01-05 attract, 0C-0D entry and selects, 0E-0F course load, 10-11 race, 16-17 RESULTS, 18-19 name entry (same address in BOTE) |
@@ -1663,6 +1671,8 @@ At run time:
 
 ## Next
 
+- Work on getting the flame effect on the "Gentlemen start your engines" 
+  screen to render the full width of the screen
 - Linked play between the laptop (on mains power) and the Bazzite PC
   again, with SETS: both on the new build (link version 2), the second
   START during WAITING FOR YOUR ENTRY!. If they still race apart, both

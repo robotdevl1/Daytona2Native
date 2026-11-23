@@ -100,8 +100,6 @@ visibility table, DAYTONA2_TECH.md 7d). To do, in order:
 
 - check the roof pieces once more against BOTE, and the viewports (PE's 13
   against BOTE's 16, fog, sun, far distance);
-- the VIEW toggle's "on the course select" test (`0x73797A` is a frame
-  counter);
 - per-course visual values (`0xE31A4`, the light or fog) and anything else
   `course == 1` tests do for the outdoor course;
 - then the plan's checks: a whole race, other cars than the default, the
@@ -216,3 +214,6 @@ right and the user agrees:
   tested the dome's track sections against PE's section visibility table
   (CROM 0x7D0000, outside the page list); BOTE's now served while the dome
   is on.
+- 2026-11-23: the VIEW toggle works for the whole course select (the
+  selects' task's step `0x500338`), and its notice shows the new choice at
+  once.
