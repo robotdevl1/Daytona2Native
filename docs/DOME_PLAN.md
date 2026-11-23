@@ -196,3 +196,7 @@ right and the user agrees:
 - 2026-11-23: the rock: the viewport layout found to differ (16 world
   viewports in BOTE, 13 in PE; fog, sun, far distance); several causes
   ruled out (DAYTONA2_TECH.md 7d).
+- 2026-11-23: the viewports are per-course records with handlers, laid
+  out differently in the two games; the rock's polygons are drawn (the
+  blue's cause still open). The attract fixed: the dome only for a
+  player's race.

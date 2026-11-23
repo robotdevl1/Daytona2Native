@@ -300,7 +300,12 @@ size_t vrom_size() { return g_loaded ? g_vrom.size : 0; }
 
 void course_load() {
     uint8_t course = rd8(0x105FC4);
-    bool on = g_loaded && g_wanted && course == 1;
+    // Only for a player's race: the attract's demo loads BEGINNER too (frame
+    // 582), where the dome's textures are never sent (dome.cpp sends them
+    // when d2_in_race() comes on) and its other scenes would run with the
+    // overlay on. The screen's step (kScreen) is 1 in the attract, 8 at a
+    // player's course load
+    bool on = g_loaded && g_wanted && course == 1 && rd8(kScreen) >= 2;
     if (on != g_active) printf("[dome] %s at frame %llu\n", on ? "on" : "off", (unsigned long long)g_video_frame);
     if (on && !g_active) tree_in();   // the dome's node tree in, PE's kept
     else if (!on && g_active) tree_out();

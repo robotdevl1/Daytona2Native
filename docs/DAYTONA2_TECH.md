@@ -1199,6 +1199,12 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    (`0x4E7FC0`, `0x4E5516`...). Tried and wrong: redirecting PE's group
    set-up `fn_0003DCA4` to BOTE's `fn_0003D764` (PE's HUD dial and map
    vanish: it sets up their viewports too).
+7e. *The attract* (fixed 2026-11-23): the dome came on at the attract's own
+   load of BEGINNER (frame 582), where its textures are never sent and the
+   later demo scenes ran with the overlay on: the attract was black and
+   garbled with the setting on. dome.cpp now turns it on only at a player's
+   course load (the screen's step `0x73797A` is 1 in the attract, 8 at a
+   player's load); the attract shows PE's own course.
 7d. *Still missing (2026-11-23):* the rock behind and between the
    waterfalls (blue there) and some roof pieces. Found while looking:
    - **The viewport layout differs.** BOTE sets up 16 world viewports for
@@ -1216,6 +1222,32 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
      `fn_0000B89C` / PE `fn_0000E57C`, which copies the viewport template at
      `0x1004AC`; the per-group set-up `fn_0003D764` / PE `fn_0003DCA4`), and
      giving the dome BOTE's.
+   - **The viewports are records** (2026-11-23, later): an array per course
+     (BOTE `[0x105924]`, PE `[0x737A04]`; the record's size at `+8`), one
+     record per viewport, picked by number (`fn_0003D7AC` / PE
+     `fn_0003DCEC`: base + n * size) and set up by its handler
+     (`fn_0003D764` / PE `fn_0003DCA4` call the record's handler, at `+0x34`
+     in BOTE and `+0x10` in PE: the records' layout differs). The handlers
+     (BOTE `0x3D8BC`-`0x3DFA8`, PE `0x3DED8`-`0x3EB24`) are reached only
+     through the records; PE's are reworked (many only near matches). Each
+     viewport's settings go into the template at `0x1004AC` (the fog's
+     density at `0x100538`, written by `fn_0000B818`'s inner entry
+     `0xB834`), which `fn_0000B89C` / PE `fn_0000E57C` copies into each
+     viewport node of the frame's display list (RAM `0x660010` on,
+     culling-hi from `0x8E000000`). BOTE's scene code for the selects
+     (`fn_00038FE8`, `fn_00039EEC`, `fn_0003A0A8`) is a hand-written series of
+     viewports. In the race the settings are not rewritten per frame. Moved
+     BOTE code that picks a viewport (the roof: `fn_0003D764(3)`) reads PE's
+     records with BOTE's offsets: with `+0x34` zero nothing is called (no
+     stray calls seen over two laps), but it does not select what BOTE
+     meant. Giving the dome BOTE's viewports means BOTE's record array and
+     handlers (moved) for the dome's own drawing: not done.
+   - The rock is drawn: the dome run's scene has the rock's textures
+     (`06980200`, `06980280`, `049c0380`) as opaque triangles in viewports 9
+     and 10 (BOTE: 10 and 11); the blue between the waterfalls stays, its
+     cause not found. Tried: PE's own -1 for the sixth group's set-up in
+     place of BOTE's 3 (no change). The attract demos differ between the
+     games, so they cannot line two pictures up either.
    - Ruled out: the LOD tables (the per-frame block at culling-hi `0x1D00`,
      from RAM `0x661D10`: 976 of 1024 words the same; PE's extra entries
      95, 96, 100-103 are used by no dome node), the per-course LOD
