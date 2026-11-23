@@ -112,9 +112,8 @@ constexpr Word kWords[] = {
     {0xCBFF8 + 4 * 1, 6},                      // course 1's groups a section
     {0xCBFD4 + 4 * 5, 3},                      // the sixth group's set-up
     // The course's animated objects (descriptor word 4, fn_000546B0: records
-    // of 0x20 bytes with a function and data in the program). BOTE's dome
-    // objects run BOTE's code, which PE does not have: for now none (PE's
-    // own list's end record, 0xEA4A0)
+    // of 0x20 bytes with a function and data in the program): none (PE's own
+    // list's end record, 0xEA4A0), unless the dome's are there (tree_in)
     {kDescriptor + 4 * 4, 0xEA4A0},
     // BOTE never draws the stream's first group on BEGINNER (its group-mask
     // list by course, 0xBA700: 999, 0x80000000); PE's list for course 1
@@ -133,6 +132,30 @@ std::vector<uint8_t> g_hi_saved[3];
 constexpr size_t kPolyBytes = 0xFC840;
 std::vector<uint8_t> g_poly_saved;
 
+// The dome's objects (tools/transplant.py): BOTE's object code and data moved
+// into PE's free RAM, the same bytes the translation saw, and the dome's
+// object list in them; data/dayto2pe/dome_transplant.bin
+struct Transplant { uint32_t at = 0; std::vector<uint8_t> bytes; uint32_t list = 0; } g_transplant;
+
+bool transplant_load(const std::string& path) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<uint8_t> d;
+    uint8_t buf[65536];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) d.insert(d.end(), buf, buf + n);
+    fclose(f);
+    auto be = [&](size_t o) { return uint32_t(d[o]) << 24 | d[o + 1] << 16 | d[o + 2] << 8 | d[o + 3]; };
+    if (d.size() < 20 || memcmp(d.data(), "DOMT", 4) != 0) return false;
+    uint32_t at = be(8), n = be(12);
+    if (d.size() < 16 + size_t(n) + 4) return false;
+    size_t k = 16 + n, count = be(k);
+    if (d.size() < k + 4 + count * 4 + 4) return false;
+    g_transplant.at = at;
+    g_transplant.bytes.assign(d.begin() + 16, d.begin() + 16 + n);
+    g_transplant.list = be(k + 4 + count * 4);
+    return true;
+}
+
 void tree_in() {
     const uint32_t at = 0x8C000000 + kCullFrom * 4;
     const size_t bytes = size_t(kCullTo - kCullFrom) * 4;
@@ -141,6 +164,10 @@ void tree_in() {
     g_list_saved.resize(kListEntries);
     for (uint32_t i = 0; i < kListEntries; i++) g_list_saved[i] = rd32(kPeList + 4 * (kListAt + i));
     for (size_t k = 0; k < std::size(kWords); k++) g_words_saved[k] = rd32(kWords[k].addr), wr32(kWords[k].addr, kWords[k].dome);
+    if (!g_transplant.bytes.empty() && !getenv("LW_DOME_NO_OBJECTS")) {   // the dome's objects
+        for (size_t i = 0; i < g_transplant.bytes.size(); i++) wr8(g_transplant.at + uint32_t(i), g_transplant.bytes[i]);
+        wr32(kDescriptor + 4 * 4, g_transplant.list);
+    }
     if (getenv("LW_DOME_HI"))
         for (int k = 0; k < 3; k++) {
             g_hi_saved[k].resize(kHi[k].bytes);
@@ -224,6 +251,10 @@ bool load() {
     }
     fclose(list);
     g_loaded = true;
+    if (transplant_load(dir.substr(0, dir.size()) + "/dome_transplant.bin"))
+        printf("[dome] its objects: %zu bytes at %06X, the list at %06X\n", g_transplant.bytes.size(), g_transplant.at, g_transplant.list);
+    else
+        printf("[dome] data/dayto2pe/dome_transplant.bin missing (tools/transplant.py build): no objects\n");
     printf("[dome] Battle on the Edge's dome: %zu KB of CROM, %zu KB of banked CROM, %zu KB of VROM\n",
            counts[0] * 4, counts[1] * 4, counts[2] * 4);
     if (const char* e = getenv("LW_DOME")) g_wanted = atoi(e) != 0;

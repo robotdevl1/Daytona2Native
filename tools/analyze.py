@@ -109,6 +109,7 @@ def discover(mem):
                 line = line.split("#")[0].strip()
                 if line:
                     func_entries.add(int(line, 16))
+    func_entries |= set(GAMES[mem.game].get("more_entries", lambda: [])())
     callers = collections.defaultdict(set)
     work = list(func_entries)
     outside = collections.Counter()

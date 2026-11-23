@@ -44,7 +44,8 @@ GAMES = {
         title="Daytona USA 2 Power Edition",
         boot_copies=[(0xFFE00000, 0x00000000, 0x100000)],
         extra_entries="extra_entries_dayto2pe.txt",
-        runtime_code=lambda ram: protection(ram, "dayto2pe"),
+        runtime_code=lambda ram: (protection(ram, "dayto2pe"), dome_transplant(ram)),
+        more_entries=lambda: dome_transplant_entries(),
         insn_hooks={0x427D0: _CULL_WIDE,    # (fmr f19, f1: in the car loop at 0x42740)
                     0x42A54: _BUDGET_WIDE,     # (li r20, 5000: the budget in the attract's race)
                     0x42A70: _BUDGET_WIDE,     # (lwzx r20: the budget from the table; also after the li)
@@ -94,6 +95,40 @@ def protection(ram, game):
     out = crypt5881.decrypt_stream(key, 0x6671, words, (n_out + 1) // 2)
     plain = b"".join(struct.pack("<H", v) for v in out)[:n_out]
     ram[copied:copied + n_out] = plain
+
+
+# The dome's object code (tools/transplant.py; docs/DOME_PLAN.md): Battle on
+# the Edge's course-object functions moved into Power Edition's free RAM,
+# made from the user's ROMs (data/dayto2pe/dome_transplant.bin, not in git).
+# Its bytes go into the RAM image before the analysis, and its functions are
+# entry points (only reached through the objects' step pointers)
+DOME_TRANSPLANT = "data/dayto2pe/dome_transplant.bin"
+
+
+def _dome_file():
+    if not os.path.exists(DOME_TRANSPLANT):
+        return None
+    d = open(DOME_TRANSPLANT, "rb").read()
+    if d[:4] != b"DOMT":
+        return None
+    _, at, n = struct.unpack_from(">III", d, 4)
+    data = d[16:16 + n]
+    k = 16 + n
+    count = struct.unpack_from(">I", d, k)[0]
+    entries = list(struct.unpack_from(f">{count}I", d, k + 4))
+    return at, data, entries
+
+
+def dome_transplant(ram):
+    f = _dome_file()
+    if f:
+        at, data, _ = f
+        ram[at:at + len(data)] = data
+
+
+def dome_transplant_entries():
+    f = _dome_file()
+    return f[2] if f else []
 
 
 def game_of(crom_path):
