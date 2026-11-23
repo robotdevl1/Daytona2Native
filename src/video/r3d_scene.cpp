@@ -1279,11 +1279,17 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
             return true;
         }();
         (void)init;
-        static std::unordered_map<uint32_t, bool> seen;
+        static std::unordered_map<uint64_t, bool> seen;   // once per model and viewport
         uint32_t m24 = addr & 0xFFFFFF;
-        if (m24 >= lo && m24 < hi && frame_vblank_ >= from && !seen[m24]) {
-            seen[m24] = true;
-            printf("[model] %06X from node %06X path", m24, last_node_);
+        uint64_t key = uint64_t(viewport_key_) << 32 | m24;
+        if (m24 >= lo && m24 < hi && frame_vblank_ >= from && !seen[key]) {
+            seen[key] = true;
+            uint32_t h3 = model_word(addr + 3), h4 = model_word(addr + 4), h5 = model_word(addr + 5), h6 = model_word(addr + 6);
+            int tx = 32 * int(((h4 & 0x1F) << 1) | ((h5 >> 7) & 1)) + a.tex_x, ty = 32 * int(h5 & 0x1F) + a.tex_y;
+            int page = int((h4 >> 6) & 1) ^ a.page;   // the first polygon's texture, as the scene dump's
+            uint32_t tex = uint32_t(tx & 2047) | uint32_t((ty + 1024 * page) & 2047) << 11 | ((h3 >> 3) & 7) << 22 |
+                           (h3 & 7) << 25 | ((h6 >> 7) & 7) << 28;
+            printf("[model] %06X tex %08X from node %06X path", m24, tex, last_node_);
             for (uint32_t n : path_) printf(n >> 24 ? " L%06X" : " %06X", n & 0xFFFFFF);
             printf("\n");
         }

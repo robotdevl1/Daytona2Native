@@ -1284,6 +1284,32 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
      `fn_000526C0` (the moved step calls addresses 1 and 0x8C1A: it needs
      what BOTE's own stream start sets up); redirecting `fn_0003DCA4` (PE's
      HUD loses its dial and map).
+   - **2026-11-23, later: where the rock and the fence go missing.** Scene
+     dumps at the waterfalls (frame 4400 of the race recipe, both games):
+     scene viewport i is culling node 5 + i, and both games give the same
+     nodes the same LOD base (`0x800740`), so the LOD tables are not it;
+     `LW_NOLOD=1` changes nothing for either. BOTE draws the near rock in
+     node 15 (scene viewport 10: about 670 opaque and 900 fading triangles
+     of `06980200`/`06980280`/`049c0380`); PE's matching viewport has 95,
+     none fading. The far rock (node 16 in BOTE, 15 in PE, `far` set) is
+     the same in both. Node 15's rock in BOTE comes from lists of one dome
+     node each (L804E4C-E4F: nodes 5052-5055, `0x0C0CF2`...), not from the
+     stream (PE puts the whole stream in one list): PE draws only some of
+     them (5055, 5079). **The fence** above the outer wall: per track
+     section pieces in a list an object builds each frame (BOTE culling-hi
+     node `0x801018` -> lists `0x8058DD`..., PE `0x80102C` -> `0x8050DE`...),
+     each piece a node of the course's resident block: four-child groups
+     (wall top `00520200`, posts `02100200`, the mesh `72820680` with
+     transparency, `008D0180`) or single wall-top pieces. PE's list has as
+     many entries (103 against 83) and much the same sections, but far
+     fewer four-child groups (the mesh 3 against 11): the builder picks the
+     piece, and in PE picks the fenceless one beyond a short distance. The
+     pieces' table, (node | 0x4000, section) pairs: BOTE `0xC1F00`-`0xC2358`.
+     Next: find the builder (the object that makes node `0x801018`) and its
+     distance test, and check its BOTE variables against
+     `build/transplant_map.txt` as done here for kind `0x56EC4` (which is
+     the small flying creatures, 16 animation frames, not the fence: its
+     variables map correctly).
    - Aids added: `LW_MODEL_LOG_FROM=N` (models from frame N on, to compare
      two games at the same stretch); pointer lists in the model path (`L`
      before the entry's culling address); `LW_WATCH_FROM=N` and
@@ -1431,7 +1457,9 @@ At run time:
 - Store-watching builds: `LW_WATCH_FROM=N` (stores from frame N on) and
   `LW_WATCH_VALUE=lo,hi` (only stores leaving a word in that range, either
   byte order).
-- `LW_MODEL_LOG=lo,hi` (hex model addresses, 24-bit): each model in that
+- `LW_MODEL_LOG=lo,hi` (hex model addresses, 24-bit; since 2026-11-23 once
+  per viewport, with the first polygon's texture as the scene dump writes
+  it): each model in that
   range drawn once, with the culling node that led to it and the path of
   nodes from the viewport down (`[model] ... path ...`; the scene builder;
   nodes reached through a pointer list are not in the path).
