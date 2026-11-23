@@ -123,6 +123,7 @@ uint32_t R3DSceneBuilder::model_word(uint32_t addr) const {
 void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     rd_.reset(state);
     dome_ = state.dome && alt_vrom_;
+    frame_vblank_ = state.vblank;
     out_ = &out;
     keys_.clear();
     instance_count_.clear();
@@ -1150,7 +1151,13 @@ void R3DSceneBuilder::node_ptr(uint32_t ptr, const Mat& m, const Attribs& a, int
 }
 
 void R3DSceneBuilder::pointer_list(uint32_t addr, const Mat& m, const Attribs& a, int depth) {
+    struct PathScope {   // (LW_MODEL_LOG) a pointer list in the path: its entry's address
+        std::vector<uint32_t>& p;
+        ~PathScope() { p.pop_back(); }
+    } path_scope{path_};
+    path_.push_back(0);
     for (uint32_t i = 0; i < 0x10000; i++) {
+        path_.back() = 0xFF000000u | ((addr + i) & 0xFFFFFF);
         uint32_t e = rd_.cull(addr + i);
         if (!(e & 0x01000000)) node(e & 0xFFFFFF, m, a, depth + 1);
         if (e & 0x02000000) break;
@@ -1265,17 +1272,19 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
     {   // LW_MODEL_LOG=lo,hi (hex model addresses, debugging aid): each model in
         // that range once, with the culling node that last led to it
         static uint32_t lo = 1, hi = 0;
+        static uint64_t from = 0;   // LW_MODEL_LOG_FROM=N: from game frame N on
         static bool init = [] {
             if (const char* e = getenv("LW_MODEL_LOG")) sscanf(e, "%x,%x", &lo, &hi);
+            if (const char* e = getenv("LW_MODEL_LOG_FROM")) from = strtoull(e, nullptr, 10);
             return true;
         }();
         (void)init;
         static std::unordered_map<uint32_t, bool> seen;
         uint32_t m24 = addr & 0xFFFFFF;
-        if (m24 >= lo && m24 < hi && !seen[m24]) {
+        if (m24 >= lo && m24 < hi && frame_vblank_ >= from && !seen[m24]) {
             seen[m24] = true;
             printf("[model] %06X from node %06X path", m24, last_node_);
-            for (uint32_t n : path_) printf(" %06X", n);
+            for (uint32_t n : path_) printf(n >> 24 ? " L%06X" : " %06X", n & 0xFFFFFF);
             printf("\n");
         }
     }

@@ -1045,7 +1045,9 @@ void rt_bad(Ctx&, uint32_t addr) {
 }
 
 // LW_WATCH_STORES builds (tools/recomp.py): LW_WATCH=lo,hi prints the first
-// 200 stores into [lo, hi) with the instruction that made them
+// 200 stores into [lo, hi) with the instruction that made them (from game
+// frame LW_WATCH_FROM on, 0 by default; LW_WATCH_VALUE=lo,hi: only stores
+// leaving a word in that range, in either byte order)
 // The game's own culling of the opponents widened to the window (games.py:
 // insn_hooks): the 3D view's width over 4:3, at least 1 (1 at 4:3).
 // LW_CULL_43=1: as the game does it, to compare
@@ -1055,14 +1057,21 @@ double rt_cull_wide() {
 }
 
 void rt_watch_store(Ctx& c, uint32_t pc, uint32_t ea) {
-    static uint32_t lo = 1, hi = 0;
+    static uint32_t lo = 1, hi = 0, vlo = 1, vhi = 0;
     static int left = 200;
     static bool parsed = false;
+    static uint64_t from = 0;
     if (!parsed) {
         parsed = true;
         if (const char* e = getenv("LW_WATCH")) sscanf(e, "%x,%x", &lo, &hi);
+        if (const char* e = getenv("LW_WATCH_FROM")) from = strtoull(e, nullptr, 10);
+        if (const char* e = getenv("LW_WATCH_VALUE")) sscanf(e, "%x,%x", &vlo, &vhi);
     }
-    if (ea < lo || ea >= hi || left <= 0) return;
+    if (ea < lo || ea >= hi || left <= 0 || g_frame < from) return;
+    if (vlo <= vhi) {   // LW_WATCH_VALUE=lo,hi: only words (either byte order) in [lo, hi]
+        uint32_t w = ea < RAM_SIZE - 3 ? rd32(ea & ~3u) : 0, sw = bswap32(w);
+        if (!((w >= vlo && w <= vhi) || (sw >= vlo && sw <= vhi))) return;
+    }
     left--;
     printf("[store] frame %llu %08X: %08X = %08X  lr=%08X\n", (unsigned long long)g_frame, pc, ea,
            ea < RAM_SIZE - 3 ? rd32(ea & ~3u) : 0, c.lr);

@@ -91,8 +91,10 @@ and HUD: scenery, roof, billboards, waterfalls, BOTE's course map. Missing:
 the rock behind and between the waterfalls and some roof pieces (DAYTONA2_TECH.md,
 item 7d). To do, in order:
 
-- the rock behind the waterfalls and the roof pieces (the roof object's
-  `fn_00055F0C` gives other node numbers in PE than in BOTE);
+- the rock behind the waterfalls and the roof pieces: the dome's scenery
+  goes into PE's 13 world viewports with PE's fog, sun and far distance,
+  not BOTE's 16 (DAYTONA2_TECH.md 7d): find where each game sets up its
+  world viewports per course and give the dome BOTE's;
 - per-course visual values (`0xE31A4`, the light or fog) and anything else
   `course == 1` tests do for the outdoor course;
 - then the plan's checks: a whole race, other cars than the default, the
@@ -191,3 +193,6 @@ right and the user agrees:
   redirects, the texture-animation table): roof, billboards, waterfalls,
   course map drawn; two laps with no fault. Left: the rock behind the
   waterfalls, some roof pieces.
+- 2026-11-23: the rock: the viewport layout found to differ (16 world
+  viewports in BOTE, 13 in PE; fog, sun, far distance); several causes
+  ruled out (DAYTONA2_TECH.md 7d).

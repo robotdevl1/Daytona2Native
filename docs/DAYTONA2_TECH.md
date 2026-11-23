@@ -1200,17 +1200,39 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    set-up `fn_0003DCA4` to BOTE's `fn_0003D764` (PE's HUD dial and map
    vanish: it sets up their viewports too).
 7d. *Still missing (2026-11-23):* the rock behind and between the
-   waterfalls (blue there) and some roof pieces: 892 dome-only models BOTE
-   draws that PE does not, mostly through the roof object's
-   `fn_00055F0C`, which walks a table at `0xC1FFC` of (node, test) pairs
-   (absolute and 0x4000-flagged node numbers), keeps those its test
-   (`fn_00052D38`/`fn_00052D60`) passes in a buffer at `0x115000` and
-   draws them with `fn_0000C668`. Traced at the same stretch, BOTE's call
-   has 0x51 numbers like `0x16EE 0x16F0 0x16EF`, PE's moved copy 0x55 like
-   `0x4032 0x4033 0x4025`, from the same table (identical in BOTE's RAM
-   and ROM): where BOTE's numbers come from is the next lead. Also
-   nodes 1080-1120 of BOTE's resident part (dome scenery, culling
-   `0x969CC`-`0x98FB0`) are drawn in BOTE and never reached in PE.
+   waterfalls (blue there) and some roof pieces. Found while looking:
+   - **The viewport layout differs.** BOTE sets up 16 world viewports for
+     its BEGINNER, PE 13 (scene dumps at the same stretch, `out/scene.txt`):
+     the dome's scenery lands one viewport earlier in PE (most of it under
+     culling-hi node `0x800396` against BOTE's `0x8003D0`; nodes 0x3A words
+     apart), and the viewports' settings are PE's: the world viewport's far
+     distance 431.4 against 514.5, fog density 0.0001 against 0.0005 from
+     0.039, the sun (0.20, 0.91, -0.37) against (-0.56, 0.78, 0.28); BOTE's
+     viewport 4 holds 430 see-through polygons (the waterfalls and the
+     fading rock, likely), PE's viewport 4 none. The renderer layers
+     see-through surfaces per viewport, so rock and water split over
+     viewports cannot come out right. **The next lead**: where each game
+     sets up its world viewports per course (the per-frame display list is
+     `fn_0000B89C` / PE `fn_0000E57C`, which copies the viewport template at
+     `0x1004AC`; the per-group set-up `fn_0003D764` / PE `fn_0003DCA4`), and
+     giving the dome BOTE's.
+   - Ruled out: the LOD tables (the per-frame block at culling-hi `0x1D00`,
+     from RAM `0x661D10`: 976 of 1024 words the same; PE's extra entries
+     95, 96, 100-103 are used by no dome node), the per-course LOD
+     distances (`0xE31A4` / BOTE `0xD33D8`: the same), the stream (BOTE's
+     sections only name the course's own nodes, groups 0, 1 and 5), the
+     roof routine `fn_00055F0C` (it passes the same flagged numbers in both:
+     an earlier note that BOTE's passes `0x16EE`... was a misread of the
+     trace, the stream's call on the line before).
+   - Tried and wrong: redirecting PE's stream step `fn_00053804` to BOTE's
+     `fn_000526C0` (the moved step calls addresses 1 and 0x8C1A: it needs
+     what BOTE's own stream start sets up); redirecting `fn_0003DCA4` (PE's
+     HUD loses its dial and map).
+   - Aids added: `LW_MODEL_LOG_FROM=N` (models from frame N on, to compare
+     two games at the same stretch); pointer lists in the model path (`L`
+     before the entry's culling address); `LW_WATCH_FROM=N` and
+     `LW_WATCH_VALUE=lo,hi` in store-watching builds (stores from frame N,
+     only those leaving a word in that range in either byte order).
 8. Also per course and visual: `fn_0008F5E4` loads 8 floats by course from
    `0xE31A4` (PE; the light or fog) into `fn_0000E34C`.
 
@@ -1347,6 +1369,12 @@ At run time:
   reads of the CROM windows (`rom_ptr`), the texture port's uploads and the
   scene builder's model reads. `LW_ROMMAP_FROM=N`: only reads from frame N
   on (the boot's tests read most of the VROM). Costs nothing when unset.
+- `LW_MODEL_LOG_FROM=N`: with `LW_MODEL_LOG`, only from game frame N on
+  (to compare two runs at the same stretch). Pointer lists appear in the
+  path as `L` and the entry's culling address.
+- Store-watching builds: `LW_WATCH_FROM=N` (stores from frame N on) and
+  `LW_WATCH_VALUE=lo,hi` (only stores leaving a word in that range, either
+  byte order).
 - `LW_MODEL_LOG=lo,hi` (hex model addresses, 24-bit): each model in that
   range drawn once, with the culling node that led to it and the path of
   nodes from the viewport down (`[model] ... path ...`; the scene builder;
@@ -1586,8 +1614,9 @@ At run time:
   the findings: The courses of the two games. The dome's scenery is drawn
   (2026-11-23), and its objects (the roof, billboards, waterfalls, course
   map) through tools/transplant.py. Next step: the rock behind the
-  waterfalls and the missing roof pieces (item 7d: the roof object's
-  `fn_00055F0C` draws other node numbers in PE than in BOTE); then a whole
+  waterfalls and the missing roof pieces (item 7d: the dome's scenery goes
+  into PE's 13 world viewports with PE's settings, not BOTE's 16: give the
+  dome BOTE's viewport set-up); then a whole
   race and the other cars, the per-course light (`0xE31A4`), the notice's
   look (it borrows the achievement toast: "ACHIEVEMENT UNLOCKED", and
   queues), and the setting offered.

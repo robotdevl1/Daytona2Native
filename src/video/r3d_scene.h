@@ -187,6 +187,7 @@ private:
     const uint8_t* alt_pages_ = nullptr;
     bool dome_ = false;
     uint32_t last_node_ = 0;   // (LW_MODEL_LOG)
+    uint64_t frame_vblank_ = 0;   // (LW_MODEL_LOG_FROM)
     std::vector<uint32_t> path_;   // (LW_MODEL_LOG)   // this frame reads the dome's pages from alt_vrom_
     R3DScene* out_ = nullptr;
     std::vector<R3DVertex> opaque_, trans_, backs_;
