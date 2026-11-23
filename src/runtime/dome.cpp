@@ -17,6 +17,7 @@
 #include "ppc_rt.h"
 #include "runtime.h"
 #include "inputs.h"
+#include "../video/r3d_state.h"
 
 namespace dome {
 
@@ -76,6 +77,10 @@ constexpr uint32_t kBoteDirectory = 0xFF900040;   // BOTE's (CROM offset 0x10004
 // The course select (found by comparing RAM dumps, tech doc): the screen's
 // step (3 on the course select) and the highlighted course (1 BEGINNER)
 constexpr uint32_t kScreen = 0x73797A, kCursor = 0x500340;
+// A game is in progress (a player has started: 1 from the entry to the name
+// entry, 0 in the attract, before and after a game; found by comparing RAM
+// dumps, one of several such flags at 0x737B64-0x737B9C)
+constexpr uint32_t kGame = 0x737B9C;
 
 // The dome's node tree. The Real3D draws the scenery from node trees in its
 // culling RAM, and a list in RAM turns node numbers into culling addresses
@@ -210,7 +215,10 @@ void tree_in() {
 // 0x1055560 (frames 3090-3114; LW_DMA_LOG); PE's code sends PE's own
 constexpr size_t kTexFrom = 0x1055560, kTexBytes = 25 * 0x2AAB0;
 // (each a texture entry [size][header][texels]; the DMA reverses each word's bytes)
+std::vector<uint16_t> g_texram_saved;   // PE's texture RAM before the dome's went in
+
 void textures_in() {
+    g_texture_ram.copy_all(g_texram_saved);
     std::vector<uint8_t> swapped(kTexBytes);
     const uint8_t* src = g_banked.data + kTexFrom;
     for (size_t i = 0; i < kTexBytes; i += 4)
@@ -303,12 +311,11 @@ void course_load() {
     // Only for a player's race: the attract's demo loads BEGINNER too (frame
     // 582), where the dome's textures are never sent (dome.cpp sends them
     // when d2_in_race() comes on) and its other scenes would run with the
-    // overlay on. The screen's step (kScreen) is 1 in the attract, 8 at a
-    // player's course load
-    bool on = g_loaded && g_wanted && course == 1 && rd8(kScreen) >= 2;
+    // overlay on. kGame tells a player's load from the attract's
+    bool on = g_loaded && g_wanted && course == 1 && rd8(kGame) != 0;
     if (on != g_active) printf("[dome] %s at frame %llu\n", on ? "on" : "off", (unsigned long long)g_video_frame);
     if (on && !g_active) tree_in();   // the dome's node tree in, PE's kept
-    else if (!on && g_active) tree_out();
+    else if (!on && g_active) tree_out(), g_texram_saved.clear();   // PE's load sends its own textures
     g_active = on;
     if (!g_loaded) return;
     for (uint32_t i = 0; i < 15; i++) wr32(kDescriptor + 4 * (5 + i), (on ? kBoteDirectory : kPeDirectory) + 4 * i);
@@ -316,6 +323,13 @@ void course_load() {
 
 void frame() {
     if (!g_loaded) return;
+    if (g_active && rd8(kGame) == 0) {   // the game is over: back to the attract, PE's own again
+        tree_out();
+        if (!g_texram_saved.empty()) g_texture_ram.load_all(g_texram_saved), g_texram_saved.clear();
+        for (uint32_t i = 0; i < 15; i++) wr32(kDescriptor + 4 * (5 + i), kPeDirectory + 4 * i);
+        g_active = false;
+        printf("[dome] off at frame %llu (the game is over)\n", (unsigned long long)g_video_frame);
+    }
     {   // BOTE's course textures once the race is on: sent at the course's load
         // they are overwritten by PE's own, which PE's load sends after
         static bool pushed = false;
