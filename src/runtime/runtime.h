@@ -81,6 +81,7 @@ double qpc_seconds();              // seconds from a fixed origin (QueryPerforma
 void frame_log(const char* fmt, ...);   // LW_FRAMELOG (app.cpp); does nothing without it
 void console_prompt();             // before the process ends: the prompt of the terminal it was started from (app.cpp)
 extern LARGE_INTEGER g_qpf, g_start_time;
+void rt_dome_texture_fifo(const std::vector<uint32_t>& fifo);   // the game's texture uploads, before they go in (dome.cpp)
 extern bool g_realtime;            // pace the game to real time (off with LW_FAST)
 extern std::atomic<bool> g_boot_skip;   // the power-on screens run through with nothing on screen
 extern std::atomic<int> g_arcade_entry;   // PLAY: the game runs through to the mission select with nothing on screen

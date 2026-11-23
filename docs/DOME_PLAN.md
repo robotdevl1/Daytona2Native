@@ -200,3 +200,8 @@ right and the user agrees:
   out differently in the two games; the rock's polygons are drawn (the
   blue's cause still open). The attract fixed: the dome only for a
   player's race.
+- 2026-11-23: BOTE's textures in at the dome's load (the rolling start's
+  first frames had PE's stickers on the road); the name entry PE's own again
+  (the overlay off from scene `0x19`; the scene byte `0x105005` found); the
+  course select's "screen step" found to be a frame counter (the VIEW toggle
+  works only at frames 1413-1669: to fix).

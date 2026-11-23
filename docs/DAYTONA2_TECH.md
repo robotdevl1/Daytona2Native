@@ -1205,6 +1205,30 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    garbled with the setting on. dome.cpp now turns it on only at a player's
    course load (the screen's step `0x73797A` is 1 in the attract, 8 at a
    player's load); the attract shows PE's own course.
+7f. *The textures' timing and the name entry* (2026-11-23, later). PE keeps
+   its course textures in texture page 0 from the entry screens on (sent at
+   about frame 1130) and sends nothing to page 0 at its course load (only two
+   page-1 pieces, x 512-1023 y 256); BOTE's 25 entries are page 0 whole and
+   page 1 at 0,0. So dome.cpp now writes BOTE's straight into texture RAM at
+   the dome's load (before, at `d2_in_race()`, the rolling start's first
+   frames, the camera on the car's front, showed PE's stickers on the road).
+   The name entry (scene `0x19`) loads PE's own scene from the ROM: with the
+   overlay still on, three of its five page-0 textures came out garbage
+   (headers `112E0D0E`...) and its trophy and letters BOTE's. The overlay now
+   serves BOTE's ROM only while the scene byte is not the name entry (checked
+   at each read), and at the name entry or the game over dome.cpp puts back
+   PE's node trees, directory and page 0 (kept at the dome's load). PE
+   sending page 0 while the dome is on also brings PE's page 0 back first
+   (`rt_dome_texture_fifo`). `LW_TEXLOG` now logs the FIFO's entries too.
+   **The scene byte `0x105005`** (by comparing RAM dumps around the name
+   entry): 00 boot, 01-05 the attract, 0C-0D the entry and selects (one
+   value for all of them), 0E-0F the course's load, 10-11 the race, 16-17
+   RESULTS, 18-19 the name entry; the log's `[dome] scene` lines.
+   **`0x73797A` is not a screen step** (7e and the course select below were
+   wrong): it goes up by one every 256 frames (the top byte of a counter);
+   it read 3 on the course select only because the scripted runs reach the
+   select at frames 1413-1669. The VIEW toggle tests it, so it works only
+   then: to be replaced by a real test of the course select.
 7d. *Still missing (2026-11-23):* the rock behind and between the
    waterfalls (blue there) and some roof pieces. Found while looking:
    - **The viewport layout differs.** BOTE sets up 16 world viewports for

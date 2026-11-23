@@ -74,13 +74,20 @@ constexpr uint32_t kDescriptor = 0xDA11C + 0x80 * 1;
 constexpr uint32_t kPeDirectory = 0xFF800040;     // PE's entry for course 1 (CROM offset 0x40)
 constexpr uint32_t kBoteDirectory = 0xFF900040;   // BOTE's (CROM offset 0x100040)
 
-// The course select (found by comparing RAM dumps, tech doc): the screen's
-// step (3 on the course select) and the highlighted course (1 BEGINNER)
+// The course select (found by comparing RAM dumps, tech doc): the highlighted
+// course (1 BEGINNER). kScreen is NOT a screen step: it is the top byte of a
+// counter that goes up every 256 frames (3 from frame 1413 to 1669, where the
+// scripted runs happened to be on the course select); to be replaced
 constexpr uint32_t kScreen = 0x73797A, kCursor = 0x500340;
 // A game is in progress (a player has started: 1 from the entry to the name
 // entry, 0 in the attract, before and after a game; found by comparing RAM
 // dumps, one of several such flags at 0x737B64-0x737B9C)
 constexpr uint32_t kGame = 0x737B9C;
+// The game's scene (found by comparing RAM dumps): 0x05 the attract, 0x11 the
+// race, 0x17 RESULTS, 0x19 the name entry, which loads PE's own scene from
+// the ROM (its textures and models read through the overlay came out BOTE's)
+constexpr uint32_t kScene = 0x105005;
+constexpr uint8_t kNameEntry = 0x19;
 
 // The dome's node tree. The Real3D draws the scenery from node trees in its
 // culling RAM, and a list in RAM turns node numbers into culling addresses
@@ -212,18 +219,40 @@ void tree_in() {
 
 // The course's textures: BOTE's course load sends them through the
 // texture FIFO, 25 DMAs of 0x2AAB0 bytes straight from its banked file at
-// 0x1055560 (frames 3090-3114; LW_DMA_LOG); PE's code sends PE's own
+// 0x1055560 (frames 3090-3114; LW_DMA_LOG): texture page 0 whole and page 1
+// at 0,0 (the water's frames, animated). PE keeps its course textures in
+// page 0 from the entry screens on (sent at about frame 1130, nothing at its
+// course load: LW_TEXLOG), and sends page 0 again only when it changes scene
+// (the name entry sends two pieces and draws the rest from what it left
+// there, the attract all of it)
 constexpr size_t kTexFrom = 0x1055560, kTexBytes = 25 * 0x2AAB0;
 // (each a texture entry [size][header][texels]; the DMA reverses each word's bytes)
-std::vector<uint16_t> g_texram_saved;   // PE's texture RAM before the dome's went in
+constexpr size_t kPage0 = 2048 * 1024;   // texels
+std::vector<uint16_t> g_page0_saved;      // PE's page 0 while the dome's is in
 
 void textures_in() {
-    g_texture_ram.copy_all(g_texram_saved);
-    std::vector<uint8_t> swapped(kTexBytes);
+    std::vector<uint16_t> all;
+    g_texture_ram.copy_all(all);
+    g_page0_saved.assign(all.begin(), all.begin() + kPage0);
+    // straight into texture RAM (not queued behind what the game has sent):
+    // in place for the first frame of the rolling start
+    std::vector<uint32_t> words(kTexBytes / 4);
     const uint8_t* src = g_banked.data + kTexFrom;
     for (size_t i = 0; i < kTexBytes; i += 4)
-        for (int b = 0; b < 4; b++) swapped[i + b] = src[i + 3 - b];
-    r3d_texture_fifo_push(swapped.data(), kTexBytes);
+        words[i / 4] = uint32_t(src[i]) << 24 | uint32_t(src[i + 1]) << 16 | uint32_t(src[i + 2]) << 8 | src[i + 3];
+    g_texture_ram.upload_fifo(words);
+    printf("[dome] textures in at frame %llu\n", (unsigned long long)g_video_frame);
+}
+
+// PE's page 0 back (the dome's off, or PE's scene has changed)
+void page0_back(const char* why) {
+    if (g_page0_saved.empty()) return;
+    std::vector<uint16_t> all;
+    g_texture_ram.copy_all(all);
+    std::copy(g_page0_saved.begin(), g_page0_saved.end(), all.begin());
+    g_texture_ram.load_all(all);
+    g_page0_saved.clear();
+    printf("[dome] PE's textures back at frame %llu (%s)\n", (unsigned long long)g_video_frame, why);
 }
 
 void tree_out() {
@@ -284,12 +313,16 @@ bool load() {
 
 bool available() { return g_loaded; }
 
+// The overlay serves BOTE's ROM while the dome is the course, until the
+// name entry (checked at each read: its load starts within a frame)
+bool serving() { return g_active.load(std::memory_order_relaxed) && rd8(kScene) != kNameEntry; }
+
 const uint8_t* crom(size_t offset) {
-    return g_active.load(std::memory_order_relaxed) && offset < 0x600000 ? g_crom.at(offset) : nullptr;
+    return offset < 0x600000 && serving() ? g_crom.at(offset) : nullptr;
 }
 
 const uint8_t* banked(uint32_t bank, uint32_t off) {
-    if (!g_active.load(std::memory_order_relaxed)) return nullptr;
+    if (!serving()) return nullptr;
     // The course's scenery is streamed from the banked CROM as the car goes
     // round, through a directory of one pointer per course at the start of a
     // bank: bank 0 in BOTE, bank 5 in PE (program bank 5, fn_00052C40),
@@ -300,7 +333,7 @@ const uint8_t* banked(uint32_t bank, uint32_t off) {
     return g_banked.at(size_t(bank) * 0x800000 + off);
 }
 
-const uint8_t* vrom(size_t offset) { return g_active.load(std::memory_order_relaxed) ? g_vrom.at(offset) : nullptr; }
+const uint8_t* vrom(size_t offset) { return serving() ? g_vrom.at(offset) : nullptr; }
 
 const uint8_t* vrom_data() { return g_loaded ? g_vrom.data : nullptr; }
 const uint8_t* vrom_pages() { return g_loaded ? g_vrom.pages.data() : nullptr; }
@@ -309,13 +342,12 @@ size_t vrom_size() { return g_loaded ? g_vrom.size : 0; }
 void course_load() {
     uint8_t course = rd8(0x105FC4);
     // Only for a player's race: the attract's demo loads BEGINNER too (frame
-    // 582), where the dome's textures are never sent (dome.cpp sends them
-    // when d2_in_race() comes on) and its other scenes would run with the
-    // overlay on. kGame tells a player's load from the attract's
+    // 582), and its other scenes would run with the overlay on. kGame tells
+    // a player's load from the attract's
     bool on = g_loaded && g_wanted && course == 1 && rd8(kGame) != 0;
     if (on != g_active) printf("[dome] %s at frame %llu\n", on ? "on" : "off", (unsigned long long)g_video_frame);
-    if (on && !g_active) tree_in();   // the dome's node tree in, PE's kept
-    else if (!on && g_active) tree_out(), g_texram_saved.clear();   // PE's load sends its own textures
+    if (on && !g_active) tree_in(), textures_in();   // the dome's node tree and textures in, PE's kept
+    else if (!on && g_active) tree_out(), page0_back("another course");
     g_active = on;
     if (!g_loaded) return;
     for (uint32_t i = 0; i < 15; i++) wr32(kDescriptor + 4 * (5 + i), (on ? kBoteDirectory : kPeDirectory) + 4 * i);
@@ -323,22 +355,18 @@ void course_load() {
 
 void frame() {
     if (!g_loaded) return;
-    if (g_active && rd8(kGame) == 0) {   // the game is over: back to the attract, PE's own again
+    {   // the scene in the log, to place what follows
+        static int was = -1;
+        int st = rd8(kScene);
+        if (st != was) printf("[dome] scene %02X game %d at frame %llu\n", st, rd8(kGame), (unsigned long long)g_video_frame), was = st; }
+    // The name entry or the game over (no name entry): PE's own again
+    if (g_active && (rd8(kGame) == 0 || rd8(kScene) == kNameEntry)) {
+        bool over = rd8(kGame) == 0;
         tree_out();
-        if (!g_texram_saved.empty()) g_texture_ram.load_all(g_texram_saved), g_texram_saved.clear();
+        page0_back(over ? "the game is over" : "the name entry");
         for (uint32_t i = 0; i < 15; i++) wr32(kDescriptor + 4 * (5 + i), kPeDirectory + 4 * i);
         g_active = false;
-        printf("[dome] off at frame %llu (the game is over)\n", (unsigned long long)g_video_frame);
-    }
-    {   // BOTE's course textures once the race is on: sent at the course's load
-        // they are overwritten by PE's own, which PE's load sends after
-        static bool pushed = false;
-        if (!g_active) pushed = false;
-        else if (!pushed && d2_in_race()) {
-            textures_in();
-            pushed = true;
-            printf("[dome] textures sent at frame %llu\n", (unsigned long long)g_video_frame);
-        }
+        printf("[dome] off at frame %llu (%s)\n", (unsigned long long)g_video_frame, over ? "the game is over" : "the name entry");
     }
     static bool view_was = false;
     static uint8_t cursor_was = 0xFF;
@@ -362,4 +390,16 @@ void frame() {
 }  // namespace dome
 
 void rt_dome_course_load() { dome::course_load(); }
+// The game's texture FIFO, before it goes in: PE sending page 0 while the
+// dome is on has changed scene (the name entry), so its own page 0 back first
+void rt_dome_texture_fifo(const std::vector<uint32_t>& fifo) {
+    if (!dome::g_active.load(std::memory_order_relaxed)) return;
+    for (size_t i = 0; i + 2 < fifo.size();) {
+        size_t size_words = (2 + fifo[i] / 2) / 4;
+        if (size_words == 0) break;
+        uint32_t h = fifo[i + 1];
+        if ((h >> 24) <= 2 && !((h >> 20) & 1)) return dome::page0_back("PE's scene");
+        i += size_words;
+    }
+}
 bool rt_dome_on() { return dome::g_active.load(std::memory_order_relaxed); }

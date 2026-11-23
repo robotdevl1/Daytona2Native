@@ -554,6 +554,18 @@ void r3d_flush() {
         std::vector<uint32_t> fifo(words);
         memcpy(fifo.data(), g_texture_fifo.data() + g_fifo_consumed, words * 4);
         g_fifo_consumed += words * 4;
+        static const bool log = getenv("LW_TEXLOG") != nullptr;   // the FIFO's entries too
+        if (log)
+            for (size_t i = 0; i + 2 < fifo.size();) {
+                size_t size_words = (2 + fifo[i] / 2) / 4;
+                if (size_words == 0) break;
+                uint32_t h = fifo[i + 1];
+                printf("[tex] fifo header %08X (x %u y %u page %u, %ux%u) frame %llu 3d %llu\n", h, 32 * (h & 0x3F),
+                       32 * ((h >> 7) & 0x1F), (h >> 20) & 1, 32u << ((h >> 14) & 7), 32u << ((h >> 17) & 7),
+                       (unsigned long long)g_frame, (unsigned long long)g_r3d_frames);
+                i += size_words;
+            }
+        rt_dome_texture_fifo(fifo);
         g_texture_ram.upload_fifo(fifo);
         // The whole stream is only needed by dump_video_memory (report());
         // otherwise the uploaded part is dropped so the vector does not grow all session
