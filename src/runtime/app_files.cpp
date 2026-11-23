@@ -66,6 +66,9 @@ void dump_scene(const R3DScene& scene, const uint32_t* back, const uint32_t* fro
                 v.fog_density, v.fog_start, v.fog_color[0], v.fog_color[1], v.fog_color[2], v.fog_ambient,
                 v.scroll_fog, v.scenery_far, int(v.world), v.sun[0], v.sun[1],
                 v.sun[2], v.sun_intensity);
+        fprintf(f, "  spot colour %.0f%.0f%.0f fog colour %.0f%.0f%.0f centre %.3f %.3f radius %.3f %.3f start %.3f extent %.3f\n",
+                v.spot_color[0], v.spot_color[1], v.spot_color[2], v.spot_fog_color[0], v.spot_fog_color[1], v.spot_fog_color[2],
+                v.spot_center[0], v.spot_center[1], v.spot_radius[0], v.spot_radius[1], v.spot_start, v.spot_extent);
         fprintf(f, "  node %08X words 08-13", v.node);
         for (uint32_t w : v.frustum) {
             float x;

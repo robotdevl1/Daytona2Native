@@ -257,6 +257,30 @@ void page0_back(const char* why) {
     printf("[dome] PE's textures back at frame %llu (%s)\n", (unsigned long long)g_video_frame, why);
 }
 
+// The course's data pointers (fn_0001ACC4, the course's load: through the
+// descriptor's directory entries) as PE's own BEGINNER sets them. The dome's
+// load leaves them on BOTE's data, which only the overlay serves; after the
+// name entry the CONGRATULATIONS screen still reads the course's grid
+// through 0x105F90/0x105F98 (fn_00034BDC) and, with PE's bytes there, cleared
+// a stack buffer past the end of RAM: the game hung (2026-11-23). Checked
+// against an outdoor race's RAM (0x105F88, a stream position the race keeps
+// moving, left out)
+void course_pointers_back() {
+    const uint32_t d = kDescriptor;
+    auto at = [&](uint32_t off) { return rd32(rd32(d + off)); };
+    wr32(0x105FC0, rd32(d + 0x10));
+    uint32_t p14 = at(0x14), p18 = at(0x18);
+    wr32(0x105FB4, rd32(p14));
+    wr32(0x105FB0, p14 + 8);
+    wr32(0x105FAC, p18);
+    wr32(0x10657C, rd32(p18));
+    wr32(0x105F80, rd32(at(0x20)));
+    static constexpr uint32_t kFrom24[] = {0x105F84, 0x105F90, 0x105F94, 0x105F98, 0x105F9C, 0x105FA4, 0x105FA8};
+    for (uint32_t i = 0; i < std::size(kFrom24); i++) wr32(kFrom24[i], at(0x24 + 4 * i));
+    static constexpr uint32_t kFrom40[] = {0x105F8C, 0x105FE0, 0x105FE4, 0x105FE8};
+    for (uint32_t i = 0; i < std::size(kFrom40); i++) wr32(kFrom40[i], at(0x40 + 4 * i));
+}
+
 void tree_out() {
     if (g_cull_saved.empty()) return;
     r3d_copy_in(0x8C000000 + kCullFrom * 4, g_cull_saved.data(), g_cull_saved.size());
@@ -382,7 +406,8 @@ void frame() {
         tree_out();
         page0_back(over ? "the game is over" : "the name entry");
         for (uint32_t i = 0; i < 15; i++) wr32(kDescriptor + 4 * (5 + i), kPeDirectory + 4 * i);
-        g_active = false;
+        g_active = false;   // (first: the pointers are read from PE's ROM)
+        course_pointers_back();
         printf("[dome] off at frame %llu (%s)\n", (unsigned long long)g_video_frame, over ? "the game is over" : "the name entry");
     }
     // The course select: BEGINNER chosen with VIEW held is the other scenery

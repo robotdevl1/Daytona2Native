@@ -1232,6 +1232,28 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    PE's node trees, directory and page 0 (kept at the dome's load). PE
    sending page 0 while the dome is on also brings PE's page 0 back first
    (`rt_dome_texture_fifo`). `LW_TEXLOG` now logs the FIFO's entries too.
+   **The hang after the name entry** (fixed 2026-11-23): the course's load
+   (`fn_0001ACC4`) keeps the course's data pointers at `0x105F80-0x105FE8`
+   and `0x10657C`, read through the descriptor's directory entries; the
+   dome's load leaves them on BOTE's data (`0xFF92xxxx`...), which only the
+   overlay serves. After the name entry the CONGRATULATIONS screen (scene
+   06) still reads the course's grid through `0x105F90`/`0x105F98`
+   (`fn_00034BDC`); with PE's bytes there `fn_00034FF4` cleared a stack
+   buffer of a garbage size past the end of RAM (`write outside RAM
+   00800000`, the game stuck at `0x35080`). When the dome goes off mid-game
+   dome.cpp now sets them as PE's own BEGINNER load does
+   (`course_pointers_back`; checked against an outdoor race's RAM, all but
+   `0x105F88`, a stream position the race moves on). Checked: a scripted
+   dome race (`gas+@2300`, no steering) runs out of time after lap 3, the
+   name entry, CONGRATULATIONS and back to the attract (scene 07, 02-05).
+   **Blue patches in the race** (reported 2026-11-23 on Bazzite: "blue
+   triangles on the road near the car" just after the start, gone after):
+   not found yet. Seen twice in about ten runs, scraping the wall near the
+   FOREST DOME lettering: the scrape's smoke trail (viewport 2, models
+   `0x38E3D0-0x38E415`, PE's VROM pages, not served) was there; its
+   texture, all its mip levels and its colours are the same as in an
+   outdoor race. The yellow glow when scraping is the game's spotlight
+   (colour 110 on all viewports), the same outdoors.
    **The scene byte `0x105005`** (by comparing RAM dumps around the name
    entry): 00 boot, 01-05 the attract, 0C-0D the entry and selects (one
    value for all of them), 0E-0F the course's load, 10-11 the race, 16-17
@@ -1436,7 +1458,8 @@ At run time:
 - The log prints `frame N (pc ~X)` every 60 frames: X is where the game was
   at that frame's start, a quick pointer to a loop it is stuck in.
 - F12 or `--shot N`: `out/capture.bmp` (the picture), `out/scene.txt` (the 3D
-  scene), and in `out/2d/` the 2D layers as PNGs and their memory as the
+  scene; since 2026-11-23 each viewport's spotlight too: colour as R G B
+  bits, centre, radius, start, extent), and in `out/2d/` the 2D layers as PNGs and their memory as the
   screen showed it (`capture_N_vram.bin`: patterns, name tables at
   `0xF8000`, palette at `0x100000`, registers at `0x180000`; tilegen.h).
 - `SR2_RAM_DUMPS=F1,F2`: the RAM to `out/ram_F.bin` on those frames.
