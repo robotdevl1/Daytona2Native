@@ -174,7 +174,8 @@ right, the rev counter and speed in the middle (on a screen wider than 16:9,
 no further out than a 16:9 screen's sides). `--hud-centre` keeps it all in
 the middle. The HUD goes out from the race's first picture. The banners that slide across the screen (ROLLING START!!,
 RESULTS' place) come in at one side of the window and go out at the other.
-The flames and the checks of GENTLEMEN, START YOUR ENGINES reach the window's sides.
+The flames and the checks of GENTLEMEN, START YOUR ENGINES and of the title
+(the attract's DAYTONA USA 2 logo) reach the window's sides.
 
 **Motion.** The arcade board makes about 57.5 pictures a second; with
 OPTIONS, MOTION SMOOTH (the default) the port draws the pictures in between

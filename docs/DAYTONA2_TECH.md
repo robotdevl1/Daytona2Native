@@ -724,6 +724,18 @@ edges out at the sides. The white rows between keep their edge columns.
 Checked at 1365x768 through the screen's fade-in and the rolling start
 after it (unchanged).
 
+**The title** (2026-11-23, the user's ask): the attract's DAYTONA USA 2
+logo screen (scene `0x07`, game frames about 4560-4860 of a `--no-menu`
+run; `0x06` lasts a frame before it) is the same picture, flames, white
+rows and checks at the same rows and columns, but on the layers **below**
+the 3D image (the logo is 3D; the copyright and SEGA on the layers above),
+whose sides were black (nothing of the plane beyond the screen). The same
+fill (`flames_and_checks_wide`, compose_2d) writes the back layer's sides
+(`out.back`, `BACK_W` wide), the white rows between with their edge
+columns. Scene `0x07` also follows a finished game, so the picture is
+checked too: white at (8, 80), flame blue at (8, 30), a light check at (8,
+150). Checked at 1365x768 through the logo's fade-in.
+
 ### The cars at the window's sides (the game's own culling)
 
 Reported 2026-11-21: in the attract, "some cars on the edge of the screen
@@ -1712,17 +1724,31 @@ At run time:
 
 ## Next
 
-- **The dome's blue triangles** (reported 2026-11-23 on the Bazzite PC:
-  blue triangles on the road near the car just after the start, gone soon
-  after and not back; what was tried: The dome in Power Edition, 7f, "Blue
-  patches in the race"). Not seen here on the open road, only twice in
-  about ten scripted runs, scraping the wall by the FOREST DOME lettering.
-  To do: on the Bazzite PC (a new package, `tools/build_bazzite.sh`), race
-  the dome and press **F12** while the triangles show; it saves
-  `out/capture.bmp` and `out/scene.txt` in the game's folder (the scene with
-  each viewport's spotlight since 2026-11-23). From those: the triangles'
-  viewport, model addresses (`LW_MODEL_LOG` here for the same stretch),
-  textures and colours, against an outdoor race.
+- **The dome's wall gap** (reported 2026-11-23 with two screen recordings,
+  `out/screencaputre/Screencast From 2026-11-23 19-*.mp4`; the "blue
+  triangles" were the same place): just after the FOREST DOME lettering,
+  with the car near the outer wall (steering a little left after the
+  start: `--auto ...,aim112/128@3880,aim128/128@3980`, game frames about
+  4040-4100), the outer wall beside the car is not drawn and the road runs
+  on to the window's edge; the lettering itself, seen close, is drawn huge
+  by perspective (not a fault). Found: **our Battle on the Edge program
+  (`build/daytona2/Daytona2BOTE`, the last build) shows the same gap at
+  the same place**; not LOD (`LW_NOLOD=1`), not widescreen culling
+  (`--aspect 4:3`), not the motion smoothing (`--no-interp`). The scenery is
+  drawn from a visibility stream (`fn_00053804` / BOTE `fn_000526C0`): one
+  entry by the camera's track point (`[0x540F00 + 6]`, from the camera's
+  nearest track point, `fn_0002F974` / BOTE `fn_0002ADC4`) through the
+  course's table `[0x105FA8]` (384 points, an entry every 4), each entry 6
+  groups of node numbers (`[0x105F88]`, BOTE's bank 0). The track point
+  climbs smoothly through the gap (96-112); entries 35-37 drop wall nodes
+  (texture `06980100`: nodes 478-496, 260, 299, 338...). Serving a rebuilt
+  stream that keeps the nodes of the 4 or 12 entries before (tried,
+  dome.cpp, not kept) did **not** bring the wall back, so the piece is not
+  simply dropped early by the stream. Left: whether the arcade shows the
+  same (Supermodel, or footage of the real game at that corner); if not,
+  what both programs' Real3D model leaves out there (the culling nodes'
+  own tests). List slots (`0x10029C` starts, `0x1002DC` ends): PE's slot 1
+  (the scenery's) has room for 2816 entries, BOTE's 768: not an overflow.
 - Linked play between the laptop (on mains power) and the Bazzite PC
   again, with SETS: both on the new build (link version 2), the second
   START during WAITING FOR YOUR ENTRY!. If they still race apart, both

@@ -880,54 +880,67 @@ int main(int argc, char** argv) {
                           .front_sides = out.front_sides.data(),
                           .front_margin = (g_wide_view.load() - 1.0f) * SCREEN_W / 2},
                          hd_text, sky_on ? &sky : nullptr);
-        // GENTLEMEN, START YOUR ENGINES (the course's load, scene 0x0F, before
-        // the rolling start): one 2D picture over the whole 4:3 screen, the 3D
-        // hidden, its blue flames in bands at the top (rows 0-71) and the
-        // bottom (312-383). In a wide window those rows go on into the sides
-        // mirrored, so the flames reach the window's edges; the checks behind
-        // the letters are carried on cell by cell (mirrored, the letters at the
-        // screen's edges would come out at the sides). Told from the rolling
-        // start (the same scene) by the picture covering the screen
-        if (d2_scene() == 0x0F) {
-            bool covers = true;
-            for (int y = 0; y < SCREEN_H && covers; y += 4)
-                for (int x = 0; x < SCREEN_W; x += 4)
-                    if ((out.front[size_t(y) * SCREEN_W + x] >> 24) != 0xFF) {
-                        covers = false;
-                        break;
-                    }
-            if (covers) {
-                constexpr int SIDES_W = 2 * BACK_MARGIN;
-                // The checks behind the letters (rows 96-292): 24 x 24 cells,
-                // their columns from x = 20 (+ 24 k), each one colour across
-                // (shaded down its height). The screen's outermost columns hold
-                // no letters (x 8 well clear of their outlines), in a cell of
-                // one colour: a side pixel in a cell of that colour takes x 8 of
-                // its row, one in a cell of the other colour x 8 a cell lower
-                // (or higher)
-                constexpr int CHECK_FROM = 96, CHECK_TO = 292, CELL = 24, ORIGIN = 20, SAFE_X = 8;
-                auto check_at = [&](int x, int y) {
-                    int cell = (x - ORIGIN + 1000 * CELL) / CELL;   // (cell -1 + 1000: x 0-19, the safe column's)
-                    if (cell % 2 == 0) y = y + CELL <= CHECK_TO ? y + CELL : y - CELL;
-                    return out.front[size_t(y) * SCREEN_W + SAFE_X];
-                };
-                for (int y = CHECK_FROM; y <= CHECK_TO; y++) {
-                    uint32_t* side = &out.front_sides[size_t(y) * SIDES_W];
-                    for (int i = 0; i < BACK_MARGIN; i++) {
-                        side[i] = check_at(i - BACK_MARGIN, y);
-                        side[BACK_MARGIN + i] = check_at(SCREEN_W + i, y);
-                    }
-                }
-                for (int y = 0; y < SCREEN_H; y++) {
-                    if (y >= 72 && y < 312) continue;
-                    const uint32_t* row = &out.front[size_t(y) * SCREEN_W];
-                    uint32_t* side = &out.front_sides[size_t(y) * SIDES_W];
-                    for (int i = 0; i < BACK_MARGIN; i++) {
-                        side[i] = row[std::min(BACK_MARGIN - 1 - i, SCREEN_W - 1)];               // x = i - margin: from -x - 1
-                        side[BACK_MARGIN + i] = row[std::max(SCREEN_W - 1 - i, 0)];              // x = width + i: from width - 1 - i
+        // The flames-and-checks picture in a wide window: GENTLEMEN, START YOUR
+        // ENGINES (the course's load, scene 0x0F, before the rolling start: on
+        // the layers above the 3D image) and the title (scene 0x07, the
+        // attract's DAYTONA USA 2 logo: on the layers below it, the logo 3D)
+        // are the same 4:3 picture: blue flames in bands at the top (rows
+        // 0-71) and the bottom (312-383), white between, and checks (rows
+        // 96-292) of 24 x 24 cells from x = 20 (+ 24 k), each one colour
+        // across (shaded down its height). The flame rows go on into the sides
+        // mirrored at the screen's edges (no seam); the checks are carried on
+        // cell by cell, each side pixel from x 8 of its row (no letters there,
+        // clear of their outlines) or, in a cell of the other colour, from x 8
+        // a cell lower (higher at the bottom); the white rows between repeat
+        // the edge columns. Mirrored, the letters at the screen's edges would
+        // come out at the sides. get(x, y) reads the
+        // picture on screen; set(x, y, c) writes a side pixel, x < 0 or >= SCREEN_W
+        auto flames_and_checks_wide = [&](auto get, auto set) {
+            constexpr int CHECK_FROM = 96, CHECK_TO = 292, CELL = 24, ORIGIN = 20, SAFE_X = 8;
+            auto check_at = [&](int x, int y) {
+                int cell = (x - ORIGIN + 1000 * CELL) / CELL;   // (cell -1 + 1000: x 0-19, the safe column's)
+                if (cell % 2 == 0) y = y + CELL <= CHECK_TO ? y + CELL : y - CELL;
+                return get(SAFE_X, y);
+            };
+            for (int y = 0; y < SCREEN_H; y++) {
+                bool flames = y < 72 || y >= 312, checks = y >= CHECK_FROM && y <= CHECK_TO;
+                for (int i = 0; i < BACK_MARGIN; i++) {
+                    int xl = -1 - i, xr = SCREEN_W + i;
+                    if (flames) {   // mirrored: from -x - 1, from width - 1 - i
+                        set(xl, y, get(std::min(i, SCREEN_W - 1), y));
+                        set(xr, y, get(std::max(SCREEN_W - 1 - i, 0), y));
+                    } else if (checks) {
+                        set(xl, y, check_at(xl, y));
+                        set(xr, y, check_at(xr, y));
+                    } else {   // the white rows between: the edge columns
+                        set(xl, y, get(0, y));
+                        set(xr, y, get(SCREEN_W - 1, y));
                     }
                 }
             }
+        };
+        auto covers_screen = [&](auto get) {   // opaque over the whole screen (sampled every 4 pixels)
+            for (int y = 0; y < SCREEN_H; y += 4)
+                for (int x = 0; x < SCREEN_W; x += 4)
+                    if ((get(x, y) >> 24) != 0xFF) return false;
+            return true;
+        };
+        const int scene_now = d2_scene();
+        if (scene_now == 0x0F) {   // GENTLEMEN, START YOUR ENGINES: told from the rolling start by covering the screen
+            constexpr int SIDES_W = 2 * BACK_MARGIN;
+            auto get = [&](int x, int y) { return out.front[size_t(y) * SCREEN_W + size_t(x)]; };
+            if (covers_screen(get))
+                flames_and_checks_wide(get, [&](int x, int y, uint32_t c) {
+                    out.front_sides[size_t(y) * SIDES_W + size_t(x < 0 ? x + BACK_MARGIN : x - SCREEN_W + BACK_MARGIN)] = c;
+                });
+        } else if (scene_now == 0x07) {   // the title (scene 0x07 also follows a game: told by the picture)
+            auto get = [&](int x, int y) { return out.back[size_t(y) * BACK_W + size_t(x + BACK_MARGIN)]; };
+            auto rgb = [](uint32_t c, int k) { return int((c >> (16 - 8 * k)) & 0xFF); };
+            uint32_t white = get(8, 80), flame = get(8, 30), check = get(8, 150);
+            bool picture = rgb(white, 0) > 240 && rgb(white, 1) > 240 && rgb(white, 2) > 240 &&
+                           rgb(flame, 2) > rgb(flame, 0) + 40 && rgb(check, 0) > 200 && rgb(check, 2) > 240;
+            if (picture && covers_screen(get))
+                flames_and_checks_wide(get, [&](int x, int y, uint32_t c) { out.back[size_t(y) * BACK_W + size_t(x + BACK_MARGIN)] = c; });
         }
         // How far each row of the back layers scrolled since the previous
         // 2D frame composed, for drawing them in between (renderer.set_back_shift)
