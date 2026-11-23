@@ -77,9 +77,15 @@ another course, `src/runtime/dome.cpp` makes PE see BOTE's dome:
    group's set-up; all PE's words kept aside and put back after.
 5. **The course's animated objects**: none for now (BOTE's need BOTE's code).
 
-6. **The course's textures**: BOTE's 25 texture entries sent through the
-   texture FIFO once the race is on, and **the stream's group mask** set to
-   BOTE's (group 0 never drawn).
+6. **The course's textures**: BOTE's 25 texture entries (texture page 0
+   whole, page 1 at 0,0) written into texture RAM at the dome's load, PE's
+   page 0 kept and put back at the name entry, the game's end or whenever
+   PE sends page 0 itself; and **the stream's group mask** set to BOTE's
+   (group 0 never drawn).
+
+8. **When**: from a player's load of BEGINNER (`0x737B9C` set: not the
+   attract's demo) to the name entry (scene byte `0x105005` = 0x19, checked
+   at each ROM read) or the game's end.
 
 7. **The dome's objects** (done 2026-11-23): BOTE's object code moved into
    PE's program by `tools/transplant.py` (run by `build.sh` when BOTE's ROM
@@ -87,14 +93,18 @@ another course, `src/runtime/dome.cpp` makes PE see BOTE's dome:
    in place of PE's, and PE's texture-animation table holds BOTE's.
 
 Where it stands (2026-11-23): the dome is drawn in PE's race with PE's car
-and HUD: scenery, roof, billboards, waterfalls, BOTE's course map. Missing:
-the rock behind and between the waterfalls and some roof pieces (DAYTONA2_TECH.md,
-item 7d). To do, in order:
+and HUD: scenery, roof, billboards, waterfalls, BOTE's course map; the
+results and name entry after it are PE's own. Missing (DAYTONA2_TECH.md
+7d): the rock behind and between the waterfalls, some roof pieces, and the
+fence above the outer wall away from the car. To do, in order:
 
-- the rock behind the waterfalls and the roof pieces: the dome's scenery
-  goes into PE's 13 world viewports with PE's fog, sun and far distance,
-  not BOTE's 16 (DAYTONA2_TECH.md 7d): find where each game sets up its
-  world viewports per course and give the dome BOTE's;
+- the fence: the object that builds the per-section wall pieces each frame
+  picks the fenceless piece beyond a short distance in PE (7d);
+- the rock behind the waterfalls: drawn by objects one dome node each, of
+  which PE draws only some (7d; perhaps the same cause as the fence); then
+  the viewports (PE's 13 against BOTE's 16, fog, sun, far distance);
+- the VIEW toggle's "on the course select" test (`0x73797A` is a frame
+  counter);
 - per-course visual values (`0xE31A4`, the light or fog) and anything else
   `course == 1` tests do for the outdoor course;
 - then the plan's checks: a whole race, other cars than the default, the

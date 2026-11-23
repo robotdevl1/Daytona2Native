@@ -1203,8 +1203,11 @@ What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
    load of BEGINNER (frame 582), where its textures are never sent and the
    later demo scenes ran with the overlay on: the attract was black and
    garbled with the setting on. dome.cpp now turns it on only at a player's
-   course load (the screen's step `0x73797A` is 1 in the attract, 8 at a
-   player's load); the attract shows PE's own course.
+   course load: `0x737B9C` is 1 while a game is in progress (from the entry
+   to the name entry; 0 in the attract), and at the game's end PE's node
+   trees, directory and textures go back (a first version tested
+   `0x73797A`, which is a frame counter: 7f); the attract shows PE's own
+   course.
 7f. *The textures' timing and the name entry* (2026-11-23, later). PE keeps
    its course textures in texture page 0 from the entry screens on (sent at
    about frame 1130) and sends nothing to page 0 at its course load (only two
@@ -1324,11 +1327,11 @@ GAME tab's BEGINNER COURSE (OUTDOOR / THE DOME, `settings.ini`
 `beginner_course`), and VIEW on the course select with BEGINNER
 highlighted, which flips it and shows a notice (checked with `--auto
 view@1500,...`: the log's `[dome] course select: BEGINNER DOME`, the notice
-on screen). The course select: the screen's step is the byte `0x73797A`
-(3 on the course select; 1 attract, 2 entry, 4 car select ... 11 race; a
-copy at `0x737B62`) and the highlighted course `0x500340` (1 BEGINNER, 2
-ADVANCED, 3 EXPERT), both found by comparing RAM dumps; the code reaches
-them through pointers.
+on screen). The course select: the highlighted course `0x500340` (1
+BEGINNER, 2 ADVANCED, 3 EXPERT), found by comparing RAM dumps. The toggle
+also tests `0x73797A == 3` for "on the course select", which is wrong
+(7f: a frame counter), so it works only at frames 1413-1669; the scene
+byte `0x105005` is 0x0D on every select, so another test is needed.
 
 ## Memory and code map
 
@@ -1367,7 +1370,10 @@ What is known of the program, for finding things again:
 | `0x72E068` | the node list's base by course (5328, 5514, 5916, 7833); `[0x105038]` the course's |
 | `0xCBFF8`, `0xCBFD4` | the stream's groups a section by course, a set-up value by group (BOTE `0xBA6C4`, `0xBA6A0`) |
 | `fn_00053804` | the stream's step: a section's groups to Real3D lists (BOTE `fn_000526C0`) |
-| `0x73797A`, `0x500340` | the screen's step (3 = course select), the course select's highlighted course |
+| `0x500340` | the course select's highlighted course (1 BEGINNER, 2 ADVANCED, 3 EXPERT) |
+| `0x73797A` | not a screen step: the top byte of a frame counter (+1 every 256 frames) |
+| `0x105005` | the game's scene: 01-05 attract, 0C-0D entry and selects, 0E-0F course load, 10-11 race, 16-17 RESULTS, 18-19 name entry (same address in BOTE) |
+| `0x737B9C` | 1 while a game is in progress (entry to name entry), 0 in the attract (BOTE `0x735114`) |
 | `0x110000` | the stream's output buffer (node addresses after `fn_0000F330`) |
 
 
@@ -1418,8 +1424,9 @@ At run time:
   `out/film` can be a link to a folder in memory (`/tmp`): 12 MB a frame.
   The 3D frame count is about twice the game frame's (the game closes each
   3D frame twice); `LW_FRAMELOG`'s `F` lines give both.
-- `LW_TEXLOG=1` prints each texture upload through the texture port
-  (`[tex]`: source, header, place and size, the game and 3D frames).
+- `LW_TEXLOG=1` prints each texture upload through the texture port and
+  (since 2026-11-23) each entry of the texture FIFO (`[tex] port` / `[tex]
+  fifo`: source, header, place, page and size, the game and 3D frames).
 - `LW_FRAMELOG=file`: a line per prepared game frame (`R`) with the
   builder's stages in ms (`nodes track screen pack pair smooth sync`), only
   while interpolating (not with `--shot`).
