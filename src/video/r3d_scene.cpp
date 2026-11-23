@@ -116,12 +116,13 @@ uint32_t R3DSceneBuilder::model_word(uint32_t addr) const {
     size_t at = vrom_mask_ ? (addr & vrom_mask_) : addr % vrom_words_;
     if (rom_map::g_on) rom_map::touch(rom_map::VROM, at * 4);
     uint32_t v;
-    memcpy(&v, vrom_ + at * 4, 4);
+    memcpy(&v, (dome_ && alt_pages_[at >> 10] ? alt_vrom_ : vrom_) + at * 4, 4);
     return v;
 }
 
 void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     rd_.reset(state);
+    dome_ = state.dome && alt_vrom_;
     out_ = &out;
     keys_.clear();
     instance_count_.clear();
@@ -1175,6 +1176,12 @@ void R3DSceneBuilder::node(uint32_t addr, const Mat& parent, Attribs a, int dept
         ~KeyScope() { key = saved; }
     } key_scope{node_key_, node_key_};
     node_key_ = r3d_mix_key(node_key_, addr);
+    last_node_ = addr;
+    struct PathScope {   // (LW_MODEL_LOG) the nodes from the viewport down
+        std::vector<uint32_t>& p;
+        ~PathScope() { p.pop_back(); }
+    } path_scope{path_};
+    path_.push_back(addr);
 
     if (w[0] & 0x04)
         color_table_ = ((w[3] >> 19) | ((w[7] >> 28) << 13) | ((w[8] >> 25) << 17)) & 0x0FFFFF;
@@ -1255,6 +1262,23 @@ void R3DSceneBuilder::node(uint32_t addr, const Mat& parent, Attribs a, int dept
 
 void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
     if (a.alpha <= 0) return;
+    {   // LW_MODEL_LOG=lo,hi (hex model addresses, debugging aid): each model in
+        // that range once, with the culling node that last led to it
+        static uint32_t lo = 1, hi = 0;
+        static bool init = [] {
+            if (const char* e = getenv("LW_MODEL_LOG")) sscanf(e, "%x,%x", &lo, &hi);
+            return true;
+        }();
+        (void)init;
+        static std::unordered_map<uint32_t, bool> seen;
+        uint32_t m24 = addr & 0xFFFFFF;
+        if (m24 >= lo && m24 < hi && !seen[m24]) {
+            seen[m24] = true;
+            printf("[model] %06X from node %06X path", m24, last_node_);
+            for (uint32_t n : path_) printf(" %06X", n);
+            printf("\n");
+        }
+    }
     // Rotation part used for normals; normals are divided by the model scale
     float inv_scale = a.model_scale != 0 ? 1.0f / a.model_scale : 1.0f;
     uint32_t end = (addr & 0xFFFFFF) < 0x100000 ? 0x100000 : 0x1000000;

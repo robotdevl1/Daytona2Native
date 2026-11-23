@@ -62,6 +62,7 @@ struct FrontendSettings {
     bool menu_music = true; // a tune of the music board in the menus (Daytona: stream 12, app.cpp)
     bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
     int news_seen = 0;             // the newest news.txt entry the player closed with LATER
+    bool dome = false;             // Daytona PE: BEGINNER is raced on Battle on the Edge's dome (runtime dome.h)
     std::string game;              // Daytona: the set last played (dayto2pe, daytona2), the one either program opens; "" none yet
 
     // save/settings.ini; missing keys keep their current value
@@ -142,6 +143,7 @@ public:
     // other game's EEPROM file exists: it has been run once)
     Dayto2Arcade arcade[2];
     bool arcade_ready[2] = {true, false};
+    bool dome_available = false;   // Power Edition with Battle on the Edge's ROM: BEGINNER COURSE is offered
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
     bool rt_available = false;   // the GPU can trace rays (RAY TRACING option)
     std::wstring gamepads;  // the pads connected, for the CONTROLS tab ("" = none)
@@ -187,7 +189,7 @@ private:
         OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
         // Daytona USA 2's operator settings
         OPT_D2_GAME, OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
-        OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
+        OPT_D2_DOME, OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
     };
     bool shown_for_game(Id id) const;   // the option belongs to the game on (Sega Rally 2's or Daytona's)
     struct Item {

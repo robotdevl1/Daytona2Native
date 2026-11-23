@@ -22,6 +22,13 @@ import struct
 # distances were already scaled by it). Times the window's width over 4:3,
 # the cars in a wide window's sides are kept
 _CULL_WIDE = "c.f[19].d = rs(c.f[19].d * rt_cull_wide());"
+# The dome in Power Edition (src/runtime/dome.h, docs/DOME_PLAN.md): at the
+# start of the course's load, fn_0001ACC4, before it reads the course number
+# (0x105FC4) and course 1's descriptor, the runtime turns the dome's page
+# overlay on or off and points the descriptor at Battle on the Edge's course
+# directory or back at Power Edition's (the scenery's stream, in the banked
+# CROM, is remapped by the runtime: dome.cpp, banked())
+_DOME = "rt_dome_course_load();"
 # ... and the polygon budget after that loop: while the cars' total cost (by
 # detail level) is over it, the farthest car drawn loses a level. The extra
 # cars kept in the sides would take detail from the others: the budget
@@ -40,7 +47,8 @@ GAMES = {
         runtime_code=lambda ram: protection(ram, "dayto2pe"),
         insn_hooks={0x427D0: _CULL_WIDE,    # (fmr f19, f1: in the car loop at 0x42740)
                     0x42A54: _BUDGET_WIDE,     # (li r20, 5000: the budget in the attract's race)
-                    0x42A70: _BUDGET_WIDE}),   # (lwzx r20: the budget from the table; also after the li)
+                    0x42A70: _BUDGET_WIDE,     # (lwzx r20: the budget from the table; also after the li)
+                    0x1ACC4: _DOME}),          # (addi r1: the first instruction of the course's load)          # (addi r1: the first instruction of the course's load)
     # The original (Battle on the Edge): the same boot ROM
     "daytona2": dict(
         title="Daytona USA 2 (Battle on the Edge)",

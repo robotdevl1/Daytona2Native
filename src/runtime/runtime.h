@@ -45,6 +45,10 @@ bool d2_in_race();
 // before the boot; saved when it has changed (the game thread, once a second)
 // and at the exit (the game thread parked). Not saved by scripted runs
 void backup_ram_load();
+// A block of the Real3D's memory (device addresses, 0x8C000000 ...) written
+// or read from outside the game (dome.cpp); writes reach the next 3D frame
+void r3d_copy_in(uint32_t a, const uint8_t* src, size_t n);
+void r3d_copy_out(uint32_t a, uint8_t* dst, size_t n);
 void backup_ram_save();
 // PLAY while the power-on screens go by unseen behind the menu: shown from here
 extern std::atomic<bool> g_boot_reveal;

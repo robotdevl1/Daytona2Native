@@ -37,6 +37,7 @@
 #include "options.h"
 #include "game_set.h"
 #include "../common/rom_map.h"
+#include "dome.h"
 #include "net_board.h"
 
 extern Options g_opt;   // app.cpp: command line and menu settings (DIFFICULTY)
@@ -265,17 +266,20 @@ const uint8_t* rom_ptr(uint32_t a) {
     if (a >= 0xFF800000) {
         size_t off = (a - 0xFF800000) % g_crom.size();
         if (rom_map::g_on) rom_map::touch(rom_map::CROM, off);
+        if (const uint8_t* d = dome::crom(off)) return d;   // the dome's pages while it is the course
         return &g_crom[off];
     }
     if (a >= 0xFF000000 && !g_banked.empty()) {
         uint32_t bank = (~*dev_ptr(0xF0100008)) & 0xF;
         size_t off = (bank_offset(bank) + (a - 0xFF000000)) % g_banked.size();
         if (rom_map::g_on) rom_map::touch(rom_map::BANKED, off);
+        if (const uint8_t* d = dome::banked(bank, a - 0xFF000000)) return d;
         return &g_banked[off];
     }
     if (a >= 0xC3000000 && a < 0xC3800000 && !g_banked.empty()) {
         size_t off = (bank_offset(g_c3_bank) + (a - 0xC3000000)) % g_banked.size();
         if (rom_map::g_on) rom_map::touch(rom_map::BANKED, off);
+        if (const uint8_t* d = dome::banked(g_c3_bank, a - 0xC3000000)) return d;
         return &g_banked[off];
     }
     return nullptr;
@@ -501,7 +505,9 @@ void texture_port_word(uint32_t w) {
         size_t start = src % words_total;
         if (rom_map::g_on)
             rom_map::touch(rom_map::VROM, start * 4, size_t(32u << ((header >> 14) & 7)) * (32u << ((header >> 17) & 7)) * 2);
-        const uint16_t* p = reinterpret_cast<const uint16_t*>(g_vrom.data() + start * 4);
+        const uint8_t* bytes = dome::vrom(start * 4);   // the dome's textures while it is the course
+        if (!bytes) bytes = g_vrom.data() + start * 4;
+        const uint16_t* p = reinterpret_cast<const uint16_t*>(bytes);
         g_texture_ram.upload_direct(header, p, (words_total - start) * 2);
     } else {
         // Polygon RAM source: copy the (at most 1 MB) rest of it
@@ -523,6 +529,7 @@ void r3d_flush() {
     auto state = std::make_shared<R3DFrameState>();
     state->flushed = state->time = qpc_seconds();
     state->vblank = g_frame;
+    state->dome = dome::g_active.load(std::memory_order_relaxed);   // the scene builder reads the dome's models
     // At real speed the frame is dated by its vblank: the game finishes its
     // frames a few ms after the vblank, by a varying amount, and that jitter
     // would make the interpolated motion uneven
@@ -920,6 +927,9 @@ static void note_range(uint32_t a, uint32_t n, bool write, uint8_t last) {
 // 32-bit word (Real3D DMA config bit 0x80), word by word in address order
 // as the per-word copy did, so overlapping RAM copies give the same result.
 void rt_dma_copy(uint32_t dst, uint32_t src, uint32_t n, bool swap) {
+    static const bool log = getenv("LW_DMA_LOG") != nullptr;   // (debugging aid) each block copy
+    if (log) printf("[dma] %08X <- %08X, %X bytes%s, frame %llu\n", dst, src, n, swap ? " (swapped)" : "",
+                    (unsigned long long)g_frame);
     if (swap) n &= ~3u;
     while (n) {
         uint32_t run = std::min(n, 0x10000 - (src & 0xFFFF));
@@ -1567,6 +1577,7 @@ void rt_event(Ctx& c) {
             ffb_frame();
             g_frame++;
             if (rom_map::g_on) rom_map::g_frame_now = g_frame;
+            dome::frame();
             g_frame_start = g_next_phase;
             tilegen_dump_frame(g_frame);
             {   // CPU time of the frame just finished, without the waits
@@ -1642,6 +1653,9 @@ void rt_event(Ctx& c) {
                         fwrite(g_ram, 1, RAM_SIZE, f);
                         fclose(f);
                     }
+                    // (since 2026-11-23) the Real3D memories with it, to out/real3d/
+                    // (the last closed 3D frame), when the run has a window
+                    if (getenv("SR2_RAM_DUMPS_R3D")) dump_video_memory();
                 }
             }
             // The picture is taken at the end of VBlank (what the screen shows):
@@ -1777,5 +1791,24 @@ void rt_stswi(Ctx& c, uint32_t ea, int rs, int nb) {
         wr8(ea++, uint8_t(c.r[r] >> (24 - i)));
         i = (i + 8) & 31;
         nb--;
+    }
+}
+
+// A block of the Real3D's memory written or read from outside the game
+// (the dome's culling nodes, dome.cpp), page by page as the game's own
+// writes are, so the next 3D frame takes it
+void r3d_copy_in(uint32_t a, const uint8_t* src, size_t n) {
+    for (size_t i = 0; i < n;) {
+        size_t run = std::min<size_t>(n - i, 0x10000 - ((a + i) & 0xFFFF));
+        memcpy(dev_ptr(uint32_t(a + i)), src + i, run);
+        g_r3d_dirty.insert(uint32_t(a + i) >> 16);
+        i += run;
+    }
+}
+void r3d_copy_out(uint32_t a, uint8_t* dst, size_t n) {
+    for (size_t i = 0; i < n;) {
+        size_t run = std::min<size_t>(n - i, 0x10000 - ((a + i) & 0xFFFF));
+        memcpy(dst + i, dev_ptr(uint32_t(a + i)), run);
+        i += run;
     }
 }

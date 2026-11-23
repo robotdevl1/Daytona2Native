@@ -45,8 +45,11 @@ sides of a wide window (2026-11-20; checked in captures of both games).
 
 Under way on the branch `bote-course-in-pe` (2026-11-23): Battle on the
 Edge's dome (its BEGINNER course, the only course PE lacks) inside Power
-Edition; research done, a plan written ([DOME_PLAN.md](DOME_PLAN.md)),
-nothing in the game changed yet.
+Edition ([DOME_PLAN.md](DOME_PLAN.md)). A proof of concept (`LW_DOME=1`)
+draws the dome's own nodes in PE's race, but PE's outdoor scenery is still
+drawn over it (The courses of the two games, the proof of concept). The
+GAME tab setting and the VIEW toggle on the course select work, hidden
+until the dome draws right; normal play is unchanged.
 
 Linked cabinets work (2026-11-22, `--link`; The network board): two copies
 of either game on one PC linked, the attract and the selects together and
@@ -1021,6 +1024,112 @@ both games (Testing, the courses) with the ROM page map (`LW_ROMMAP`,
 - The two games' sound programs and samples are different chips (romtool
   lists them); the music board is the same (The music board's streams).
 
+**The proof of concept (2026-11-23, `src/runtime/dome.cpp`, `LW_DOME=1`).**
+What it takes to draw BOTE's dome in PE's BEGINNER, found step by step
+(each picture compared with BOTE's own at frame 5000 of the race recipe):
+
+1. *The course's directory* (descriptor words 5-19 pointed at BOTE's
+   entry, `0xFF900040`, by a hook at the start of `fn_0001ACC4`;
+   `tools/games.py`, `_DOME`): the track's blocks come from BOTE (e0's
+   pointer read back as `0xFF91FD28`), but the scenery stays PE's, so the
+   scenery is not chosen there.
+2. *The scenery's stream*: the scenery is streamed from the banked CROM
+   as the car goes round, through a directory of one pointer per course at
+   the start of a bank, **bank 0 in BOTE, bank 5 in PE** (BOTE `FFFFFFFF
+   FF050FB2 FF090466 FF0DBBDA`, PE `FFFFFFFF FF050FA2 FF07A562 FF0ED364`;
+   `fn_00052C40` / BOTE `fn_0005266C` read it, entry by course, the pointer
+   into `0x105F88`). PE's bank 5 holds nothing else (the PE races read only
+   its stream there), so the runtime shows all of BOTE's bank 0 in PE's
+   bank 5 while the dome is on (`dome::banked`). The stream's pointers are
+   offsets in the window, so they hold. (A first try, forcing PE's entry to
+   0xFFFFFFFF so the directory's e2 stays, was wrong: PE then draws almost
+   nothing.)
+3. *The stream's format* is the same in both (`fn_00053804` / BOTE
+   `fn_000526C0`): per track section, G groups of [count][count signed
+   16-bit numbers], each number plus the course's base `[0x105038]` an
+   entry of the node list below, each group drawn as one Real3D list
+   (`fn_0000F330` / BOTE `fn_0000C668`). G by course from `0xCBFF8` (PE: 2,
+   2, 6, 6) / `0xBA6C4` (BOTE: 2, 6, 6, 6, 2): BEGINNER has 2 groups in PE,
+   6 in BOTE. A per-group set-up value from `0xCBFD4` (PE: 1, then all -1)
+   / `0xBA6A0` (BOTE: 1, -1, -1, -1, -1, 3, ...). PE's loop also calls
+   `fn_00053C00` and `fn_00053DC8` per group (CHALLENGE's changes of course).
+4. *The node list*: `fn_0000F330` turns a node number n into `list[n]`, a
+   culling RAM address, from the list at **`0x711278` in PE, `0x7203F0` in
+   BOTE** (big-endian words in RAM; other readers: PE `fn_0000F2FC`,
+   `fn_0000F3F4`, `fn_0000F574`, `fn_00013B40`, `fn_00013E38`; BOTE
+   `fn_0000C61C`, `C744`, `C8DC`, `10D64`, `11070`, `11138`). The base by
+   course is PE's RAM table `0x72E068` (5328, 5514, 5916, 7833: CHALLENGE,
+   BEGINNER, ADVANCED, EXPERT); BOTE's BEGINNER base is 5080. PE's list
+   holds every course (12535 entries, loaded at boot: 0-5327 its resident
+   part, then each course's); BOTE's only the loaded course (5897).
+5. *The node trees*: the Real3D draws the scenery from node trees in its
+   culling RAM. PE copies all of them at boot (frames 146-153: culling words
+   `0x30000`-`0x7ACD8` from banked `FF40AB28`, `0x80000`-`0xF2316` from
+   `FF580338`..., bank 5). BOTE copies its resident part at boot and the
+   course's at the course's load, each a list part followed by its block,
+   all in banked bank 0 (the list's words little-endian, each part's last
+   flagged `0x02000000`; the blocks byte for byte, found with `LW_DMA_LOG`
+   and checked against BOTE's culling RAM, 4096 of 4096 words):
+
+   | list entries | from | culling words | from | when |
+   |---|---|---|---|---|
+   | 0-4596 | `0x400230` | `0x80000`-`0xB7D5E` | `0x409468` | boot (frame 144) |
+   | 4597-5079 | `0x4E8C00` | `0xB7D5E`-`0xC2352` | `0x4E9DA8` | course load (3089) |
+   | 5080-5896 | `0x607D40` | `0xC8000`-`0xD09A8` | `0x608A0C` | course load |
+
+   Both boots also copy into culling hi from the same bank's header:
+   `0x8E000400` (0x140 bytes), `0x8E001400` (the resident part of the
+   list again: BOTE 0x47D4 bytes, PE 0x5340), `0x8E008000` (0x30). BOTE's
+   boot copies its fixed CROM's first 0xFC840 bytes to polygon RAM
+   (`0x98000000`, each word's bytes reversed: the DMA's swap).
+   In PE's BEGINNER race no model is drawn from nodes beyond culling word
+   0x9FFFF (nodes `0x30000`-`0x9579E`), and BOTE's dome nodes
+   (`0xC81FE`-`0xD099E`) link only to nodes in their own block.
+6. *Where the PoC stands*: with BOTE's three blocks in culling
+   `0x80000`-`0xD09A8`, BOTE's list in PE's list from entry 5328 (PE's
+   resident part kept), course 1's base 5328 + 5080, 6 groups, group 5's
+   set-up 3, and no course objects, the stream's output (RAM `0x110000`)
+   is BOTE's dome nodes only and they are drawn (2670 models), but **PE's
+   own BEGINNER scenery is still drawn too**, with BOTE's textures over it
+   (garbled): models from PE list entries 4300-4599 (its resident part),
+   reached through object tasks (`fn_000A6438` -> `fn_0000F574` with node
+   numbers 4404, 4408..., `fn_000A6400` -> `fn_0000F2FC` with 4530; the
+   object's `+0x14`) and culling-hi nodes the CPU builds each frame
+   (`0x801130`...). So some of the course data hands out **absolute** node
+   numbers: BOTE's would mean BOTE's resident part (entries 0-4596, which
+   holds dome scenery as well as what every course shares), PE's mean
+   PE's. The next step is to see where those objects come from (they stay
+   with the course objects off) and to settle the node numbers: BOTE's list
+   at its own numbers with PE's entries kept where PE's shared objects (its
+   cars, the HUD's 3D parts) need them, if the two sets do not overlap (a
+   first count was spoiled by a scripted run that raced the wrong course).
+   Tried and left as experiments: BOTE's culling-hi words (`LW_DOME_HI=1`)
+   and polygon RAM (`LW_DOME_POLY=1`), and BOTE's list over PE's entries
+   0-5896 (PE's HUD dial, map and car then vanish: its shared objects are
+   in that part).
+7. *The course's animated objects* (descriptor word 4, `0x105FC0`,
+   `fn_000546B0`: records of 0x20 bytes, -1 the end, -2 "include the list
+   at `0xEEC58`" then -3 back): PE's BEGINNER has one (function `0x56EDC`,
+   data `0xF0AD8`) and the shared list; BOTE's dome has 14 or more
+   (functions `0x55CB0`, `0x52DA0`, `0x54AC8` x5, `0x56068` x7...; data in
+   BOTE's program, `0xBFAE2`...). They run BOTE's code, which PE does not
+   have at those addresses: PE's functions for the same kinds of object
+   would have to be found (the programs are near-identical, moved).
+8. Also per course and visual: `fn_0008F5E4` loads 8 floats by course from
+   `0xE31A4` (PE; the light or fog) into `fn_0000E34C`.
+
+The setting and the toggle (`dome::g_wanted`) are in place but offered
+only with `LW_DOME=1` or `LW_DOME_TEST=1` until the dome draws right: the
+GAME tab's BEGINNER COURSE (OUTDOOR / THE DOME, `settings.ini`
+`beginner_course`), and VIEW on the course select with BEGINNER
+highlighted, which flips it and shows a notice (checked with `--auto
+view@1500,...`: the log's `[dome] course select: BEGINNER DOME`, the notice
+on screen). The course select: the screen's step is the byte `0x73797A`
+(3 on the course select; 1 attract, 2 entry, 4 car select ... 11 race; a
+copy at `0x737B62`) and the highlighted course `0x500340` (1 BEGINNER, 2
+ADVANCED, 3 EXPERT), both found by comparing RAM dumps; the code reaches
+them through pointers.
+
 ## Memory and code map
 
 What is known of the program, for finding things again:
@@ -1053,6 +1162,13 @@ What is known of the program, for finding things again:
 | `0xFF800000` | the fixed CROM's course directory, 16 pointers per course (BOTE `0xFF900000`) |
 | `0x105FB4`, `0x105FB0` | the course's segment count and segment list; a car's segment is its `+0x112` |
 | `0x105FAC`, `0x105F88`, `0x105FC0`, `0x105FBC`, `0x105FB8` | other blocks and tables of the course (The courses of the two games) |
+| `0x105F88` | the scenery stream's sections (from banked bank 5's course directory, `fn_00052C40`) |
+| `0x711278` | the node list: node number -> culling address (`fn_0000F330`); BOTE `0x7203F0` |
+| `0x72E068` | the node list's base by course (5328, 5514, 5916, 7833); `[0x105038]` the course's |
+| `0xCBFF8`, `0xCBFD4` | the stream's groups a section by course, a set-up value by group (BOTE `0xBA6C4`, `0xBA6A0`) |
+| `fn_00053804` | the stream's step: a section's groups to Real3D lists (BOTE `fn_000526C0`) |
+| `0x73797A`, `0x500340` | the screen's step (3 = course select), the course select's highlighted course |
+| `0x110000` | the stream's output buffer (node addresses after `fn_0000F330`) |
 
 
 ## Debugging aids
@@ -1135,6 +1251,23 @@ At run time:
   reads of the CROM windows (`rom_ptr`), the texture port's uploads and the
   scene builder's model reads. `LW_ROMMAP_FROM=N`: only reads from frame N
   on (the boot's tests read most of the VROM). Costs nothing when unset.
+- `LW_MODEL_LOG=lo,hi` (hex model addresses, 24-bit): each model in that
+  range drawn once, with the culling node that led to it and the path of
+  nodes from the viewport down (`[model] ... path ...`; the scene builder;
+  nodes reached through a pointer list are not in the path).
+- `LW_DMA_LOG=1`: every block copy (Real3D DMA, the SCSI's memory move)
+  with its destination, source, length, swap and frame (`[dma]`): how the
+  culling and polygon RAMs are filled.
+- `SR2_RAM_DUMPS_R3D=1` with `SR2_RAM_DUMPS`: also the Real3D memories
+  (`out/real3d/culling_lo.bin`, `culling_hi.bin`, `polygon.bin`, the last
+  closed 3D frame; culling words little-endian) on those frames; needs a
+  window.
+- The dome (`src/runtime/dome.cpp`): `LW_DOME=1` the dome on for BEGINNER,
+  `LW_DOME_TEST=1` the setting and the toggle offered; `LW_DOME_HI=1`,
+  `LW_DOME_POLY=1` experiments (BOTE's culling-hi words, its polygon RAM).
+  Not in `--headless` runs (loaded with the window's set-up).
+- `tools/dome_pages.py`: `res/dome/pages.txt`, the pages of BOTE's ROMs
+  served while the dome is on, from `LW_ROMMAP` runs (its docstring).
 - `tools/rommap.py ranges MAP [rom]` and `only A B [C...]`: an `LW_ROMMAP`
   file as merged ranges, and the pages one run read that others did not.
 - `tools/disasm_refs.py SET ADDR...`: the instructions of the translated
@@ -1343,9 +1476,13 @@ At run time:
 - **The dome in Power Edition** (branch `bote-course-in-pe`, begun
   2026-11-23): Battle on the Edge's BEGINNER course in Daytona2PE, so that
   Daytona2BOTE can go. The plan and its phases: [DOME_PLAN.md](DOME_PLAN.md);
-  the findings: The courses of the two games. Next step: Phase 0's page
-  sets over whole laps and the blocks e0-e13 identified, then Phase 1, the
-  proof of concept (`LW_DOME=1`: the dome's pages overlaid on BEGINNER).
+  the findings: The courses of the two games. Next step (Phase 1, item 6
+  of the proof of concept): where the objects that draw PE's list entries
+  4300-4599 come from, and the node numbers settled (BOTE's list at its own
+  numbers where PE's shared objects do not need theirs); then the dome's
+  animated objects (PE's functions for BOTE's object kinds), the per-course
+  light (`0xE31A4`), the notice's look (it borrows the achievement toast:
+  "ACHIEVEMENT UNLOCKED", and queues), and the setting offered.
   Background (2026-11-19): BOTE has the same boards and chip map (CROM 4x2
   MB, VROM 16x4 MB, the same DSB and drive programs), but its banked CROM is
   8 chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit

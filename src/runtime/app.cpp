@@ -35,6 +35,7 @@
 
 #include "gamepad.h"
 #include "../common/rom_map.h"
+#include "dome.h"
 #include "inputs.h"
 #include "options.h"
 #include "net_board.h"
@@ -655,6 +656,14 @@ int main(int argc, char** argv) {
     if (!g_opt.replay.empty() && getenv("LW_2D_CAPTURE")) capture_2d = true;
     bool f12_was_down = false, f9_was_down = false;
     builder.set_vrom(g_vrom.data(), g_vrom.size());
+    // Power Edition: Battle on the Edge's dome as BEGINNER's other scenery
+    // (dome.h), when its ROM (data/daytona2/) is there. The setting: the GAME
+    // tab's BEGINNER COURSE (settings.ini), LW_DOME=1 over it, VIEW on the
+    // course select
+    if (this_game() == 0 && dome::load()) {
+        builder.set_vrom_alt(dome::vrom_data(), dome::vrom_size(), dome::vrom_pages());
+        if (!getenv("LW_DOME")) dome::g_wanted = ini.dome;
+    }
     // The 2D layers of one vblank as the renderer takes them (compose_2d below)
     // Daytona's race HUD bands (compose_2d): the columns searched for the
     // left and right splits, the one preferred, and each band's rows (the
@@ -780,6 +789,8 @@ int main(int argc, char** argv) {
         settings_from_options(s, g_opt);   // ...with the command-line options over it
         g_settings_file = ini;
         g_settings_launch = s;
+        frontend.dome_available = dome::available();
+        s.dome = dome::g_wanted;
         frontend.aa_at_launch = s.aa;
         frontend.rt_available = renderer.ray_tracing_available();
         if (s.fullscreen && !presenter.fullscreen()) presenter.toggle_fullscreen();
@@ -1210,6 +1221,16 @@ int main(int argc, char** argv) {
             if (wrc.right > 0 && wrc.bottom > 0)
                 g_wide_view = compute_layout(float(wrc.right), float(wrc.bottom), g_opt.max_aspect).view_w / SCREEN_W;
         }
+        if (int notice = dome::g_notice.exchange(0)) {   // the course select's BEGINNER: which scenery
+            if (toast_shown)
+                toast.push(notice == 1 ? L"BEGINNER: THE DOME" : L"BEGINNER: OUTDOOR",
+                           notice == 1 ? L"Battle on the Edge's indoor speedway.  VIEW: the outdoor one"
+                                       : L"Power Edition's speedway.  VIEW: Battle on the Edge's dome");
+            if (g_opt.menu && frontend.settings.dome != dome::g_wanted) {   // VIEW changed it: kept for next time
+                frontend.settings.dome = dome::g_wanted;
+                save_settings(frontend.settings);
+            }
+        }
         if (toast_shown) {
             for (int i : stats_take_new_achievements())
                 toast.push(achievement_table()[size_t(i)].name, achievement_table()[size_t(i)].text);
@@ -1290,6 +1311,7 @@ int main(int argc, char** argv) {
                     renderer.set_picture(s.saturation / 100.0f, s.gamma / 100.0f);
                     g_pad_rumble = s.vibration;
                     g_trigger_share = s.trigger_rumble / 100.0f;
+                    if (dome::available()) dome::g_wanted = s.dome;   // (from the next course's load)
                     save_settings(s);
                     break;
                 default: break;

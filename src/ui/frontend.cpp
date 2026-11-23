@@ -226,6 +226,7 @@ void FrontendSettings::load(const char* path) {
         else if (k == "trigger_rumble") trigger_rumble = std::clamp(atoi(value) / 10 * 10, 0, 100);
         else if (k == "splash_screens") splash = on;
         else if (k == "menu_music") menu_music = on;
+        else if (k == "beginner_course") dome = v == "dome";
         else if (k == "check_updates") check_updates = on;
         else if (k == "news_seen") news_seen = std::max(0, atoi(value));
         else if (k == "game") game = v;
@@ -251,6 +252,7 @@ std::string FrontendSettings::text() const {
     out += buf;
     snprintf(buf, sizeof(buf), "check_updates = %d\nnews_seen = %d\nrt_reflections = %d\nglobal_illumination = %s\ndust = %s\ndifficulty = %s\nhd_liveries = %d\ntrigger_rumble = %d\n", check_updates, news_seen, reflections, gi == 2 ? "high" : gi ? "low" : "off", dust ? "enhanced" : "original", DIFFICULTY_KEYS[std::clamp(difficulty, 0, 4)], hd_liveries, trigger_rumble);
     out += buf;
+    out += std::string("beginner_course = ") + (dome ? "dome" : "outdoor") + "\n";
     if (!game.empty()) out += "game = " + game + "\n";
     return out;
 }
@@ -412,7 +414,7 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_DIFFICULTY, GAME_TAB, L"ARCADE"},
     {OPT_D2_GAME, GAME_TAB, L"SETTINGS FOR"},
     {OPT_D2_DIFFICULTY, GAME_TAB, L"RACE"}, {OPT_D2_MODE, GAME_TAB}, {OPT_D2_LAPS_BEGINNER, GAME_TAB},
-    {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB},
+    {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB}, {OPT_D2_DOME, GAME_TAB},
     {OPT_D2_COUNTRY, GAME_TAB, L"LANGUAGE AND VOICE"}, {OPT_D2_VOCAL, GAME_TAB}, {OPT_D2_ADVERTISE, GAME_TAB},
     {OPT_D2_FREE_PLAY, GAME_TAB, L"CABINET"}, {OPT_D2_MOTOR, GAME_TAB},
 };
@@ -657,6 +659,14 @@ std::vector<Frontend::Item> Frontend::items() const {
                            std::wstring(L"Laps of the advanced course, 4 to 12") + (sprint ? L"" : sprint_only), sprint});
             all.push_back({OPT_D2_LAPS_EXPERT, L"EXPERT LAPS", laps(a.laps[2]),
                            std::wstring(L"Laps of the expert course, 2 to 8") + (sprint ? L"" : sprint_only), sprint});
+            // Not an operator setting (settings.ini): which scenery BEGINNER is
+            // raced in, Power Edition only, when Battle on the Edge's ROM is there
+            if (game_choice == 0 && dome_available)
+                all.push_back({OPT_D2_DOME, L"BEGINNER COURSE", settings.dome ? L"THE DOME" : L"OUTDOOR",
+                               settings.dome ? L"Battle on the Edge's indoor speedway (the same track).  "
+                                               L"VIEW on the course select switches it too"
+                                             : L"Power Edition's outdoor speedway.  THE DOME: Battle on the Edge's, "
+                                               L"the same track indoors (VIEW on the course select switches it too)"});
             all.push_back({OPT_D2_COUNTRY, L"COUNTRY", D2_COUNTRIES[std::clamp(a.country, 0, 5)],
                            L"The arcade's country: JAPAN has Japanese text on the selects, the others English"});
             all.push_back({OPT_D2_VOCAL, L"VOCAL", a.vocal ? L"MITSUYOSHI" : L"DENNIS", L"Who sings the songs"});
@@ -879,6 +889,7 @@ void Frontend::activate(const Item& it, int dir) {
     }
     case OPT_D2_COUNTRY: a.country = 1 + ((std::clamp(a.country, 1, 5) - 1 + dir + 5) % 5); push(Action::ArcadeChanged); break;
     case OPT_D2_VOCAL: a.vocal ^= 1; push(Action::ArcadeChanged); break;
+    case OPT_D2_DOME: settings.dome = !settings.dome; push(Action::SettingsChanged); break;
     case OPT_D2_ADVERTISE: a.advertise ^= 1; push(Action::ArcadeChanged); break;
     case OPT_D2_FREE_PLAY:   // off: 1 coin 1 credit
         a.coin = a.coin == Dayto2Arcade::FREE_PLAY ? 1 : Dayto2Arcade::FREE_PLAY;

@@ -226,6 +226,7 @@ add_executable(Daytona2 WIN32
     src/runtime/crypt5881.cpp
     src/runtime/drive_board.cpp
     src/runtime/net_board.cpp
+    src/runtime/dome.cpp
     third_party/z80/z80.c
     src/runtime/inputs.cpp
     src/runtime/gamepad.cpp

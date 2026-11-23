@@ -29,6 +29,7 @@ struct R3DFrameState {
     // spaced for the interpolation), `flushed` when the game finished it
     double time = 0, flushed = 0;
     uint64_t vblank = 0;   // the game's frame counter when it was finished
+    bool dome = false;     // the dome's overlay was on (runtime dome.h): its VROM pages are Battle on the Edge's
 };
 
 // The culling and polygon RAM of one FrameState as flat page tables, for the

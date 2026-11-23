@@ -104,6 +104,12 @@ struct R3DScene {
 
 class R3DSceneBuilder {
 public:
+    // Battle on the Edge's VROM and which of its 4 KB pages replace this one's
+    // in frames that say so (R3DFrameState::dome: the dome in Power Edition)
+    void set_vrom_alt(const uint8_t* data, size_t size, const uint8_t* pages) {
+        alt_vrom_ = size == vrom_words_ * 4 ? data : nullptr;
+        alt_pages_ = pages;
+    }
     void set_vrom(const uint8_t* data, size_t size) {
         vrom_ = data;
         vrom_words_ = size / 4;
@@ -177,6 +183,11 @@ private:
     R3DStateReader rd_;   // the frame being built
     const uint8_t* vrom_ = nullptr;
     size_t vrom_words_ = 0, vrom_mask_ = 0;
+    const uint8_t* alt_vrom_ = nullptr;
+    const uint8_t* alt_pages_ = nullptr;
+    bool dome_ = false;
+    uint32_t last_node_ = 0;   // (LW_MODEL_LOG)
+    std::vector<uint32_t> path_;   // (LW_MODEL_LOG)   // this frame reads the dome's pages from alt_vrom_
     R3DScene* out_ = nullptr;
     std::vector<R3DVertex> opaque_, trans_, backs_;
     uint32_t matrix_base_ = 0, lod_base_ = 0;

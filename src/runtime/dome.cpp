@@ -1,0 +1,274 @@
+#include "dome.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include "ppc_rt.h"
+#include "runtime.h"
+#include "inputs.h"
+
+namespace dome {
+
+std::atomic<bool> g_wanted{false}, g_active{false};
+std::atomic<int> g_notice{0};
+
+namespace {
+
+// One of BOTE's ROMs: mapped read-only (only the pages served are ever read
+// from it), and which of its 4 KB pages the overlay serves
+struct Rom {
+    const uint8_t* data = nullptr;
+    size_t size = 0;
+    std::vector<uint8_t> pages;
+#ifdef _WIN32
+    std::vector<uint8_t> copy;
+#endif
+    bool open(const std::string& path) {
+#ifdef _WIN32
+        FILE* f = fopen(path.c_str(), "rb");
+        if (!f) return false;
+        fseek(f, 0, SEEK_END);
+        copy.resize(size_t(ftell(f)));
+        fseek(f, 0, SEEK_SET);
+        bool ok = fread(copy.data(), 1, copy.size(), f) == copy.size();
+        fclose(f);
+        if (!ok) return false;
+        data = copy.data(), size = copy.size();
+#else
+        int fd = ::open(path.c_str(), O_RDONLY);
+        if (fd < 0) return false;
+        struct stat st;
+        if (fstat(fd, &st) != 0 || st.st_size <= 0) { close(fd); return false; }
+        void* p = mmap(nullptr, size_t(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
+        close(fd);
+        if (p == MAP_FAILED) return false;
+        data = static_cast<const uint8_t*>(p), size = size_t(st.st_size);
+#endif
+        pages.assign((size + 0xFFF) >> 12, 0);
+        return true;
+    }
+    const uint8_t* at(size_t off) const {
+        size_t p = off >> 12;
+        return p < pages.size() && pages[p] ? data + off : nullptr;
+    }
+};
+
+Rom g_crom, g_banked, g_vrom;
+bool g_loaded = false;
+
+// Course 1's descriptor in PE's program (fn_0001ACC4: 0x80 bytes per course
+// from 0xDA11C); its words 5-19 point at the course's 15 directory entries
+constexpr uint32_t kDescriptor = 0xDA11C + 0x80 * 1;
+constexpr uint32_t kPeDirectory = 0xFF800040;     // PE's entry for course 1 (CROM offset 0x40)
+constexpr uint32_t kBoteDirectory = 0xFF900040;   // BOTE's (CROM offset 0x100040)
+
+// The course select (found by comparing RAM dumps, tech doc): the screen's
+// step (3 on the course select) and the highlighted course (1 BEGINNER)
+constexpr uint32_t kScreen = 0x73797A, kCursor = 0x500340;
+
+// The dome's node tree. The Real3D draws the scenery from node trees in its
+// culling RAM, and a list in RAM turns node numbers into culling addresses
+// (fn_0000F330: list[n]; at 0x711278 in PE, 0x7203F0 in BOTE). Each course's
+// scenery stream (bank 5 in PE, bank 0 in BOTE) gives, for each section of
+// the track, groups of node numbers relative to the course's base
+// [0x105038], from a table by course (PE's RAM 0x72E068). PE loads every
+// course's nodes and list at boot: its common part (cars and other shared
+// models) is list entries 0-5327, then each course's (BEGINNER's base 5514).
+// BOTE loads its common part at boot and the course's at its load: three
+// parts, each a list part followed by a block of culling words, all in its
+// banked CROM bank 0 (the list's words little-endian, the last flagged
+// 0x02000000; the blocks byte for byte), BEGINNER's base 5080.
+struct TreePart { size_t list_from; uint32_t entries; size_t block_from; uint32_t cull_at, cull_words; };
+constexpr TreePart kTree[] = {
+    {0x400230, 4597, 0x409468, 0x80000, 0xB7D5E - 0x80000},   // (BOTE's common part, at its boot)
+    {0x4E8C00, 483, 0x4E9DA8, 0xB7D5E, 0x29F70 / 4},          // (the course's, at its load)
+    {0x607D40, 817, 0x608A0C, 0xC8000, 0x226A0 / 4},
+};
+constexpr uint32_t kBoteBase = 5080;
+// While the dome is on, BOTE's whole list stands in PE's list from entry
+// 5328 (PE's per-course sections, not drawn in a dome race; its common part
+// stays) and its blocks in culling words 0x80000-0xD09A8 (PE's other
+// courses' and BEGINNER's own nodes: PE draws nothing else from there), with
+// course 1's base, its number of groups (PE's table at 0xCBFF8: 2, BOTE's 6)
+// and BOTE's sixth group's set-up (0xCBFD4[5]: 3, as BOTE's 0xBA6A0) set to
+// BOTE's. PE's own words are kept aside and put back after
+constexpr uint32_t kPeList = 0x711278, kListAt = 5328;
+constexpr uint32_t kListEntries = 4597 + 483 + 817;
+constexpr uint32_t kCullFrom = 0x80000, kCullTo = 0xD09A8;
+struct Word { uint32_t addr, dome; };
+constexpr Word kWords[] = {
+    {0x72E068 + 4 * 1, kListAt + kBoteBase},   // course 1's base in the list
+    {0xCBFF8 + 4 * 1, 6},                      // course 1's groups a section
+    {0xCBFD4 + 4 * 5, 3},                      // the sixth group's set-up
+    // The course's animated objects (descriptor word 4, fn_000546B0: records
+    // of 0x20 bytes with a function and data in the program). BOTE's dome
+    // objects run BOTE's code, which PE does not have: for now none (PE's
+    // own list's end record, 0xEA4A0)
+    {kDescriptor + 4 * 4, 0xEA4A0},
+};
+std::vector<uint8_t> g_cull_saved;
+std::vector<uint32_t> g_list_saved;
+uint32_t g_words_saved[std::size(kWords)];
+// Experiments (not needed so far): BOTE's culling-hi words from its boot
+// (LW_DOME_HI=1) and its polygon RAM (LW_DOME_POLY=1: its fixed CROM's first
+// 0xFC840 bytes, each word reversed, as its boot's DMA copies them)
+struct HiBlock { uint32_t at; size_t from, bytes; };
+constexpr HiBlock kHi[] = {{0x8E000400, 0x4000E8, 0x140}, {0x8E001400, 0x400230, 0x5340}, {0x8E008000, 0x404A0C, 0x30}};
+std::vector<uint8_t> g_hi_saved[3];
+constexpr size_t kPolyBytes = 0xFC840;
+std::vector<uint8_t> g_poly_saved;
+
+void tree_in() {
+    const uint32_t at = 0x8C000000 + kCullFrom * 4;
+    const size_t bytes = size_t(kCullTo - kCullFrom) * 4;
+    g_cull_saved.resize(bytes);
+    r3d_copy_out(at, g_cull_saved.data(), bytes);
+    g_list_saved.resize(kListEntries);
+    for (uint32_t i = 0; i < kListEntries; i++) g_list_saved[i] = rd32(kPeList + 4 * (kListAt + i));
+    for (size_t k = 0; k < std::size(kWords); k++) g_words_saved[k] = rd32(kWords[k].addr), wr32(kWords[k].addr, kWords[k].dome);
+    if (getenv("LW_DOME_HI"))
+        for (int k = 0; k < 3; k++) {
+            g_hi_saved[k].resize(kHi[k].bytes);
+            r3d_copy_out(kHi[k].at, g_hi_saved[k].data(), kHi[k].bytes);
+            r3d_copy_in(kHi[k].at, g_banked.data + kHi[k].from, kHi[k].bytes);
+        }
+    if (getenv("LW_DOME_POLY")) {
+        g_poly_saved.resize(kPolyBytes);
+        r3d_copy_out(0x98000000, g_poly_saved.data(), kPolyBytes);
+        std::vector<uint8_t> swapped(kPolyBytes);
+        for (size_t i = 0; i < kPolyBytes; i += 4)
+            for (int b = 0; b < 4; b++) swapped[i + b] = g_crom.data[i + 3 - b];
+        r3d_copy_in(0x98000000, swapped.data(), kPolyBytes);
+    }
+    uint32_t entry = kListAt;
+    for (const TreePart& t : kTree) {
+        r3d_copy_in(0x8C000000 + t.cull_at * 4, g_banked.data + t.block_from, size_t(t.cull_words) * 4);
+        for (uint32_t i = 0; i < t.entries; i++) {
+            const uint8_t* w = g_banked.data + t.list_from + 4 * i;
+            uint32_t v = uint32_t(w[0]) | uint32_t(w[1]) << 8 | uint32_t(w[2]) << 16 | uint32_t(w[3]) << 24;
+            wr32(kPeList + 4 * entry++, v & 0xFFFFFF);
+        }
+    }
+}
+
+void tree_out() {
+    if (g_cull_saved.empty()) return;
+    r3d_copy_in(0x8C000000 + kCullFrom * 4, g_cull_saved.data(), g_cull_saved.size());
+    for (uint32_t i = 0; i < g_list_saved.size(); i++) wr32(kPeList + 4 * (kListAt + i), g_list_saved[i]);
+    for (size_t k = 0; k < std::size(kWords); k++) wr32(kWords[k].addr, g_words_saved[k]);
+    for (int k = 0; k < 3; k++)
+        if (!g_hi_saved[k].empty()) r3d_copy_in(kHi[k].at, g_hi_saved[k].data(), g_hi_saved[k].size()), g_hi_saved[k].clear();
+    if (!g_poly_saved.empty()) r3d_copy_in(0x98000000, g_poly_saved.data(), g_poly_saved.size()), g_poly_saved.clear();
+}
+
+}  // namespace
+
+bool load() {
+    // Not offered yet (the proof of concept draws the dome wrongly, docs/DOME_PLAN.md):
+    // LW_DOME=1 (the dome on) or LW_DOME_TEST=1 (the setting and the toggle) to try it
+    if (!getenv("LW_DOME") && !getenv("LW_DOME_TEST")) return false;
+    // data/dayto2pe -> data/daytona2
+    std::string dir = g_data_dir;
+    while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
+    size_t slash = dir.find_last_of("/\\");
+    std::string bote = (slash == std::string::npos ? std::string() : dir.substr(0, slash + 1)) + "daytona2/";
+    FILE* list = fopen("res/dome/pages.txt", "r");
+    if (!list) {
+        printf("[dome] res/dome/pages.txt not found: no dome\n");
+        return false;
+    }
+    if (!g_crom.open(bote + "crom.bin") || !g_banked.open(bote + "banked_crom.bin") || !g_vrom.open(bote + "vrom.bin")) {
+        printf("[dome] Battle on the Edge's ROM not in %s (./build.sh with roms/daytona2.zip): no dome\n", bote.c_str());
+        fclose(list);
+        return false;
+    }
+    char line[128];
+    size_t counts[3] = {};
+    while (fgets(line, sizeof line, list)) {
+        char rom[16];
+        unsigned long off;
+        if (line[0] == '#' || sscanf(line, "%15s %lx", rom, &off) != 2) continue;
+        int r = !strcmp(rom, "crom") ? 0 : !strcmp(rom, "banked") ? 1 : !strcmp(rom, "vrom") ? 2 : -1;
+        Rom* roms[3] = {&g_crom, &g_banked, &g_vrom};
+        if (r < 0 || (off >> 12) >= roms[r]->pages.size()) continue;
+        roms[r]->pages[off >> 12] = 1;
+        counts[r]++;
+    }
+    fclose(list);
+    g_loaded = true;
+    printf("[dome] Battle on the Edge's dome: %zu KB of CROM, %zu KB of banked CROM, %zu KB of VROM\n",
+           counts[0] * 4, counts[1] * 4, counts[2] * 4);
+    if (const char* e = getenv("LW_DOME")) g_wanted = atoi(e) != 0;
+    return true;
+}
+
+bool available() { return g_loaded; }
+
+const uint8_t* crom(size_t offset) {
+    return g_active.load(std::memory_order_relaxed) && offset < 0x600000 ? g_crom.at(offset) : nullptr;
+}
+
+const uint8_t* banked(uint32_t bank, uint32_t off) {
+    if (!g_active.load(std::memory_order_relaxed)) return nullptr;
+    // The course's scenery is streamed from the banked CROM as the car goes
+    // round, through a directory of one pointer per course at the start of a
+    // bank: bank 0 in BOTE, bank 5 in PE (program bank 5, fn_00052C40),
+    // which holds nothing else. So PE's bank 5 shows all of BOTE's bank 0
+    // (its pointers are offsets in the window, whatever the bank)
+    if (bank == 5) return g_banked.data + off;
+    // Elsewhere, BOTE's file is laid out as the board decodes it: bank b at b * 8 MB
+    return g_banked.at(size_t(bank) * 0x800000 + off);
+}
+
+const uint8_t* vrom(size_t offset) { return g_active.load(std::memory_order_relaxed) ? g_vrom.at(offset) : nullptr; }
+
+const uint8_t* vrom_data() { return g_loaded ? g_vrom.data : nullptr; }
+const uint8_t* vrom_pages() { return g_loaded ? g_vrom.pages.data() : nullptr; }
+size_t vrom_size() { return g_loaded ? g_vrom.size : 0; }
+
+void course_load() {
+    uint8_t course = rd8(0x105FC4);
+    bool on = g_loaded && g_wanted && course == 1;
+    if (on != g_active) printf("[dome] %s at frame %llu\n", on ? "on" : "off", (unsigned long long)g_video_frame);
+    if (on && !g_active) tree_in();   // the dome's node tree in, PE's kept
+    else if (!on && g_active) tree_out();
+    g_active = on;
+    if (!g_loaded) return;
+    for (uint32_t i = 0; i < 15; i++) wr32(kDescriptor + 4 * (5 + i), (on ? kBoteDirectory : kPeDirectory) + 4 * i);
+}
+
+void frame() {
+    if (!g_loaded) return;
+    static bool view_was = false;
+    static uint8_t cursor_was = 0xFF;
+    bool view = g_inputs.view;
+    bool on_select = rd8(kScreen) == 3;
+    uint8_t cursor = on_select ? rd8(kCursor) : 0xFF;
+    if (on_select && cursor == 1) {
+        if (view && !view_was) {
+            g_wanted = !g_wanted;
+            g_notice = g_wanted ? 1 : 2;
+            printf("[dome] course select: BEGINNER %s at frame %llu\n", g_wanted ? "DOME" : "OUTDOOR",
+                   (unsigned long long)g_video_frame);
+        } else if (cursor_was != 1) {
+            g_notice = g_wanted ? 1 : 2;   // landed on BEGINNER: say which, and that VIEW switches
+        }
+    }
+    view_was = view;
+    cursor_was = cursor;
+}
+
+}  // namespace dome
+
+void rt_dome_course_load() { dome::course_load(); }

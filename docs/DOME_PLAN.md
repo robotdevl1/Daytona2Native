@@ -53,72 +53,69 @@ page PE reads in every race either** (its cars, HUD, effects). The overlap
 with PE's course-independent data is 0 KB in the VROM, 24 KB in the fixed
 CROM and 100 KB in the banked CROM.
 
-## The approach: a per-course page overlay
+## The approach, as found in the proof of concept
 
-The ROMs are ours to serve: every CPU read of the CROM windows goes through
-`rom_ptr()`, every model read through `R3DSceneBuilder::model_word()`,
-every texture upload through `texture_port_word()`. So while the dome is the
-course, the runtime can serve **BOTE's pages at their own BOTE addresses**
-for the pages the dome needs, and PE's everywhere else. BOTE's course data
-then needs no relocation: its pointers find BOTE's data where they expect
-it. Only the few colliding pages need moving.
+Details and addresses: DAYTONA2_TECH.md, The courses of the two games (the
+proof of concept). The dome is raced as PE's BEGINNER (course 1); from its
+course's load (a hook at the start of `fn_0001ACC4`) to the next load of
+another course, `src/runtime/dome.cpp` makes PE see BOTE's dome:
 
-Pieces:
+1. **A page overlay** of BOTE's ROMs (`res/dome/pages.txt`, offsets only,
+   made by `tools/dome_pages.py` from `LW_ROMMAP` runs over two whole laps;
+   BOTE's ROM files mapped from `data/daytona2/`): its fixed CROM's course
+   blocks, its VROM's models and textures, and banked CROM pages, served at
+   their own addresses in place of PE's. No relocation was needed: over two
+   laps none of those pages falls on one PE needs on every course (the few
+   that did were BOTE's own shared data).
+2. **The course's directory**: course 1's descriptor (words 5-19) points at
+   BOTE's directory entry.
+3. **The scenery's stream**: PE's banked bank 5 shows BOTE's whole bank 0
+   (the same per-course stream directory, moved by PE).
+4. **The node trees and the node list**: BOTE's three culling blocks in
+   culling words 0x80000-0xD09A8, BOTE's list in PE's list from entry 5328,
+   course 1's list base, its number of stream groups (6) and BOTE's sixth
+   group's set-up; all PE's words kept aside and put back after.
+5. **The course's animated objects**: none for now (BOTE's need BOTE's code).
 
-1. **The dome's page sets** (offline tool, `tools/`): the pages of each ROM
-   (fixed CROM, banked CROM by hardware bank, VROM) that the dome's course
-   load and a whole race read, from `LW_ROMMAP` runs of BOTE over full laps
-   (and the attract's demo if it shows the dome), minus the pages BOTE reads
-   on every course (its cars and HUD, which PE replaces with its own). Kept
-   as a small pack (a few MB, made from the user's ROMs at build time, never
-   in git), or read from `data/daytona2/` directly.
-2. **The overlay in the runtime**: a page table per ROM, switched on from the
-   dome's course load to the end of the race (and off for every other
-   course). `rom_ptr()`, `model_word()` and the texture port look a page up
-   in it. The banked CROM's two layouts (PE 64 MB, BOTE 128 MB) are handled
-   by indexing the overlay by hardware bank and offset.
-3. **The course's descriptor and directory**: for the dome, PE's descriptor
-   for course 1 keeps its first four words (PE's laps, cars and time limits)
-   and takes BOTE's directory entry for its scenery blocks; which blocks are
-   gameplay (keep PE's: the track segments and racing line, e0, e3-e5) and
-   which are scenery (take BOTE's: e1, e2, e6-e13) is the first thing to
-   settle by experiment. Done with an `insn_hooks` patch in `fn_0001ACC4` or
-   by serving a patched descriptor page while the dome is chosen.
-4. **Collisions**: the 24 KB of fixed CROM and 100 KB of banked CROM that PE
-   needs and the dome also wants at the same address: find what they are
-   (they may be BOTE's own common data the dome does not need), else move
-   the dome's copy elsewhere and patch the pointers to it.
-5. **Course-specific code**: PE tests `course == 1` in 29 places, BOTE in
-   16, and reads 160-odd per-course tables by the course number. Each test
-   PE makes for BEGINNER must be checked: gameplay (keep) or the outdoor
-   scenery (sky, clouds, sun, objects: give the dome BOTE's behaviour
-   instead). Per-course tables that are visual (fog, colours, lighting, the
-   sky) take BOTE's values for the dome. The dome's waterfalls and the rock
-   cross-fade are probably driven from such code.
-6. **Sound**: the two games' sound programs and samples differ (different
-   chips). Whether the dome has sounds of its own (the crowd, echo,
-   announcer lines) is to be heard; at first it runs on PE's sound.
-7. **Choosing it**: see below.
+Where it stands (2026-11-23): the stream draws BOTE's dome nodes, but
+course data that hands out absolute node numbers still draws PE's own
+BEGINNER scenery (PE's list entries 4300-4599) over it, with the dome's
+textures. To do, in order:
+
+- find where those absolute node numbers come from (object tasks
+  `fn_000A6438` / `fn_000A6400`, culling-hi nodes the CPU builds), and
+  settle the node numbers: BOTE's list at BOTE's own numbers wherever PE's
+  shared objects (cars, the HUD's 3D parts) do not need PE's, if the two
+  sets do not overlap; else move one side and patch the numbers where they
+  are handed out;
+- the dome's animated objects: find PE's functions for BOTE's object kinds
+  (the two programs are near-identical, moved) and give PE BOTE's records
+  and their data;
+- per-course visual values (`0xE31A4`, the light or fog) and anything else
+  `course == 1` tests do for the outdoor course;
+- then the plan's checks: a whole race, other cars than the default, the
+  attract, linked play, the cost.
 
 ### Choosing the dome
 
 The user's wish: on the game's own course select. Ways, in order of
 cost:
 
-- **A setting** (first, as the proof of concept's switch, and kept as a
-  fallback): GAME tab, BEGINNER COURSE: OUTDOOR / DOME.
-- **A variant on the course select**: with BEGINNER highlighted, a button
-  (a VIEW button or the shifter) toggles OUTDOOR / DOME, the preview and
-  label changing with it. Needs the select's code (the wheel position to
-  course mapping) and art for the label (BOTE's own beginner preview may be
-  usable through the same overlay).
+- **A setting** (the user's choice, done 2026-11-23, hidden until the dome
+  draws right): GAME tab, BEGINNER COURSE: OUTDOOR / THE DOME
+  (`settings.ini` `beginner_course`).
+- **A variant on the course select** (the user's choice, done 2026-11-23,
+  hidden likewise): with BEGINNER highlighted, VIEW toggles OUTDOOR / THE
+  DOME, with a notice in the corner, and the setting follows. To do: the
+  notice's own look (it borrows the achievement toast), and perhaps BOTE's
+  own BEGINNER preview on the select.
 - **A fifth position on the wheel** (the user's preferred end state): the
   select's code changed for five entries, and the art for a fifth label and
   preview placed in the 2D layers or the select's 3D scene. The most work:
   the select screen's code, art and layout are not mapped yet.
 
-The first two can be done without knowing the whole select screen; the
-third waits for that mapping (phase 3).
+The user chose the setting and the toggle (2026-11-23); the fifth
+position waits for the select screen's mapping (phase 3).
 
 ## Phases
 
@@ -129,12 +126,9 @@ over a whole race (several laps, both directions of the camera, the
 attract's demo); what each directory block is (e0-e13); the collisions'
 content.
 
-**Phase 1, proof of concept.** An environment switch (`LW_DOME=1`) that,
-for BEGINNER, overlays every page the BOTE dome race read and points the
-course's directory at BOTE's. Success: a race on the dome in Daytona2PE
-that looks like Daytona2BOTE's, side by side captures. Expect breakage
-(missing scenery, wrong colours, a crash in course-specific code); each one
-is a finding.
+**Phase 1, proof of concept (under way).** `LW_DOME=1`. Success: a race
+on the dome in Daytona2PE that looks like Daytona2BOTE's, side by side
+captures. Where it stands: above (The approach).
 
 **Phase 2, make it right.** Gameplay blocks from PE, scenery from BOTE;
 the collisions moved; the course-specific code and tables gone through;
@@ -183,3 +177,8 @@ right and the user agrees:
 
 - 2026-11-23: branch `bote-course-in-pe`; Phase 0 findings; `LW_ROMMAP`
   added; this plan.
+- 2026-11-23: Phase 1 begun: the page overlay, the directory, the stream's
+  bank, the node trees and list (dome.cpp); the setting and the VIEW
+  toggle (hidden: `LW_DOME_TEST=1`). The dome's nodes are drawn, PE's
+  outdoor scenery still over them. Debugging aids `LW_MODEL_LOG`,
+  `LW_DMA_LOG`, `SR2_RAM_DUMPS_R3D`.
