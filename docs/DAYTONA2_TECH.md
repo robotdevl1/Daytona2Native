@@ -1550,6 +1550,7 @@ At run time:
   `out/film_out/`: the same frames through two builds, to compare.
 - `LW_SLOW=N[,FROM]` runs the game N times slower from game frame FROM,
   so that `LW_FILM` keeps every frame (at full speed it saves one in 2-4).
+  `LW_SLOW=N,race`: from the race's start (the countdown), menus at full speed.
   `out/film` can be a link to a folder in memory (`/tmp`): 12 MB a frame.
   The 3D frame count is about twice the game frame's (the game closes each
   3D frame twice); `LW_FRAMELOG`'s `F` lines give both.
@@ -1829,6 +1830,34 @@ At run time:
     moves a road vertex after a stall: the world tracking's lowering of
     cars and actors (`r3d_world.cpp`, `held` keys that a road piece could
     inherit), `settle_player_car`.
+  - **Second run (2026-11-24, `LW_SLOW=8,race --no-interp`, 27 F9s, kept
+    in `out/snap/dome_crack/run2`; the crack in 4166, 4188, 4270, 4282,
+    4304): the F9 snapshots never held the frame pictured.** The `.bmp` is
+    the next image presented, and the frame loop took a newer game frame
+    before it (live HUD timer 3"561, the replay of the same `.bin` 3"526:
+    two frames apart). So the `.bin` and the `.txt` were the frame before
+    the picture, which is why every replay and every dump compared was
+    clean (the scene dumps of all 27 equal their replays' in every
+    position). Fixed: the snapshot is now saved after the pass's frame is
+    chosen (app.cpp, `snap_now`); a scripted dome race's snapshots replay
+    to the same picture as their `.bmp`, HUD and all. **All the
+    evidence above (the lead included) is of the wrong frame: the next F9
+    run is the first whose `.bin` holds a cracked frame.** Then: replay it
+    (`--replay ... --shot 1 --no-interp`); if the replay shows the crack,
+    the scene dump's near triangles (z < 20, now with each corner and its
+    model, `model 64955D` is the banked road near the camera, with corners
+    behind it) say which; if not, the renderer's state (the GPU side).
+  - Also seen: live, the world tracker keeps viewport 8 (the dome's far
+    structures, model DE9B64 among them) as the world for the whole race,
+    by its rule of keeping last frame's scenery (3400 polygons, 4x of
+    which beat the road's 7500); a replay takes viewport 10, the road. So
+    live the dome's road has no `R3D_WORLD` (no atmosphere). Not the
+    crack (replays forced to viewport 8 with `LW_WORLD_VP=8` are clean,
+    though of the wrong frame), but to look at.
+  - Debugging aids added: `LW_SLOW=N,race` (slow from the race's start:
+    scene byte 0x10, whatever the menus took); `LW_WORLD_VP=N` (viewport N
+    the world); the scene dump's `model` per triangle (`R3DScene::tri_model`)
+    and the corners of those within 20 of the camera (`v`, with `prev`).
   - Done on the way: snapshots save the dome flag (`R3DFrameState::dome`, a
     byte at the end of the `.bin`; `LW_REPLAY_DOME=1` for older ones: dome
     replays drew PE's models); the scene dump lists the back faces left

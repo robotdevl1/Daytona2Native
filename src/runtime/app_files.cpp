@@ -94,8 +94,15 @@ void dump_scene(const R3DScene& scene, const uint32_t* back, const uint32_t* fro
                     x0 = std::min(x0, sx), x1 = std::max(x1, sx), y0 = std::min(y0, sy), y1 = std::max(y1, sy);
                     zmin = std::min(zmin, -p[2]);
                 }
-                fprintf(f, "  tri v%zu %s bbox %.1f %.1f %.1f %.1f z %.3f color %08x flags %x tex %08x\n", vi,
-                        pass == 2 ? "B" : pass ? "T" : "O", x0, y0, x1, y1, zmin, tri[0].color, tri[0].flags, tri[0].tex);
+                size_t ti = (first + t) / 3;
+                uint32_t model = pass < 2 && ti < scene.tri_model.size() ? scene.tri_model[ti] : 0;
+                fprintf(f, "  tri v%zu %s bbox %.1f %.1f %.1f %.1f z %.3f color %08x flags %x tex %08x model %06X\n", vi,
+                        pass == 2 ? "B" : pass ? "T" : "O", x0, y0, x1, y1, zmin, tri[0].color, tri[0].flags, tri[0].tex,
+                        model & 0xFFFFFF);
+                if (zmin < 20)   // near the camera: each corner, now and in the previous frame
+                    for (int k = 0; k < 3; k++)
+                        fprintf(f, "    v %.4f %.4f %.4f prev %.4f %.4f %.4f flags %x\n", tri[k].pos[0], tri[k].pos[1],
+                                tri[k].pos[2], tri[k].prev[0], tri[k].prev[1], tri[k].prev[2], tri[k].flags);
             }
         }
     }

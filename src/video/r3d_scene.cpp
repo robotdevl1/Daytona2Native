@@ -139,6 +139,15 @@ void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     auto ms = [](clock::time_point a, clock::time_point b) { return std::chrono::duration<float, std::milli>(b - a).count(); };
     auto t0 = clock::now();
     viewport(0x800000, 0);
+    out.tri_model.assign(out.vertices.size() / 3, 0);
+    for (const R3DViewport& v : out.viewports)
+        if (v.build_index < viewport_instances_.size())
+            for (const R3DInstance& in : viewport_instances_[v.build_index]) {
+                for (uint32_t i = in.opaque[0]; i + 2 < in.opaque[1]; i += 3)
+                    if ((v.opaque_first + i) / 3 < out.tri_model.size()) out.tri_model[(v.opaque_first + i) / 3] = in.model;
+                for (uint32_t i = in.trans[0]; i + 2 < in.trans[1]; i += 3)
+                    if ((v.trans_first + i) / 3 < out.tri_model.size()) out.tri_model[(v.trans_first + i) / 3] = in.model;
+            }
     auto t1 = clock::now();
     world_.track(viewport_instances_, out);
     auto t2 = clock::now();

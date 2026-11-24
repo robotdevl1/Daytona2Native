@@ -98,6 +98,9 @@ struct R3DScene {
     // shadow otherwise had holes where the sun's rays left the car through
     // its sides turned away from the camera
     std::vector<R3DVertex> backs;
+    // Debugging aid (the scene dump): the model each triangle of vertices
+    // comes from (its address), 0 for those added after the build's walk
+    std::vector<uint32_t> tri_model;
     uint64_t frame = 0;
     size_t polygons = 0;
     size_t moving = 0;   // vertices whose position changed since the previous frame

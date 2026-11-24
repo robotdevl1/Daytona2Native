@@ -1328,17 +1328,30 @@ void pace_frame() {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     // Debugging aid: LW_SLOW=N[,FROM] runs the game N times slower from frame
-    // FROM, so that LW_FILM and LW_SHOTS keep every frame
+    // FROM, so that LW_FILM and LW_SHOTS keep every frame. LW_SLOW=N,race:
+    // from the race's start (the scene byte at 0x10, the countdown), whatever
+    // the frame the menus took to get there
     static double slow = 1.0;
     static unsigned long long slow_from = 0;
+    static bool slow_at_race = false;
     static const bool slow_parsed = [] {
         if (const char* e = getenv("LW_SLOW")) {
             sscanf(e, "%lf,%llu", &slow, &slow_from);
             slow = std::max(1.0, slow);
+            if (const char* c = strchr(e, ','); c && strncmp(c + 1, "race", 4) == 0) {
+                slow_at_race = true;
+                slow_from = ~0ull;
+            }
         }
         return true;
     }();
     (void)slow_parsed;
+    if (slow_at_race && d2_scene() == 0x10) {
+        slow_at_race = false;
+        slow_from = g_frame;
+        printf("[slow] %gx slower from frame %llu (the race's start)\n", slow, slow_from);
+        fflush(stdout);
+    }
     double target = g_frame > slow_from ? (double(slow_from) + double(g_frame - slow_from) * slow) / FRAME_HZ
                                         : double(g_frame) / FRAME_HZ;
     double elapsed = double(now.QuadPart - g_start_time.QuadPart) / double(g_qpf.QuadPart);

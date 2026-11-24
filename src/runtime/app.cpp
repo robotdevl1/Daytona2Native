@@ -1525,19 +1525,7 @@ int main(int argc, char** argv) {
         }
         bool auto_snap = snap_at && built && built->frame >= snap_at;
         if (auto_snap) snap_at = snap_left && snap_every ? (snap_left--, built->frame + snap_every) : 0;
-        if (((f9 && !f9_was_down) || auto_snap) && built) {   // debug snapshot of the scene on screen
-            CreateDirectoryA("out/snap", nullptr);
-            std::string base = "out/snap/snap_" + std::to_string(built->frame);
-            save_snapshot((base + ".bin").c_str(), *built, layers_shown->vram);
-            dump_scene(*scene, layers_shown->back.data(), layers_shown->front.data(), (base + ".txt").c_str());
-            presenter.capture_next(base + ".bmp");
-            capture_2d = true;   // and the next 2D layers to out/2d (their memory included)
-            if (FILE* f = fopen((base + ".ram").c_str(), "wb")) {   // the game's RAM too (taken while it runs)
-                fwrite(g_ram, 1, RAM_SIZE, f);
-                fclose(f);
-            }
-            printf("Snapshot saved to %s.bin (wheel %d)\n", base.c_str(), int(g_inputs.steer));
-        }
+        bool snap_now = ((f9 && !f9_was_down) || auto_snap) && built;   // (saved once this pass's frame is chosen, below)
         f9_was_down = f9;
         if (g_opt.shot_frame && shown != ~0ull && shown + 1 >= g_opt.shot_frame) capture_2d = true;
         // The 3D frame to draw. While interpolating, the picture shows the game
@@ -1720,6 +1708,23 @@ int main(int argc, char** argv) {
                     film_saved++;
                 }
             }
+        }
+        // The debug snapshot (F9) of the scene on screen: the frame this pass
+        // draws, which the picture captured shows (taken before the frame was
+        // chosen, it held the one before: its replays never showed what the
+        // picture did)
+        if (snap_now && built) {
+            CreateDirectoryA("out/snap", nullptr);
+            std::string base = "out/snap/snap_" + std::to_string(built->frame);
+            save_snapshot((base + ".bin").c_str(), *built, layers_shown->vram);
+            dump_scene(*scene, layers_shown->back.data(), layers_shown->front.data(), (base + ".txt").c_str());
+            presenter.capture_next(base + ".bmp");
+            capture_2d = true;   // and the next 2D layers to out/2d (their memory included)
+            if (FILE* f = fopen((base + ".ram").c_str(), "wb")) {   // the game's RAM too (taken while it runs)
+                fwrite(g_ram, 1, RAM_SIZE, f);
+                fclose(f);
+            }
+            printf("Snapshot saved to %s.bin (wheel %d)\n", base.c_str(), int(g_inputs.steer));
         }
         int y0, y1, tex_dirty_rows = 0;
         if (g_texture_ram.take_dirty(tex_rows, y0, y1)) {

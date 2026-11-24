@@ -549,6 +549,20 @@ void R3DWorldTracker::track(const std::vector<std::vector<R3DInstance>>& viewpor
         best_polygons = kept_polygons;
         memcpy(axes, kept_axes, sizeof(axes));
     }
+    // LW_WORLD_VP=N (debugging aid): viewport N (build order) is the world,
+    // its largest group the scenery (to replay a frame as the live tracking
+    // had it)
+    if (static const int forced = getenv("LW_WORLD_VP") ? atoi(getenv("LW_WORLD_VP")) : -1;
+        forced >= 0 && size_t(forced) < viewport_instances.size()) {
+        const auto& list = viewport_instances[forced];
+        uint32_t most = 0;
+        for (size_t i = 0; i < list.size(); i++) {
+            uint32_t n = 0;
+            for (const R3DInstance& o : list)
+                if (same_axes(o.axes, list[i].axes)) n += o.polygons;
+            if (n > most) most = n, best = forced, best_polygons = n, memcpy(axes, list[i].axes, sizeof(axes));
+        }
+    }
     // Scenery models of this frame, by instance and by model (the n-th time
     // a model is drawn): the game sometimes rebuilds its display list in
     // another place, which changes every instance key at once
