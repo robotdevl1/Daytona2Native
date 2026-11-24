@@ -168,6 +168,11 @@ struct Wheel {
     int16_t level = 0;
     bool rumble = false;   // no haptic effects: shakes as rumble
     int score = 0;         // how sure we are it is the wheel (pick_score)
+    // The steering counts only once its axis has moved: some keyboards (a
+    // Ducky One 3) are also joysticks whose axes sit at one end and never
+    // move, which steered the car hard left and outweighed the keyboard's keys
+    bool steer_seen = false, steer_live = false;
+    int16_t steer_first = 0;
 };
 
 bool g_ok = false;
@@ -357,6 +362,7 @@ void wheels_added(uint32_t id) {
         // their first report, seconds later: a pedal's 0 is checked in wheels_poll
         w.rest[a] = w.last_axis[a] = v;
         w.rest_known[a] = v != 0;
+        if (g_log) printf("[wheel] axis %d starts at %d\n", a, v);
     }
     auto set_rest = [&](int a, int v) {
         if (v == NO_REST || a < 0 || a >= std::min(axes, 16)) return;
@@ -422,7 +428,18 @@ void wheels_poll(bool focused, bool menu, std::vector<PadKey>& keys) {
     auto held = [&](int b) { return b >= 0 && b < w.buttons && down[b]; };
     auto pressed = [&](int b) { return held(b) && !w.was_down[b]; };
     if (driving) {
-        float s = axis(w, g_cfg.steer_axis) / 32767.0f / g_cfg.steer_range;
+        float raw = axis(w, g_cfg.steer_axis);
+        if (!w.steer_seen && raw != 0.0f) {   // its first report (SDL can give 0 before it)
+            w.steer_seen = true;
+            w.steer_first = int16_t(raw);
+        }
+        if (w.steer_seen && !w.steer_live && std::fabs(raw - w.steer_first) > 2000.0f) {
+            w.steer_live = true;
+            if (g_log) printf("[wheel] steering axis %d moved: steering on\n", g_cfg.steer_axis);
+        }
+        // An axis that reads 0 has not left the centre either way, so it is
+        // harmless before its first report
+        float s = w.steer_live || !w.steer_seen ? raw / 32767.0f / g_cfg.steer_range : 0.0f;
         if (g_cfg.steer_invert) s = -s;
         float m = std::fabs(s);
         m = m < g_cfg.steer_dead ? 0.0f : (m - g_cfg.steer_dead) / (1.0f - g_cfg.steer_dead);

@@ -1786,6 +1786,49 @@ At run time:
 
 ## Next
 
+- **The dome's road crack (the last big bug; open, 2026-11-24).** Reported
+  on the Bazzite PC (package of 2026-11-23 21:19, after the layered
+  polygons): road around the car missing, black or blue, from the first
+  touch with another car just after the start; after the first corner no
+  touch brings it back. Reproduced on this laptop with the user playing
+  (BEGINNER with VIEW held; `LW_SLOW=8,1500 --no-interp`, F9 while driving):
+  a thin straight crack, dark with a blue edge, from beside the car to the
+  window's right edge. It shows **after an F9** (the snapshot's stall):
+  fine at first, back after a few presses. So a stall, or the hitch of the
+  first collision, brings out something that builds up over the frames.
+  - Evidence, kept in `out/snap/dome_crack/` (git ignores `out/`): the F9
+    pictures that show it, 4130, 4206, 4248 (8x slow), 4416, 4438, 4460,
+    4470, 4496 (8x slow, the whole texture RAM sent each frame), 4148,
+    4202 (3x slow; saved before the dome flag below: replay them with
+    `LW_REPLAY_DOME=1`, and their `.txt` has no `B` lines); and the
+    Bazzite PC's `bazzite_241126_1746/snap_3454` (taken in the pause menu:
+    its `.bmp` is the menu's blurred picture). F12 saves only the 2D layers
+    and the sky: **F9** is the key for the 3D.
+  - The same frame replayed (`--replay .../snap_4206.bin --no-interp`) is
+    whole, and so was a film of the stretch (`LW_FILM`, no frames skipped,
+    replayed with `--no-interp`).
+  - Ruled out: the frame smoothing (`--no-interp` shows it); the dome flag
+    (`[dome] on` once, never off); the sky pictures (F9 only saves PNGs); the
+    texture uploads (the whole RAM sent every frame: still there); models
+    starting with shared vertices (none: `prev_` carries over between
+    models as in Supermodel); clipping (the builder does none).
+  - The lead: live and replayed scene dumps of `snap_4438` hold the same
+    triangles but one: viewport 10, tex `06d80000`, nearest z 2.465, its
+    corner near the camera (bottom left) elsewhere live (bbox x -179.3 ..
+    1300.5 live, -62.6 .. 1012.8 replayed); the long seam to the upper
+    right is that triangle's edge. Also `R3D_WORLD` differs between live
+    and replay (tracking state).
+  - Next: print that triangle's vertices (model address, positions) in the
+    scene dump, live (a new F9 run by the user) and replayed; then what
+    moves a road vertex after a stall: the world tracking's lowering of
+    cars and actors (`r3d_world.cpp`, `held` keys that a road piece could
+    inherit), `settle_player_car`.
+  - Done on the way: snapshots save the dome flag (`R3DFrameState::dome`, a
+    byte at the end of the `.bin`; `LW_REPLAY_DOME=1` for older ones: dome
+    replays drew PE's models); the scene dump lists the back faces left
+    out (`B`); a keyboard that is also a joystick (Ducky One 3: ten axes
+    resting at -32768) no longer steers (the steering axis counts once it
+    moves, wheel.cpp).
 - Linked play between the laptop (on mains power) and the Bazzite PC
   again, with SETS: both on the new build (link version 2), the second
   START during WAITING FOR YOUR ENTRY!. If they still race apart, both

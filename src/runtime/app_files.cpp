@@ -76,11 +76,14 @@ void dump_scene(const R3DScene& scene, const uint32_t* back, const uint32_t* fro
             fprintf(f, " %08X(%g)", w, x);
         }
         fprintf(f, "\n");
-        for (int pass = 0; pass < 2; pass++) {
-            uint32_t first = pass ? v.trans_first : v.opaque_first, count = pass ? v.trans_count : v.opaque_count;
-            for (uint32_t t = 0; t + 2 < count; t += 3) {
+        // O opaque, T translucent, B left out by the back-face test (not drawn)
+        for (int pass = 0; pass < 3; pass++) {
+            uint32_t first = pass == 2 ? v.back_first : pass ? v.trans_first : v.opaque_first;
+            uint32_t count = pass == 2 ? v.back_count : pass ? v.trans_count : v.opaque_count;
+            const std::vector<R3DVertex>& list = pass == 2 ? scene.backs : scene.vertices;
+            for (uint32_t t = 0; t + 2 < count && first + t + 2 < list.size(); t += 3) {
                 float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, zmin = 1e9f;
-                const R3DVertex* tri = &scene.vertices[first + t];
+                const R3DVertex* tri = &list[first + t];
                 for (int k = 0; k < 3; k++) {
                     const float* p = tri[k].pos;
                     float cx = v.proj[0] * p[0] + v.proj[4] * p[1] + v.proj[8] * p[2] + v.proj[12];
@@ -92,7 +95,7 @@ void dump_scene(const R3DScene& scene, const uint32_t* back, const uint32_t* fro
                     zmin = std::min(zmin, -p[2]);
                 }
                 fprintf(f, "  tri v%zu %s bbox %.1f %.1f %.1f %.1f z %.3f color %08x flags %x tex %08x\n", vi,
-                        pass ? "T" : "O", x0, y0, x1, y1, zmin, tri[0].color, tri[0].flags, tri[0].tex);
+                        pass == 2 ? "B" : pass ? "T" : "O", x0, y0, x1, y1, zmin, tri[0].color, tri[0].flags, tri[0].tex);
             }
         }
     }
@@ -123,6 +126,8 @@ void save_snapshot(const char* path, const R3DFrameState& state, const std::vect
     g_texture_ram.copy_all(texels);
     fwrite(texels.data(), 2, texels.size(), f);
     fwrite(vram.data(), 1, vram.size(), f);
+    uint8_t dome = state.dome;   // (added 2026-11-24: older snapshots end before it)
+    fwrite(&dome, 1, 1, f);
     fclose(f);
 }
 
@@ -143,6 +148,12 @@ bool load_snapshot(const char* path) {
     ok = ok && fread(texels.data(), 2, texels.size(), f) == texels.size();
     std::vector<uint8_t> vram(TILEGEN_SIZE);
     ok = ok && fread(vram.data(), 1, vram.size(), f) == vram.size();
+    // Whether the frame drew the dome (its models from Battle on the Edge's
+    // VROM): a byte at the end since 2026-11-24; for older snapshots of the
+    // dome, LW_REPLAY_DOME=1
+    uint8_t dome = 0;
+    if (fread(&dome, 1, 1, f) == 1) state->dome = dome != 0;
+    else state->dome = getenv("LW_REPLAY_DOME") != nullptr;
     fclose(f);
     if (!ok) return false;
     g_texture_ram.load_all(texels);
