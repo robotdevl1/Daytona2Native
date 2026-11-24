@@ -937,8 +937,10 @@ int main(int argc, char** argv) {
             auto get = [&](int x, int y) { return out.back[size_t(y) * BACK_W + size_t(x + BACK_MARGIN)]; };
             auto rgb = [](uint32_t c, int k) { return int((c >> (16 - 8 * k)) & 0xFF); };
             uint32_t white = get(8, 80), flame = get(8, 30), check = get(8, 150);
+            // (the flames as blue as red at least: the picture fades in from white,
+            // its flames nearly white for the first frames, which left the sides black)
             bool picture = rgb(white, 0) > 240 && rgb(white, 1) > 240 && rgb(white, 2) > 240 &&
-                           rgb(flame, 2) > rgb(flame, 0) + 40 && rgb(check, 0) > 200 && rgb(check, 2) > 240;
+                           rgb(flame, 2) >= rgb(flame, 0) && rgb(check, 0) > 200 && rgb(check, 2) > 240;
             if (picture && covers_screen(get))
                 flames_and_checks_wide(get, [&](int x, int y, uint32_t c) { out.back[size_t(y) * BACK_W + size_t(x + BACK_MARGIN)] = c; });
         }

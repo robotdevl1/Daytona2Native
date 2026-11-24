@@ -734,7 +734,13 @@ fill (`flames_and_checks_wide`, compose_2d) writes the back layer's sides
 (`out.back`, `BACK_W` wide), the white rows between with their edge
 columns. Scene `0x07` also follows a finished game, so the picture is
 checked too: white at (8, 80), flame blue at (8, 30), a light check at (8,
-150). Checked at 1365x768 through the logo's fade-in.
+150). Checked at 1365x768 through the logo's fade-in. The flame test is
+blue at least as strong as red (2026-11-24): it was blue 40 over red, but
+the picture fades in from white, its flames nearly white for its first
+frames (game frames about 4584-4600 of a `--no-menu` run, filmed with
+`LW_SHOTS=6,4560,4640`), so the sides were black for those frames and
+filled after (the user's report: "to begin with it isn't extended, then it
+is"). Now filled from the first white frame on.
 
 ### Layered polygons: the decals on the road and walls (fixed 2026-11-23)
 
