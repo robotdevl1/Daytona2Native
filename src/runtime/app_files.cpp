@@ -114,6 +114,29 @@ void dump_scene(const R3DScene& scene, const uint32_t* back, const uint32_t* fro
 }
 
 
+// Debugging aid (LW_NEARLOG=path): each triangle within 20 units of the
+// camera in a frame drawn, with its corners, to compare a frame live with
+// its replay
+void log_near(const R3DScene& scene, FILE* f, const char* source) {
+    fprintf(f, "frame %llu %s vertices %zu\n", (unsigned long long)scene.frame, source, scene.vertices.size());
+    for (size_t vi = 0; vi < scene.viewports.size(); vi++) {
+        const R3DViewport& v = scene.viewports[vi];
+        for (int pass = 0; pass < 2; pass++) {
+            uint32_t first = pass ? v.trans_first : v.opaque_first, count = pass ? v.trans_count : v.opaque_count;
+            for (uint32_t t = 0; t + 2 < count && first + t + 2 < scene.vertices.size(); t += 3) {
+                const R3DVertex* tri = &scene.vertices[first + t];
+                float zmin = std::min({-tri[0].pos[2], -tri[1].pos[2], -tri[2].pos[2]});
+                if (zmin >= 20) continue;
+                size_t ti = (first + t) / 3;
+                fprintf(f, " v%zu %c %u model %06X tex %08x", vi, pass ? 'T' : 'O', first + t,
+                        ti < scene.tri_model.size() ? scene.tri_model[ti] & 0xFFFFFF : 0, tri[0].tex);
+                for (int k = 0; k < 3; k++) fprintf(f, " (%.3f %.3f %.3f)", tri[k].pos[0], tri[k].pos[1], tri[k].pos[2]);
+                fprintf(f, "\n");
+            }
+        }
+    }
+}
+
 // Debug snapshot (F9): the Real3D memory of the frame on screen, texture RAM
 // and 2D layer memory in one file, to look at a scene again with --replay
 static const uint32_t SNAPSHOT_MAGIC = 0x3153574C;   // "LWS1"

@@ -1709,6 +1709,42 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        // Debugging aids for a fault that shows for a frame or two (the dome's
+        // road crack): LW_PICS=1 captures every 3D frame drawn during a race
+        // to out/pics/<frame>.bmp; LW_RING=N keeps the last N frames' state
+        // (sharing their memory pages) and F9 saves them to out/snap/ring/,
+        // to replay the frame a picture shows a fault in
+        static const bool pics = getenv("LW_PICS") != nullptr;
+        static const size_t ring_size = getenv("LW_RING") ? size_t(atoi(getenv("LW_RING"))) : 0;
+        static std::deque<std::shared_ptr<const R3DFrameState>> ring;
+        static uint64_t ring_saved = 0;   // the newest frame saved from it
+        if (take && built && ring_size) {
+            ring.push_back(built);
+            while (ring.size() > ring_size) ring.pop_front();
+        }
+        static FILE* near_log = getenv("LW_NEARLOG") && g_opt.replay.empty() ? fopen(getenv("LW_NEARLOG"), "w") : nullptr;
+        if (take && built && near_log && (d2_scene() == 0x10 || d2_scene() == 0x11))
+            log_near(*scene, near_log, scene == &own_scene ? "own" : "prep");
+        if (take && built && pics && !snap_now && g_opt.replay.empty() && (d2_scene() == 0x10 || d2_scene() == 0x11)) {
+            CreateDirectoryA("out/pics", nullptr);
+            char path[64];
+            snprintf(path, sizeof(path), "out/pics/%06llu.bmp", (unsigned long long)built->frame);
+            presenter.capture_next(path);
+        }
+        if (snap_now && ring_size) {
+            CreateDirectoryA("out/snap", nullptr);
+            CreateDirectoryA("out/snap/ring", nullptr);
+            int n = 0;
+            for (const auto& st : ring)
+                if (st->frame > ring_saved) {
+                    char path[64];
+                    snprintf(path, sizeof(path), "out/snap/ring/r_%06llu.bin", (unsigned long long)st->frame);
+                    save_snapshot(path, *st, layers_shown->vram);
+                    n++;
+                }
+            if (!ring.empty()) ring_saved = std::max(ring_saved, ring.back()->frame);
+            printf("Ring: %d frames saved to out/snap/ring\n", n);
+        }
         // The debug snapshot (F9) of the scene on screen: the frame this pass
         // draws, which the picture captured shows (taken before the frame was
         // chosen, it held the one before: its replays never showed what the

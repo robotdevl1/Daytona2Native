@@ -73,6 +73,15 @@ void r3d_widen_screen_fills(R3DScene& out, float wide) {
                 float b[4];
                 if (!screen_bbox(v, tri, b)) continue;
                 if (b[0] > v.x + 2 || b[2] < v.x + v.w - 2 || b[1] > v.y + 2 || b[3] < v.y + v.h - 2) continue;
+                // A fill faces the screen: its corners at much the same depth
+                // (those seen: 0.25 to 0.29). Not a polygon that covers the
+                // screen because it reaches past the camera: the dome's road
+                // beside the car (0.96 to 9.9 deep), in a viewport the world
+                // tracking had not taken for the world, was stretched and
+                // left a crack; the attract's flag swinging past the camera too
+                float z0 = -tri[0].pos[2], z1 = z0;
+                for (int k = 1; k < 3; k++) z0 = std::min(z0, -tri[k].pos[2]), z1 = std::max(z1, -tri[k].pos[2]);
+                if (z0 <= 0 || z1 > z0 * 2.0f) continue;
                 for (int k = 0; k < 3; k++) tri[k].pos[0] *= wide;
             }
         }

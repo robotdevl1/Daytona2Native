@@ -1551,6 +1551,8 @@ At run time:
 - `LW_SLOW=N[,FROM]` runs the game N times slower from game frame FROM,
   so that `LW_FILM` keeps every frame (at full speed it saves one in 2-4).
   `LW_SLOW=N,race`: from the race's start (the countdown), menus at full speed.
+  `LW_PICS=1`, `LW_RING=N`, `LW_NEARLOG=path`, `LW_WORLD_VP=N`: see the
+  dome's road crack (Next).
   `out/film` can be a link to a folder in memory (`/tmp`): 12 MB a frame.
   The 3D frame count is about twice the game frame's (the game closes each
   3D frame twice); `LW_FRAMELOG`'s `F` lines give both.
@@ -1793,7 +1795,40 @@ At run time:
 
 ## Next
 
-- **The dome's road crack (the last big bug; open, 2026-11-24).** Reported
+- **The dome's road crack: found and fixed (2026-11-24, third session; to
+  be seen by the user in a race).** The cause: `r3d_widen_screen_fills`
+  (r3d_screen.cpp) stretches x by the window's width over 4:3 for every
+  triangle of a full-screen viewport that is not the world whose screen box
+  covers the viewport (fades, flashes). The world tracking keeps the dome's
+  far structures (viewport 8) as the world all race (its rule of keeping
+  last frame's scenery), so the road (viewport 10) is not the world; a road
+  triangle beside the car with a corner almost at the camera's plane
+  projects to a box thousands of pixels wide, passed the test and was
+  stretched (model `64955D`, x times 1.376): its edges no longer met its
+  neighbours', and the crack showed what is under the road (the dome's
+  girders, earth, the clear colour). Only for frames where such a triangle
+  is near (several a second through the first corner, never in a replay:
+  a replay's fresh tracking takes the road for the world). Fixed: a fill's
+  corners at much the same depth (at most 2x; the fills seen are 0.25 to
+  0.29 deep; the road triangle 0.96 to 9.9); the attract's flag swinging
+  past the camera (0.002 to 0.009) was stretched too and no longer is.
+  Checked: five of the user's cracked frames (`out/snap/dome_crack/run4`,
+  replayed with `LW_WORLD_VP=8`, as live) show the crack before and not
+  after.
+  How it was found: F9 saved the frame before the one pictured (fixed);
+  `LW_PICS=1` (a picture of every 3D frame of a race, `out/pics`) and
+  `LW_RING=N` (F9 saves the last N frames, `out/snap/ring`) caught cracked
+  frames; `LW_NEARLOG=path` logs the triangles near the camera of every
+  frame drawn (live = replay); `LW_WORLD_VP=N` (as the scene dump numbers
+  the viewports) reproduced it in a replay.
+  Still open: the world tracking's choice in the dome (the road not the
+  world: no atmosphere on it). With the road as the world (a replay), the
+  wall's FOREST DOME letters (model `649AC9`, tex alpha, luminous) are not
+  drawn at all; with the live choice they are, and seen from against the
+  outer wall (a scripted race, frames 6996-7072) they are huge, black over
+  the road's edge, which looks like the arcade's perspective but is not
+  compared with Supermodel.
+- **(Previous notes on the crack, kept for the record.)** Reported
   on the Bazzite PC (package of 2026-11-23 21:19, after the layered
   polygons): road around the car missing, black or blue, from the first
   touch with another car just after the start; after the first corner no

@@ -37,3 +37,4 @@ void save_snapshot(const char* path, const R3DFrameState& state, const std::vect
 bool load_snapshot(const char* path);
 void save_bmp(const char* path, const uint32_t* px, int w, int h);
 void dump_scene(const R3DScene& scene, const uint32_t* back, const uint32_t* front, const char* path);
+void log_near(const R3DScene& scene, FILE* f, const char* source);

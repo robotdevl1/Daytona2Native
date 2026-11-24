@@ -549,11 +549,19 @@ void R3DWorldTracker::track(const std::vector<std::vector<R3DInstance>>& viewpor
         best_polygons = kept_polygons;
         memcpy(axes, kept_axes, sizeof(axes));
     }
-    // LW_WORLD_VP=N (debugging aid): viewport N (build order) is the world,
-    // its largest group the scenery (to replay a frame as the live tracking
-    // had it)
-    if (static const int forced = getenv("LW_WORLD_VP") ? atoi(getenv("LW_WORLD_VP")) : -1;
-        forced >= 0 && size_t(forced) < viewport_instances.size()) {
+    // LW_WORLD_VP=N (debugging aid): viewport N (as the scene dump numbers
+    // them: by priority) is the world, its largest group the scenery (to
+    // replay a frame as the live tracking had it)
+    static const int forced_vp = getenv("LW_WORLD_VP") ? atoi(getenv("LW_WORLD_VP")) : -1;
+    int forced = -1;
+    if (forced_vp >= 0) {
+        std::vector<int> order(out.viewports.size());
+        for (size_t i = 0; i < order.size(); i++) order[i] = int(i);
+        std::stable_sort(order.begin(), order.end(),
+                         [&](int a, int b) { return out.viewports[a].priority < out.viewports[b].priority; });
+        if (size_t(forced_vp) < order.size()) forced = order[forced_vp];
+    }
+    if (forced >= 0 && size_t(forced) < viewport_instances.size()) {
         const auto& list = viewport_instances[forced];
         uint32_t most = 0;
         for (size_t i = 0; i < list.size(); i++) {
