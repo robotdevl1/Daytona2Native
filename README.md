@@ -15,6 +15,14 @@ endorsed by SEGA. The menu's pictures are not part of the port: their
 sources and terms are in [docs/DAYTONA2.md](docs/DAYTONA2.md)
 (Menu art credits).
 
+## Support
+
+If you enjoy the port and want to support the work on it, you can sponsor
+its author on [GitHub Sponsors](https://github.com/sponsors/robotdevl1).
+It is entirely optional and buys nothing: there are no builds, early
+versions or game files in return, and the game itself is not for sale
+(see Terms, below).
+
 ## Terms
 
 This is a **modified version** of
@@ -136,14 +144,6 @@ to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).
 Start with [docs/DAYTONA2_TECH.md](docs/DAYTONA2_TECH.md) (everything
 found so far, how to test, and what is next) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Support
-
-If you enjoy the port and want to support the work on it, you can sponsor
-its author on [GitHub Sponsors](https://github.com/sponsors/robotdevl1).
-It is entirely optional and buys nothing: there are no builds, early
-versions or game files in return, and the game itself is not for sale
-(see Terms).
 
 ## Credits
 
