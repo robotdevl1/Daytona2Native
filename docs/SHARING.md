@@ -73,12 +73,12 @@ builds, the same terms as LICENSE for both games.
 | `res/menu/snicolast.png`, `splash_snicolast.*` | the original author's credit | keep (licence term 3) |
 | `res/pad/`, `res/achievements/` | button and achievement icons | inherited; check their sources in README |
 
-**The Daytona logo, later**: the menu looks for `logo.png` in
-`third_party/menu/dayto2pe/` before anything in `res/`, so a logo can come from outside git without code changes. Options: a
-download script that fetches the logos to the user's machine (as the user's
-own copy, like the ROMs), a logo drawn from the user's own ROM at build time
-(the game's own title art, made on their machine, never committed), or an
-original title made with free fonts.
+**The Daytona logo** (settled 2026-11-25): drawn from the user's own ROM at
+build time (`Daytona2PE --make-logo`, src/runtime/menu_logo.h) into
+`data/dayto2pe/logo.png`, ignored with the rest of `data/`, never committed.
+The code holds only the hashes of the title's three textures, not the
+textures. A `logo.png` of the user's own in `third_party/menu/dayto2pe/`
+still comes first; the Wikipedia logo is no longer needed.
 
 ## Checklist before publishing
 

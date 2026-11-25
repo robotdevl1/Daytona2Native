@@ -158,6 +158,20 @@ if [ -f data/daytona2/crom.bin ]; then
         build_pe
     fi
 fi
+
+# The menu's logo, drawn from the attract's title screen (src/runtime/menu_logo.h),
+# once: data/dayto2pe/logo.png (delete it to have it made again). Made from
+# the ROM, so it stays on this machine like the rest of data/
+if [ ! -f data/dayto2pe/logo.png ]; then
+    echo
+    echo "==== The menu's logo (the game run without a window to its title screen, about half a minute)"
+    mkdir -p out
+    if "$BUILT" --make-logo data/dayto2pe/logo.png > out/make_logo.log 2>&1; then
+        grep '^\[logo\]' out/make_logo.log
+    else
+        echo "(The logo could not be made, see out/make_logo.log: the menu shows the title in letters.)"
+    fi
+fi
 echo
 echo "Done: $BUILT"
 echo "(docs/DAYTONA2.md: the keys, the menu, and the options that help on a small GPU.)"

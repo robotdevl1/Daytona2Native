@@ -17,6 +17,7 @@ struct Options {
     std::string data_dir = "data/" D2_SET;   // --data: the ROM files tools/romtool.py extracts
     int frame_limit = INT32_MAX;     // --frames; with --headless, 600 by default
     bool headless = false;           // --headless: no window, full speed, report at the end
+    std::string make_logo;           // --make-logo FILE: the menu's logo from the title screen (menu_logo.h), then exit
     bool menu = true;                // the main menu and save/settings.ini; off in test runs
     bool play = false;               // --play: the menu chooses PLAY at once (the GAME choice, app.cpp)
     bool show_boot = false;          // --boot: the power-on screens before the SEGA logo

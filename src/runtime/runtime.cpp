@@ -102,6 +102,7 @@ std::vector<uint8_t> g_crom, g_banked, g_vrom;
 std::vector<uint8_t> g_drive_rom;
 std::string g_data_dir = "data";
 int g_frame_limit = INT32_MAX;   // --frames; with --headless, 600 by default
+int (*g_on_title)() = nullptr;   // --make-logo: called on the attract's title screen (1 done, 0 not yet, -1 failed)
 bool g_collect_stats = false;    // keep access statistics and the full texture stream for report()
 Eeprom93C46 g_eeprom;
 SoundBoard g_sound;
@@ -1747,9 +1748,14 @@ void rt_event(Ctx& c) {
             }
             if (g_realtime && !g_boot_skip) pace_frame();
             frame_log("G %llu %.6f\n", (unsigned long long)g_frame, qpc_seconds());
+            if (g_on_title && d2_scene() == 0x07 && g_frame % 8 == 0) {   // --make-logo: the title (scene 0x07)
+                int done = g_on_title();
+                if (done) exit_from_game_thread(done > 0 ? 0 : 1);
+            }
             if (g_frame >= uint64_t(g_frame_limit)) {
+                if (g_on_title) fprintf(stderr, "[logo] the title screen did not come\n");
                 report();
-                exit_from_game_thread(0);
+                exit_from_game_thread(g_on_title ? 1 : 0);
             }
             if (g_quit) {   // the window is closing: stand still until the process ends
                 g_parked = true;

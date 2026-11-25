@@ -55,6 +55,7 @@ const std::vector<Entry>& table() {
         off("--no-menu", &Options::menu, "straight to the arcade game, no menu (Esc quits)"),
         flag("--headless", &Options::headless, "no window and full speed, with a report at the end", true),
         num("--frames", &Options::frame_limit, "stop after N frames (600 with --headless)", true),
+        text("--make-logo", "FILE", &Options::make_logo, "draw the menu's logo from the attract's title screen to FILE (no window; the build runs it)", true),
         text("--rom", "ZIP", &Options::rom_zip, "path to srally2.zip (or SR2_ROM_ZIP; by default next to the exe)"),
         text("--data", "DIR", &Options::data_dir, "folder with the ROM already extracted by tools/romtool.py (data/<set>)"),
         text("--link", "host[:N]|ADDRESS",  &Options::link,

@@ -994,8 +994,9 @@ Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
 - Main: PLAY (straight into the game: `Action::StartArcade`), OPTIONS, QUIT;
   no splash, news, records or DEBUG. Pause: RESUME, SETTINGS, MAIN MENU (the
   game stays held behind it; `QuitToMenu` does not end the game).
-- Art from `third_party/menu/dayto2pe/` then `res/menu/dayto2pe/`
-  (`background.png`/`.jpg`, `logo.png`); without them
+- Art from `third_party/menu/dayto2pe/`, then `data/dayto2pe/` (the logo
+  the build draws), then `res/menu/dayto2pe/` (`background.png`/`.jpg`,
+  `logo.png`); without them
   `placeholder_backdrop()` and the title in letters (`shade_backdrop()`).
   The port's credit (`snicolast.png`) stays.
 - The two games' menus (2026-11-21 to 2026-11-23, removed with
@@ -1030,6 +1031,36 @@ LW_MENU_FILM_KEYS="2:40,3:13,..."` (picture:virtual key; 13 Enter, 27 Esc,
 37-40 arrows, 81 Q the previous tab) films the window to `out/menu_film/`;
 `SR2_AUTO=start@F` presses game buttons with the menu on (`--auto` turns the
 menu off).
+
+### The title logo, for the menu and sharper in the game (2026-11-25)
+
+The attract's title screen (scene `0x07`) draws the logo in 3D. DAYTONA,
+USA are black polygons (models 3D5CB7, 3D88B1, 3DC570...: about 2950
+triangles, slabs 0.01 deep at z 10); the flags, the red 2 and POWER EDITION
+are three screen-facing textured quads at z 1 (texture words 04C00300
+256x128, 06C00400 256x256, 02C60300 256x64, format 0: 15-bit colour, one bit
+of alpha), drawn about 1:1 on the 496x384 screen. The ® and © SEGA lines
+are on the 2D layers. The quads fly in from the camera's depth (z 0) and
+POWER EDITION fades in: the logo is settled only when the three are at z
+-1 with alpha 255 (in a headless run with the boot, game frame about 8280;
+`--no-menu` in a window about 4720). Their UVs carry a whole number (16 to
+17 across), wrapped by the GPU.
+
+- `flat_upscale.cpp`: the textures' upscale. A Mitchell filter at twice
+  the target size, each pixel snapped to the nearest colour of the 4x4
+  texels around it, halved for antialiased edges; the clear pixels take
+  their neighbours' colour (else the GPU's filtering drew a dark line round
+  the art).
+- In the game: `TexturePack::add_upscaled` (by hash: `TITLE_TEXTURES`,
+  menu_logo.cpp), 4x. Daytona now always has the pack on, with
+  `set_dirt(false)` (Sega Rally 2's mud matching would take another texture
+  of the same size for a logo's), and only textures of those sizes hashed.
+- For the menu: `--make-logo FILE` (no window) runs the game to the settled
+  title, builds that frame's scene on the CPU and draws it (menu_logo.cpp:
+  3x the arcade's pixels with 2x2 samples, the textures 8x), cropped, on a
+  transparent background: 1343x1061. build.sh and tools/windows/build.py
+  run it once into `data/dayto2pe/logo.png` (its output in
+  out/make_logo.log); the Bazzite package copies it.
 
 ### The courses of the two games (for the dome in Power Edition)
 

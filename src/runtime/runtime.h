@@ -62,6 +62,7 @@ extern std::string g_data_dir;
 bool load_rom(const std::string& name, std::vector<uint8_t>& out, bool required);
 
 // Run limits and tracing (--frames, --diff, --trace)
+extern int (*g_on_title)();   // --make-logo (runtime.cpp)
 extern int g_frame_limit;          // with --headless, 600 by default
 extern bool g_collect_stats;       // keep access statistics and the full texture stream for report()
 extern std::map<uint32_t, uint64_t> g_trace_hits;   // function -> hit count

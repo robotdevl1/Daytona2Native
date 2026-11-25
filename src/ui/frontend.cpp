@@ -300,7 +300,7 @@ bool Frontend::init(const std::string& font_dir) {
     // your own in third_party/menu/ first, else the ones in res/menu/
     // Daytona USA 2: its own folders (placeholders until there is art: the
     // drawn backdrop and the title in letters), no splash
-    const std::vector<const wchar_t*> dirs = daytona ? std::vector<const wchar_t*>{L"third_party/menu/dayto2pe/", L"res/menu/dayto2pe/"}
+    const std::vector<const wchar_t*> dirs = daytona ? std::vector<const wchar_t*>{L"third_party/menu/dayto2pe/", L"data/dayto2pe/", L"res/menu/dayto2pe/"}
                                                      : std::vector<const wchar_t*>{L"third_party/menu/", L"res/menu/"};
     for (const wchar_t* p : {L"third_party/menu/splash_snicolast.mp4", L"res/menu/splash_snicolast.mp4"})
         if (!daytona && video_.open(p)) {
@@ -318,7 +318,9 @@ bool Frontend::init(const std::string& font_dir) {
     };
     Picture splash;
     if (!daytona && load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
-    // Daytona: third_party/menu/dayto2pe/logo.png (else the title in letters)
+    // Daytona: third_party/menu/dayto2pe/logo.png, the player's own; else
+    // data/dayto2pe/logo.png, drawn from the ROM by the build (menu_logo.h);
+    // else the title in letters
     load(L"logo.png", logo_);
     for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the port's credit, for both games
         if (load_image(std::wstring(dir) + L"snicolast.png", credit_.px, credit_.w, credit_.h)) break;

@@ -17,6 +17,10 @@
 #include "image_io.h"
 #include "r3d_state.h"
 
+// A Real3D texel of format fmt (R3DVertex::tex bits 28-31) as 8-bit RGBA,
+// the same as r3d.frag's decode()
+void decode_texel(uint16_t t, uint32_t fmt, uint8_t* rgba);
+
 class TexturePack {
 public:
     static constexpr uint32_t MAX_SLOTS = 4096;   // replacement images on the GPU (slot 0 = none)
@@ -25,7 +29,15 @@ public:
     // written (empty = no dumping); clean_dir: where the originals of the
     // replaced textures are remembered (empty = not kept between runs)
     void init(const std::string& dir, const std::string& dump_dir, const std::string& clean_dir = "");
-    bool active() const { return !available_.empty() || !dump_dir_.empty(); }
+    bool active() const { return !available_.empty() || !generated_.empty() || !dump_dir_.empty(); }
+    // Textures replaced by themselves upscaled (flat_upscale.h), made when
+    // first seen, by their hash: Daytona's title logo. Only textures of a
+    // size one of them has are hashed when nothing else is replaced
+    void add_upscaled(uint64_t hash, int w, int h, int factor);
+    // Off: no texture is taken for a replaced one with dirt blended in, and
+    // the originals are not remembered (Sega Rally 2's mud and snow; in
+    // Daytona another texture of the same size could be taken for a logo's)
+    void set_dirt(bool on) { dirt_ = on; }
     // Fewer slots than MAX_SLOTS when the GPU cannot hold that many (R3DRenderer::texture_slots)
     void set_max_slots(uint32_t n) { max_slots_ = n < MAX_SLOTS ? n : MAX_SLOTS; }
 
@@ -47,6 +59,11 @@ public:
 
 private:
     uint32_t max_slots_ = MAX_SLOTS;
+    struct Upscaled {
+        int w, h, factor;
+    };
+    std::unordered_map<uint64_t, Upscaled> generated_;   // hash -> how it is upscaled
+    bool dirt_ = true;
     struct Entry {
         uint64_t generation;
         uint32_t slot;

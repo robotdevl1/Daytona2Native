@@ -210,6 +210,7 @@ add_executable(Daytona2 WIN32
     src/runtime/runtime.cpp
     src/runtime/app.cpp
     src/runtime/app_files.cpp
+    src/runtime/menu_logo.cpp
     src/runtime/app_input.cpp
     src/runtime/settings_bridge.cpp
     src/runtime/eeprom.cpp
@@ -231,6 +232,7 @@ add_executable(Daytona2 WIN32
     ${MINIZ_DIR}/miniz.c
     src/video/tilegen.cpp
     src/video/texture_pack.cpp
+    src/video/flat_upscale.cpp
     src/video/pack2d.cpp
     src/video/sky_pack.cpp
     src/video/text_hd.cpp

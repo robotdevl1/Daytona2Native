@@ -117,8 +117,16 @@ not confirmed yet; a fast local network is needed (each picture waits for
 the others),
 and pausing one game holds up the others.
 
-**Menu art.** For now a drawn placeholder: the backdrop and the title in
-letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with
+**Menu art.** The logo is the game's own: the build runs the game without a
+window to the attract's title screen and draws its logo at a high
+resolution into `data/dayto2pe/logo.png` (about half a minute, once; delete
+the file to have it made again). DAYTONA USA is drawn from the game's own
+polygons, so it is sharp at any size; the flags, the red 2 and POWER EDITION
+are small textures, upscaled for it. The same three textures are drawn
+upscaled in the game's own title screen. Made from your ROM, the logo stays
+on your machine like the rest of `data/`. Without it (the step failed) the
+menu shows the title in letters. The backdrop is a drawn placeholder.
+Pictures named `background.png` (or `.jpg`) and `logo.png` (with
 transparency) in `third_party/menu/dayto2pe/` replace them. A logo is fitted in a box above the
 menu: at most 640 x 389 pixels at 1080p (36% of the window high), so a
 square-ish one is drawn taller than a wide one and the entries move down

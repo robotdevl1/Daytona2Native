@@ -73,6 +73,7 @@ cp "build/bazzite/dayto2pe/$PROG" "$OUT/"
 strip "$OUT/$PROG" 2>/dev/null || true
 mkdir -p "$OUT/data/dayto2pe"
 cp data/dayto2pe/*.bin data/dayto2pe/game.txt "$OUT/data/dayto2pe/"
+[ -f data/dayto2pe/logo.png ] && cp data/dayto2pe/logo.png "$OUT/data/dayto2pe/"   # the menu's logo (build.sh)
 rm -f "$OUT/data/dayto2pe/ram_boot.bin"   # (analyze.py's, not the game's)
 # The dome (src/runtime/dome.cpp): only the three ROM files it reads
 DOME=no

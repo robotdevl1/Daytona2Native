@@ -416,6 +416,20 @@ def main():
             print("(changed: Power Edition again)")
             build_pe(tc, state)
 
+    # The menu's logo, drawn from the attract's title screen
+    # (src/runtime/menu_logo.h), once: data\dayto2pe\logo.png (delete it to
+    # have it made again). Made from the ROM, so it stays on this machine
+    if not tc.cross and not os.path.exists("data/dayto2pe/logo.png"):
+        step("==== The menu's logo (the game run without a window to its title screen, about half a minute)")
+        with open(os.path.join("out", "make_logo.log"), "w") as log:
+            code = subprocess.call([os.path.join(ROOT, "Daytona2PE.exe"), "--make-logo", os.path.join("data", "dayto2pe", "logo.png")],
+                                   cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        if code == 0:
+            with open(os.path.join("out", "make_logo.log"), errors="replace") as log:
+                print("".join(line for line in log if line.startswith("[logo]")), end="")
+        else:
+            print("(The logo could not be made, see out\\make_logo.log: the menu shows the title in letters.)")
+
     print(f"\nDone: {state['built']}")
     if tc.cross:
         print("(A check of the Windows build: the .exe holds code made from the ROM, never share it.)")

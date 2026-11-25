@@ -62,6 +62,7 @@
 #include "../video/ui_overlay.h"
 #include "../video/vk_presenter.h"
 #include "app_internal.h"
+#include "menu_logo.h"
 #include "settings_bridge.h"
 
 Options g_opt;   // command line and menu settings (options.h)
@@ -415,6 +416,18 @@ int main(int argc, char** argv) {
         g_inputs.daytona2 = true;
     }
     g_frame_limit = g_opt.frame_limit;
+    if (!g_opt.make_logo.empty()) {   // --make-logo: no window, on until the attract's title screen
+        g_opt.headless = true;
+        g_frame_limit = 30000;
+        g_on_title = [] {
+            std::shared_ptr<const R3DFrameState> state;
+            {
+                std::lock_guard<std::mutex> lock(g_r3d_mutex);
+                state = g_r3d_latest;
+            }
+            return state ? make_menu_logo(*state, g_opt.make_logo) : 0;
+        };
+    }
     for (const std::string& script : g_opt.auto_scripts) g_auto.parse(script);
     // Debugging aid: SR2_AUTO, as --auto but with the menu and the saved settings
     // (with SR2_DEBUG_JUMP: "gas+@1" drives a practice race of any course by itself)
@@ -620,9 +633,14 @@ int main(int argc, char** argv) {
     // is recognised with the mud or snow the game blends into it; texture_pack.h)
     pack.init("textures", g_opt.dump_textures ? "out/textures" : "", "save/clean_textures");
     pack.set_max_slots(renderer.texture_slots());
+    // The title logo's textures (the flags, the red 2, POWER EDITION) drawn
+    // from themselves upscaled (flat_upscale.h); none of Sega Rally 2's mud
+    pack.set_dirt(false);
+    for (const TitleTexture& t : TITLE_TEXTURES) pack.add_upscaled(t.hash, t.w, t.h, 4);
     // HD LIVERIES off (classic_liveries): the cars keep the ROM's own textures;
     // the pack stays loaded so the option changes during a race (dumping keeps it on)
-    auto liveries_pack = [&]() -> TexturePack* { return g_opt.classic_liveries && !g_opt.dump_textures ? nullptr : &pack; };
+    // (Daytona: always on, for the title's upscaled textures; HD LIVERIES is Sega Rally 2's)
+    auto liveries_pack = [&]() -> TexturePack* { return &pack; };
     builder.set_texture_pack(liveries_pack(), &g_texture_ram);
     // 2D replacements: the foreground (GPU slots 1-27) and the layers below the
     // 3D image (28-55; the backdrops of SkyPack use 56-63)

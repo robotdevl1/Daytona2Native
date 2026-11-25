@@ -1,6 +1,7 @@
 #include "texture_pack.h"
 
 #include "../common/fnv1a.h"
+#include "flat_upscale.h"
 
 #include <windows.h>
 
@@ -9,10 +10,8 @@
 #include <cstdio>
 #include <cstring>
 
-namespace {
-
 // Same decoding as r3d.frag decode(), to 8-bit RGBA
-void decode(uint16_t t, uint32_t fmt, uint8_t* o) {
+void decode_texel(uint16_t t, uint32_t fmt, uint8_t* o) {
     auto lum = [&](uint32_t l, uint32_t max, bool opaque, uint32_t a) {
         o[0] = o[1] = o[2] = uint8_t((l * 255 + max / 2) / max);
         o[3] = opaque ? uint8_t(a) : uint8_t(0);
@@ -44,8 +43,6 @@ void decode(uint16_t t, uint32_t fmt, uint8_t* o) {
     }
 }
 
-}  // namespace
-
 void TexturePack::init(const std::string& dir, const std::string& dump_dir, const std::string& clean_dir) {
     dir_ = dir;
     dump_dir_ = dump_dir;
@@ -73,9 +70,16 @@ void TexturePack::init(const std::string& dir, const std::string& dump_dir, cons
     }
 }
 
+void TexturePack::add_upscaled(uint64_t hash, int w, int h, int factor) { generated_[hash] = {w, h, factor}; }
+
 uint32_t TexturePack::lookup(uint32_t tex, R3DTextureRam& ram) {
     int x = int(tex & 2047), y = int((tex >> 11) & 2047);
     int w = 32 << ((tex >> 22) & 7), h = 32 << ((tex >> 25) & 7);
+    if (available_.empty() && dump_dir_.empty()) {   // only upscaled ones: not a texture of another size
+        bool size = false;
+        for (const auto& [hash, u] : generated_) size |= u.w == w && u.h == h;
+        if (!size) return 0;
+    }
     uint64_t generation = ram.texture_generation(x, y, w, h);
     auto it = cache_.find(tex);
     if (it != cache_.end() && it->second.generation == generation) return it->second.slot;
@@ -90,7 +94,7 @@ uint64_t TexturePack::decode_texture(uint32_t tex, R3DTextureRam& ram, uint64_t&
     uint32_t fmt = tex >> 28;
     generation = ram.read_texture(x, y, w, h, texels_);
     rgba_.resize(texels_.size() * 4);
-    for (size_t i = 0; i < texels_.size(); i++) decode(texels_[i], fmt, &rgba_[i * 4]);
+    for (size_t i = 0; i < texels_.size(); i++) decode_texel(texels_[i], fmt, &rgba_[i * 4]);
     uint32_t dims[2] = {uint32_t(w), uint32_t(h)};
     return fnv1a_bytes(rgba_.data(), rgba_.size(), fnv1a_bytes(dims, sizeof(dims)));
 }
@@ -124,6 +128,20 @@ uint32_t TexturePack::resolve(uint32_t tex, R3DTextureRam& ram, uint64_t& genera
 
     if (!dump_dir_.empty() && dumped_.insert(hash).second) png_save(dump_dir_ + name, w, h, rgba_.data());
 
+    if (auto g = generated_.find(hash); g != generated_.end()) {
+        auto loaded = slots_.find(hash);
+        if (loaded != slots_.end()) return loaded->second;
+        if (slots_.size() + 1 >= max_slots_) return 0;
+        RgbaImage img;
+        upscale_flat_art(rgba_.data(), w, h, g->second.factor, img.rgba);
+        img.w = w * g->second.factor;
+        img.h = h * g->second.factor;
+        img.slot = uint32_t(slots_.size() + 1);
+        slots_[hash] = img.slot;
+        pending_.push_back(std::move(img));
+        return slots_[hash];
+    }
+    if (!dirt_) return available_.count(hash) ? load_slot(hash) : 0;
     if (available_.count(hash)) {
         // A replaced texture: its original is remembered (once), to recognise
         // it later with dirt blended in
