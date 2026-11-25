@@ -102,6 +102,6 @@ to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).
 
 ## Working on it
 
-Start with [PROMPT.md](PROMPT.md) (how the work is done) and
-[docs/DAYTONA2_TECH.md](docs/DAYTONA2_TECH.md) (everything found so far,
-and what is next).
+Start with [docs/DAYTONA2_TECH.md](docs/DAYTONA2_TECH.md) (everything
+found so far, how to test, and what is next) and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

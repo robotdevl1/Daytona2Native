@@ -3,7 +3,7 @@
 The working log of the Daytona USA 2 port (Power Edition, and the original,
 Battle on the Edge): how it is built,
 what was found, how to test it, and what is next. **Read it in every new
-session, after `PROMPT.md`**, and add each finding here as it is made.
+session**, and add each finding here as it is made.
 Until 2026-11-19 the work was the `daytona2pe` branch of SegaRally2Native;
 this repository was split from it with its history. How to build it, its keys and its settings for a player are in
 [DAYTONA2.md](DAYTONA2.md).
@@ -134,7 +134,7 @@ retried between the PCs).
   Rally 2 that Daytona turns off by its settings is still there (the HD
   HUD's `Pack2D`, the liveries' `TexturePack`, the dust, `stats.cpp` and the
   achievements, the news and update check, the splash video): it can be
-  removed when it is in the way (PROMPT.md).
+  removed when it is in the way.
 
 ## What differs from Sega Rally 2
 

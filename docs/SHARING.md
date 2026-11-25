@@ -90,5 +90,6 @@ still comes first; the Wikipedia logo is no longer needed.
       snicolast and "a modified version" (licence term 3).
 - [ ] The inherited art above settled (kept with its source, or removed).
 - [ ] No `dist/` package, no program, no `data/` in the published tree.
-- [ ] Debugging notes that name personal paths or the user's machine removed
-      or made generic (PROMPT.md, docs).
+- [x] Debugging notes that name personal paths or the user's machine removed
+      or made generic (2026-11-25: the author's identity rewritten in the
+      history, the working brief PROMPT.md taken out of it and kept local).
