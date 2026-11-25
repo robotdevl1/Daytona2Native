@@ -5,6 +5,11 @@
 #include "../ui/frontend.h"
 
 const float BLOOM_STRENGTH[4] = {0.0f, 0.6f, 1.0f, 1.6f};
+const float ASPECT_RATIOS[4] = {4.0f / 3.0f, 16.0f / 9.0f, 2.4f, 32.0f / 9.0f};
+
+int aspect_setting(float max_aspect) {
+    return max_aspect < 1.5f ? 0 : max_aspect < 2.1f ? 1 : max_aspect < 2.9f ? 2 : 3;
+}
 
 void options_from_settings(Options& o, const FrontendSettings& ini) {
     o.volume = float(ini.volume);
@@ -33,6 +38,7 @@ void options_from_settings(Options& o, const FrontendSettings& ini) {
     o.interp = ini.smooth;
     o.saturation = ini.saturation / 100.0f;
     o.gamma = ini.gamma / 100.0f;
+    o.max_aspect = ASPECT_RATIOS[std::clamp(ini.aspect, 0, 3)];
 }
 
 void settings_from_options(FrontendSettings& s, const Options& o) {
@@ -60,4 +66,5 @@ void settings_from_options(FrontendSettings& s, const Options& o) {
     s.smooth = o.interp;
     s.saturation = std::clamp(int(o.saturation * 100 + 0.5f), 0, 200);
     s.gamma = std::clamp(int(o.gamma * 100 + 0.5f), 50, 150);
+    s.aspect = aspect_setting(o.max_aspect);
 }

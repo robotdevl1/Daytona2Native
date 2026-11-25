@@ -520,6 +520,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     printf("GPU: %s\n", presenter.device_name().c_str());
+    // A wider ASPECT RATIO than 16:9: the window as wide as that (as fits the monitor)
+    if (!getenv("SR2_WINDOW") && g_opt.max_aspect > 16.0f / 9.0f + 0.01f) presenter.fit_window_aspect(g_opt.max_aspect);
     if (aa_auto) g_opt.dlss = screen_height(presenter.hwnd()) > 1440;
     g_pads.trigger_rumble = g_opt.trigger_rumble;
     g_pads.init();
@@ -741,6 +743,7 @@ int main(int argc, char** argv) {
     UiOverlay ui;
     std::vector<uint32_t> ui_pixels;
     Dayto2Arcade arcade_written;   // the operator settings as the EEPROM has them
+    int aspect_shown = 1;          // the ASPECT RATIO in use (FrontendSettings::aspect)
     float haze_strength = g_opt.haze > 0 ? g_opt.haze : 1;
     float ao_strength = g_opt.ao > 0 ? g_opt.ao : 1;
     if (g_opt.menu) {
@@ -772,6 +775,7 @@ int main(int argc, char** argv) {
         frontend.dome_available = dome::available();
         s.dome = dome::g_default;
         frontend.aa_at_launch = s.aa;
+        aspect_shown = s.aspect;
         frontend.rt_available = renderer.ray_tracing_available();
         if (s.fullscreen && !presenter.fullscreen()) presenter.toggle_fullscreen();
         // the logo first (not when a debugging aid drives the menu)
@@ -1347,6 +1351,12 @@ int main(int argc, char** argv) {
                     g_pad_rumble = s.vibration;
                     g_trigger_share = s.trigger_rumble / 100.0f;
                     if (dome::available()) dome::g_default = s.dome;   // (from the next course select)
+                    if (s.aspect != aspect_shown) {   // ASPECT RATIO (not on every change: --aspect may be between them)
+                        aspect_shown = s.aspect;
+                        g_opt.max_aspect = ASPECT_RATIOS[std::clamp(s.aspect, 0, 3)];
+                        renderer.set_max_aspect(g_opt.max_aspect);
+                        presenter.fit_window_aspect(std::max(g_opt.max_aspect, 4.0f / 3.0f));   // a window takes its shape
+                    }
                     save_settings(s);
                     break;
                 default: break;

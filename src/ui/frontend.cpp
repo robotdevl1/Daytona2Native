@@ -184,6 +184,8 @@ int FrontendSettings::quality() const {
 
 // The ini's names of the difficulties, in the game's numbering (FrontendSettings::difficulty)
 static const char* const DIFFICULTY_KEYS[5] = {"normal", "hard", "very_hard", "very_easy", "easy"};
+// ... and of the aspect ratios (FrontendSettings::aspect)
+static const char* const ASPECT_KEYS[4] = {"4:3", "16:9", "21:9", "32:9"};
 
 void FrontendSettings::load(const char* path) {
     FILE* f = fopen(path, "r");
@@ -195,6 +197,10 @@ void FrontendSettings::load(const char* path) {
         std::string k = key, v = value;
         bool on = v == "1" || v == "on" || v == "true";
         if (k == "fullscreen") fullscreen = on;
+        else if (k == "aspect") {
+            for (int a = 0; a < 4; a++)
+                if (v == ASPECT_KEYS[a]) aspect = a;
+        }
         else if (k == "volume") volume = std::clamp(atoi(value), 0, 10);
         else if (k == "music") music = std::clamp(atoi(value), 0, 10);
         else if (k == "speakers") speakers = v == "surround" ? 1 : v == "headphones" ? 2 : 0;
@@ -252,6 +258,7 @@ std::string FrontendSettings::text() const {
     snprintf(buf, sizeof(buf), "check_updates = %d\nnews_seen = %d\nrt_reflections = %d\nglobal_illumination = %s\ndust = %s\ndifficulty = %s\nhd_liveries = %d\ntrigger_rumble = %d\n", check_updates, news_seen, reflections, gi == 2 ? "high" : gi ? "low" : "off", dust ? "enhanced" : "original", DIFFICULTY_KEYS[std::clamp(difficulty, 0, 4)], hd_liveries, trigger_rumble);
     out += buf;
     out += std::string("beginner_course = ") + (dome ? "dome" : "outdoor") + "\n";
+    out += std::string("aspect = ") + ASPECT_KEYS[std::clamp(aspect, 0, 3)] + "\n";
     return out;
 }
 
@@ -392,7 +399,7 @@ const wchar_t* const Frontend::TAB_NAMES[Frontend::TAB_COUNT] = {L"DISPLAY", L"G
 // camera flashes). A tab whose rows do not fit the page scrolls.
 const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_QUALITY, DISPLAY_TAB, L"PRESET"},
-    {OPT_DISPLAY, DISPLAY_TAB, L"SCREEN"}, {OPT_MOTION, DISPLAY_TAB}, {OPT_AA, DISPLAY_TAB},
+    {OPT_DISPLAY, DISPLAY_TAB, L"SCREEN"}, {OPT_ASPECT, DISPLAY_TAB}, {OPT_MOTION, DISPLAY_TAB}, {OPT_AA, DISPLAY_TAB},
     {OPT_SAT, DISPLAY_TAB, L"PICTURE"}, {OPT_GAMMA, DISPLAY_TAB}, {OPT_SHARPEN, DISPLAY_TAB},
     {OPT_UPDATES, DISPLAY_TAB, L"UPDATES"},
     {OPT_SUN, LIGHTING_TAB, L"LIGHTING"}, {OPT_SHADOWS, LIGHTING_TAB}, {OPT_HDR, LIGHTING_TAB}, {OPT_AO, LIGHTING_TAB},
@@ -460,6 +467,15 @@ const DebugPick DEBUG_COURSES[] = {{0, L"DESERT"}, {1, L"MOUNTAIN"}, {3, L"SNOWY
 // (FrontendSettings::difficulty)
 const int DIFFICULTY_ORDER[5] = {3, 4, 0, 1, 2};
 const wchar_t* const DIFFICULTY_NAMES[5] = {L"NORMAL", L"HARD", L"VERY HARD", L"VERY EASY", L"EASY"};
+// ASPECT RATIO (FrontendSettings::aspect). Each is the widest the picture
+// gets: a narrower screen is filled (16:9 fills a 16:10 one too), a wider one
+// gets black bars at the sides
+const wchar_t* const ASPECT_NAMES[4] = {L"4:3 ORIGINAL", L"16:9 WIDESCREEN", L"21:9 ULTRAWIDE", L"32:9 SUPER ULTRAWIDE"};
+const wchar_t* const ASPECT_HINTS[4] = {
+    L"The arcade's own 4:3 screen, with black bars at the sides",
+    L"Wider than the arcade: fills 16:9 and 16:10 screens, bars on wider ones",
+    L"Fills ultrawide screens (21:9: 2560x1080, 3440x1440); bars on wider ones",
+    L"Fills super ultrawide screens (32:9: 3840x1080, 5120x1440)"};
 const DebugPick DEBUG_CARS[] = {{2, L"FORD ESCORT"},   {3, L"SUBARU IMPREZA"}, {1, L"TOYOTA COROLLA"},
                                 {4, L"MITSUBISHI LANCER"}, {0, L"PEUGEOT 306"}, {5, L"LANCIA STRATOS"},
                                 {7, L"LANCIA DELTA"},  {6, L"TOYOTA CELICA"}};
@@ -546,6 +562,7 @@ std::vector<Frontend::Item> Frontend::items() const {
         for (wchar_t& c : connected) c = wchar_t(towupper(c));   // as the other values
         std::vector<Item> all = {{OPT_DISPLAY, L"DISPLAY", settings.fullscreen ? L"FULLSCREEN" : L"WINDOW",
                  pad_prompts ? L"Window or full screen" : L"Window or full screen (also F11 or Alt+Enter)"},
+                {OPT_ASPECT, L"ASPECT RATIO", ASPECT_NAMES[std::clamp(settings.aspect, 0, 3)], ASPECT_HINTS[std::clamp(settings.aspect, 0, 3)]},
                 {OPT_MOTION, L"MOTION", settings.smooth ? L"SMOOTH" : L"ORIGINAL",
                  L"Smooth: the 3D is also drawn between the game's 57.5 frames, at your monitor's refresh rate"},
                 {OPT_VOLUME, L"EFFECTS", std::to_wstring(settings.volume), L"Volume of the sound effects and voices"},
@@ -829,6 +846,7 @@ void Frontend::activate(const Item& it, int dir) {
     case OPT_HUD: settings.hd_hud = !settings.hd_hud; push(Action::SettingsChanged); break;
     case OPT_LIVERIES: settings.hd_liveries = !settings.hd_liveries; push(Action::SettingsChanged); break;
     case OPT_MOTION: settings.smooth = !settings.smooth; push(Action::SettingsChanged); break;
+    case OPT_ASPECT: settings.aspect = (settings.aspect + dir + 4) % 4; push(Action::SettingsChanged); break;
     case OPT_DIFFICULTY: {
         int at = 0;
         for (int i = 0; i < 5; i++)

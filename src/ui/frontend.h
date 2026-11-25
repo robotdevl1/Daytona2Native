@@ -63,6 +63,10 @@ struct FrontendSettings {
     bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
     int news_seen = 0;             // the newest news.txt entry the player closed with LATER
     bool dome = false;             // Daytona PE: BEGINNER is raced on Battle on the Edge's dome (runtime dome.h)
+    // ASPECT RATIO: the widest the picture gets (ASPECT_RATIOS in
+    // settings_bridge.h): 0 4:3 (the arcade's), 1 16:9, 2 21:9, 3 32:9.
+    // A narrower window is filled, a wider one gets bars at the sides
+    int aspect = 1;
 
     // save/settings.ini; missing keys keep their current value
     void load(const char* path);
@@ -174,7 +178,7 @@ private:
         RECORDS, ARCADE, GHOST,   // ARCADE, GHOST: PLAY's page
         DEBUG, DEBUG_COURSE, DEBUG_CAR, DEBUG_GEARS, DEBUG_TIME, DEBUG_GO,
         OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SUN, OPT_SHADOWS, OPT_SOFT, OPT_HDR, OPT_SHARPEN, OPT_HUD, OPT_LIVERIES,
-        OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES,
+        OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES, OPT_ASPECT,
         OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
         // Daytona USA 2's operator settings
         OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,

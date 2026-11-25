@@ -122,6 +122,27 @@ void VkPresenter::toggle_fullscreen() {
     fullscreen_ = !fullscreen_;
     resized_ = true;
 }
+
+void VkPresenter::fit_window_aspect(float aspect) {
+    if (fullscreen_ || IsZoomed(hwnd_) || aspect <= 0) return;
+    RECT client, frame{0, 0, 0, 0};
+    GetClientRect(hwnd_, &client);
+    AdjustWindowRect(&frame, DWORD(GetWindowLongA(hwnd_, GWL_STYLE)), FALSE);   // the borders and title bar
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoA(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi);
+    int max_w = (mi.rcWork.right - mi.rcWork.left) - (frame.right - frame.left);
+    int max_h = (mi.rcWork.bottom - mi.rcWork.top) - (frame.bottom - frame.top);
+    int h = std::min(int(client.bottom), max_h), w = int(h * aspect + 0.5f);
+    if (w > max_w) w = max_w, h = int(w / aspect + 0.5f);
+    if (w == client.right && h == client.bottom) return;
+    RECT win;
+    GetWindowRect(hwnd_, &win);
+    int x = std::clamp(int(win.left), int(mi.rcWork.left), int(mi.rcWork.right) - w - (frame.right - frame.left));
+    int y = std::clamp(int(win.top), int(mi.rcWork.top), int(mi.rcWork.bottom) - h - (frame.bottom - frame.top));
+    SetWindowPos(hwnd_, nullptr, x, y, w + (frame.right - frame.left), h + (frame.bottom - frame.top),
+                 SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+    resized_ = true;
+}
 #else
 // SDL's events as the Win32 messages wndproc gets: input_hook sees key
 // presses and mouse messages first (in window pixels), Esc closes, F11 and
@@ -180,6 +201,25 @@ void VkPresenter::set_cursor_visible(bool visible) {
 void VkPresenter::toggle_fullscreen() {
     fullscreen_ = !fullscreen_;
     SDL_SetWindowFullscreen(hwnd_, fullscreen_);   // borderless, at the desktop's size
+    resized_ = true;
+}
+
+void VkPresenter::fit_window_aspect(float aspect) {
+    if (fullscreen_ || (SDL_GetWindowFlags(hwnd_) & SDL_WINDOW_MAXIMIZED) || aspect <= 0) return;
+    int cw = 0, ch = 0;   // (in the window's own units, not pixels)
+    SDL_GetWindowSize(hwnd_, &cw, &ch);
+    SDL_Rect work{0, 0, 1 << 16, 1 << 16};
+    SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(hwnd_), &work);
+    int max_w = work.w * 95 / 100, max_h = work.h * 90 / 100;   // (room for the title bar and borders)
+    int h = std::min(ch, max_h), w = int(h * aspect + 0.5f);
+    if (w > max_w) w = max_w, h = int(w / aspect + 0.5f);
+    if (w == cw && h == ch) return;
+    SDL_SetWindowSize(hwnd_, w, h);
+    int x = 0, y = 0;
+    SDL_GetWindowPosition(hwnd_, &x, &y);
+    if (x + w > work.x + work.w || y + h > work.y + work.h)
+        SDL_SetWindowPosition(hwnd_, SDL_WINDOWPOS_CENTERED_DISPLAY(SDL_GetDisplayForWindow(hwnd_)),
+                              SDL_WINDOWPOS_CENTERED_DISPLAY(SDL_GetDisplayForWindow(hwnd_)));
     resized_ = true;
 }
 #endif

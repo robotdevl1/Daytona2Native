@@ -166,6 +166,18 @@ graphics), OPTIONS, ANTI-ALIASING OFF (or `--msaa 1`) helps: with the
 default 4x MSAA such a GPU may draw only 15-20 images a second, which the
 window's title shows (`Hz display`).
 
+**Aspect ratio.** OPTIONS, DISPLAY, ASPECT RATIO sets how wide the picture
+may get: 4:3 ORIGINAL (the arcade's screen), 16:9 WIDESCREEN (the default),
+21:9 ULTRAWIDE or 32:9 SUPER ULTRAWIDE. Each is the widest it gets: a
+narrower screen is filled (16:9 also fills a 16:10 screen, so there is no
+separate 16:10), a wider one gets black bars at the sides. It is the same
+full screen or in a window; in a window, choosing one reshapes the window to
+it (as wide as fits the monitor), and a window wider than 16:9 starts at that
+shape. `--aspect A:B` sets it from the command line (also any other ratio);
+settings.ini keeps it as `aspect = 4:3|16:9|21:9|32:9`. ULTRAWIDE is 2.4:1,
+not 21:9's 2.33:1: the ultrawide screens sold as 21:9 are 2.37:1 (2560x1080,
+3440x1440) to 2.4:1 (3840x1600).
+
 **Widescreen.** The 3D view fills a wide window; the 2D picture (the texts,
 the screens between races) stays in the 4:3 middle, its outermost columns
 carried on to the window's sides. In a race the HUD spreads out: LAP and the

@@ -45,6 +45,10 @@ public:
     HWND hwnd() const { return hwnd_; }
     void toggle_fullscreen();
     bool fullscreen() const { return fullscreen_; }
+    // In a window (not full screen, not maximized): its inside reshaped to
+    // width / height = aspect, keeping its height unless that would not fit
+    // the monitor's work area (then as wide as fits)
+    void fit_window_aspect(float aspect);
     void close() { quit_ = true; }
 
     // Sees key presses and mouse messages first; returning true swallows
