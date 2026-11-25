@@ -1,7 +1,7 @@
 # Sharing the code
 
-What can be shared, what must never be, and what is left to settle before
-the project goes public. Checked 2026-11-23 (branch `bote-course-in-pe`):
+What can be shared, what must never be, and what was settled before
+the project went to GitHub (robotdevl1/Daytona2Native, private at first). Checked 2026-11-23 and again 2026-11-25 (`main`):
 every file tracked in git, and every file ever added in its history.
 
 ## The rule
@@ -31,9 +31,9 @@ disagree):
 
 LICENSE names only Sega Rally 2 and must stay whole, so the Daytona
 equivalents live in README (Daytona USA is SEGA's trademark, no affiliation,
-where the menu's pictures come from). Before going public, README should also
-say in so many words: no Daytona USA 2 ROMs or anything made from them, no
-builds, the same terms as LICENSE for both games.
+where the menu's pictures come from). README's Terms section says it in so many
+words: no Daytona USA 2 ROMs or anything made from them, no builds, the same
+terms as LICENSE for both games.
 
 ## What is in git and why it is safe
 
@@ -81,13 +81,24 @@ still comes first; the Wikipedia logo is no longer needed.
 
 ## Checklist before publishing
 
-- [ ] `git log --all --format= --name-only --diff-filter=A | sort -u`: no ROM,
+- [x] `git log --all --format= --name-only --diff-filter=A | sort -u`: no ROM,
       dump, snapshot, `.bin`, generated code or picture from the game, ever.
       If one slipped in, the history must be rewritten before the push.
-- [ ] README: the no-ROM, no-build terms for both Daytona games; the credit to
-      snicolast and "a modified version" (licence term 3).
-- [ ] The inherited art above settled (kept with its source, or removed).
-- [ ] No `dist/` package, no program, no `data/` in the published tree.
+      (2026-11-25, after the history rewrite: nothing from either Daytona
+      ROM. The history inherited from Sega Rally 2 Native keeps the files
+      snicolast published there, since removed from the tree: its HD car
+      art, texture replacements and five screenshots in `docs/img/`.)
+- [x] README: the no-ROM, no-build terms for both Daytona games; the credit to
+      snicolast and "a modified version" (licence term 3). (2026-11-25:
+      README, Terms; and Credits, which LICENSE points to for the
+      third-party licences.)
+- [x] The inherited art above settled (kept with its source, or removed).
+      (2026-11-25: Sega Rally 2's logo, painting and HUD atlas removed, the
+      icon redrawn; the pad icons are CC0 with their source in
+      `res/pad/README.md`; the achievement padlocks were drawn for Sega
+      Rally 2 Native, SVG sources beside them; snicolast's credit kept.)
+- [x] No `dist/` package, no program, no `data/` in the published tree.
+      (2026-11-25: none tracked; `.gitignore` covers them.)
 - [x] Debugging notes that name personal paths or the user's machine removed
       or made generic (2026-11-25: the author's identity rewritten in the
       history, the working brief PROMPT.md taken out of it and kept local).

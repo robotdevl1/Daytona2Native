@@ -15,6 +15,37 @@ endorsed by SEGA. The menu's pictures are not part of the port: their
 sources and terms are in [docs/DAYTONA2.md](docs/DAYTONA2.md)
 (Menu art credits).
 
+## Terms
+
+This is a **modified version** of
+[Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Native), the
+original work of **snicolast**, shared under its licence:
+[LICENSE](LICENSE), the MIT License with Additional Terms that win where the
+two disagree. LICENSE is kept whole and names Sega Rally 2; its terms apply
+in the same way to both Daytona USA 2 games here, Power Edition and Battle on
+the Edge:
+
+- **No ROMs and no game data.** This repository holds no ROM of either game
+  and nothing made from one, and must never: no extracted data, translated
+  or generated code, the dome's transplanted code, the menu logo the build
+  draws, textures, models, music, sounds, snapshots or build output. All of
+  it is made on your own machine, in folders git ignores.
+- **No compiled builds.** Do not share the built program, or any package,
+  installer or archive that runs the game (the Bazzite package included:
+  it holds your ROMs), free or paid. Everyone builds it from the source and
+  their own ROMs.
+- **Your own copy.** You need your own `dayto2pe.zip` (and `daytona2.zip`
+  for the dome), and you alone are responsible for being entitled to them.
+- **Forks** keep LICENSE whole, keep the credit to snicolast and say they
+  are a modified version.
+- **Not affiliated.** An unofficial, non-commercial fan project, not
+  affiliated with, endorsed or sponsored by SEGA. Daytona USA, Daytona USA 2
+  and all of their names, code, art, music and sounds belong to SEGA and
+  their other owners; nothing here grants any right to them.
+- **Unofficial downloads.** No ROM, game data or build of this project is
+  distributed by its authors; any prebuilt download is in breach of these
+  terms and not approved or supported.
+
 ## What works
 
 A whole game: the boot, the attract, a coin, the course, car and gear
@@ -105,3 +136,34 @@ to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).
 Start with [docs/DAYTONA2_TECH.md](docs/DAYTONA2_TECH.md) (everything
 found so far, how to test, and what is next) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Credits
+
+- **snicolast**: [Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Native),
+  the recompiler, runtime, renderer and front end this port is built on;
+  the credit in the menu and the attract is theirs.
+- The menu's backdrop photo, downloaded by the build: by
+  [Haomeng Yang](https://unsplash.com/@haomeng_yang) on
+  [Unsplash](https://unsplash.com/photos/a-racetrack-curve-and-grandstands-are-shown-gEEHEm6yxIY)
+  (Unsplash License; [docs/DAYTONA2.md](docs/DAYTONA2.md), Menu art credits).
+- Gamepad button icons (`res/pad/`): "Controller Input Icons" by
+  ElDuderino, [CC0](https://opengameart.org/content/controller-input-icons).
+- The program's icon (`tools/make_icon.py`) and the achievement padlocks
+  (`res/achievements/`, Sega Rally 2's): drawn for these projects.
+- Third-party code in `third_party/`, each under its own licence (in its
+  folder): [glslang](https://github.com/KhronosGroup/glslang) (BSD-3-Clause
+  and others), [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)
+  (Apache-2.0 / MIT), [volk](https://github.com/zeux/volk) (MIT),
+  [Musashi](https://github.com/kstenerud/Musashi) (MIT, the sound board's
+  68000; its SoftFloat under its own terms), a Z80 core by Nicolas Allemand
+  (MIT), [stb](https://github.com/nothings/stb) (public domain / MIT),
+  [minimp3](https://github.com/lieff/minimp3) (CC0); downloaded at build
+  time: [SDL3](https://github.com/libsdl-org/SDL) (zlib) and
+  [miniz](https://github.com/richgel999/miniz) (MIT); on Windows without
+  Visual Studio, [llvm-mingw](https://github.com/mstorsjo/llvm-mingw),
+  [CMake](https://cmake.org) and [Ninja](https://ninja-build.org); with it,
+  optionally, NVIDIA's [DLSS SDK](https://github.com/NVIDIA/DLSS) (its own
+  licence, not redistributed).
+- Fonts (`third_party/fonts/`): Saira, Barlow, Share Tech Mono and others
+  from Google Fonts, under the SIL Open Font License 1.1 (each OFL file
+  beside them).
