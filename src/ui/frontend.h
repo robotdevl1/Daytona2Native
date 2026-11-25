@@ -69,6 +69,13 @@ struct FrontendSettings {
     // A narrower window is filled, a wider one gets bars at the sides
     int aspect = 1;
     int menu_colour = 0;   // MENU COLOUR: 0 yellow, 1 blue, 2 red (Frontend::ACCENTS)
+    // NETWORK (linked play, runtime net_board.h), from the next launch; --link
+    // and --link-port win over them
+    int link = 0;               // 0 off, 1 host, 2 join
+    int link_players = 2;       // hosting: the PCs in all, 2-8
+    std::string link_address;   // joining: the host's address
+    int link_port = 7700;       // TCP port (settings.ini only)
+    std::string link_text() const;   // the link as --link takes it ("" off, "host:N", the address)
 
     // save/settings.ini; missing keys keep their current value
     void load(const char* path);
@@ -141,6 +148,13 @@ public:
     bool dome_available = false;   // Power Edition with Battle on the Edge's ROM: BEGINNER COURSE is offered
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
     bool rt_available = false;   // the GPU can trace rays (RAY TRACING option)
+    // NETWORK tab (app.cpp sets them at launch): this PC's addresses, the
+    // link the game started with (FrontendSettings::link_text, the port) and
+    // how it is now
+    std::wstring this_pc;
+    std::string link_at_launch;
+    int port_at_launch = 7700;
+    std::wstring link_status;
     std::wstring gamepads;  // the pads connected, for the CONTROLS tab ("" = none)
     bool pad_prompts = false;   // a gamepad drives the menu: its buttons in the key help and hints, not the keyboard's
 
@@ -185,7 +199,20 @@ private:
         // Daytona USA 2's operator settings
         OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
         OPT_D2_DOME, OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
+        // linked play (NETWORK)
+        OPT_NET_LINK, OPT_NET_PLAYERS, OPT_NET_ADDRESS, OPT_NET_THIS_PC, OPT_NET_STATUS,
     };
+    // HOST ADDRESS being typed: the number being changed (0-3, -1 not
+    // editing), the four, whether the next digit starts that number afresh,
+    // and the address before (Esc puts it back)
+    int addr_edit_ = -1;
+    int addr_[4] = {0, 0, 0, 0};
+    bool addr_fresh_ = true;
+    std::string addr_before_;
+    void start_address_edit();
+    void end_address_edit(bool keep);
+    bool address_key(int vk);
+    std::wstring address_shown() const;
     bool shown_for_game(Id id) const;   // the option belongs to the game on (Sega Rally 2's or Daytona's)
     struct Item {
         Id id;
@@ -354,8 +381,8 @@ private:
     bool wrap_ = false;
     // Settings sections (tab_of in frontend.cpp says where each option goes),
     // shown as a column at the left of the settings page
-    enum { DISPLAY_TAB, LIGHTING_TAB, AUDIO_TAB, CONTROLS_TAB, GAME_TAB };   // LIGHTING_TAB is shown as GRAPHICS
-    static constexpr int TAB_COUNT = 5;
+    enum { DISPLAY_TAB, LIGHTING_TAB, AUDIO_TAB, CONTROLS_TAB, GAME_TAB, NETWORK_TAB };   // LIGHTING_TAB is shown as GRAPHICS
+    static constexpr int TAB_COUNT = 6;
     static const wchar_t* const TAB_NAMES[TAB_COUNT];
     static int tab_of(Id id);
     struct OptionTab {

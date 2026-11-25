@@ -1,6 +1,7 @@
 #include "settings_bridge.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "../ui/frontend.h"
 
@@ -39,6 +40,8 @@ void options_from_settings(Options& o, const FrontendSettings& ini) {
     o.saturation = ini.saturation / 100.0f;
     o.gamma = ini.gamma / 100.0f;
     o.max_aspect = ASPECT_RATIOS[std::clamp(ini.aspect, 0, 3)];
+    o.link = ini.link_text();   // (--link and --link-port, parsed after, win)
+    o.link_port = ini.link_port;
 }
 
 void settings_from_options(FrontendSettings& s, const Options& o) {
@@ -67,4 +70,14 @@ void settings_from_options(FrontendSettings& s, const Options& o) {
     s.saturation = std::clamp(int(o.saturation * 100 + 0.5f), 0, 200);
     s.gamma = std::clamp(int(o.gamma * 100 + 0.5f), 50, 150);
     s.aspect = aspect_setting(o.max_aspect);
+    // the link as it started (from settings.ini, or --link over it)
+    s.link_port = o.link_port;
+    if (o.link.empty()) s.link = 0;
+    else if (o.link.rfind("host", 0) == 0) {
+        s.link = 1;
+        if (o.link.size() > 5 && o.link[4] == ':') s.link_players = std::clamp(atoi(o.link.c_str() + 5), 2, 8);
+    } else {
+        s.link = 2;
+        s.link_address = o.link;
+    }
 }

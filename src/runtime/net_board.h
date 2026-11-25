@@ -47,3 +47,7 @@ void net_board_write32(uint32_t a, uint32_t v);
 
 void net_board_frame(uint64_t frame);   // the game thread, once a frame (start of VBlank)
 void net_board_stop();    // at exit: tells the others
+
+// This PC's IPv4 addresses on its networks (not the loopback), for the
+// NETWORK tab: what the others type to join it
+std::vector<std::string> net_local_addresses();

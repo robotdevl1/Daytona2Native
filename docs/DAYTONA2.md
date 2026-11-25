@@ -92,11 +92,15 @@ kept at SINGLE, from the first start (no NETWORK BOARD NOT PRESENT), and
 put back if it is changed in the TEST menu.
 
 **Linked play (work in progress).** Two or more PCs on the same network
-can race each other, as linked cabinets do in the arcade. On one PC start
-the game with `--link host` (or `--link host:3` for three PCs in all, up to
-8); on each of the others with `--link ADDRESS`, the first PC's address
-(`--link-port` if port 7700 is taken; it must be open on the first PC:
-`ip -4 addr` there gives its address, and on Fedora or Bazzite `sudo
+can race each other, as linked cabinets do in the arcade. In OPTIONS,
+NETWORK: on one PC set LINK to HOST (and PCS IN ALL, 2 to 8); on each of
+the others LINK to JOIN and HOST ADDRESS to the address the first PC shows
+under THIS PC (type it, or Up / Down change each number on a pad). It takes
+effect the next time the game starts (NOW says RESTART TO APPLY until
+then). From the command line the same is `--link host` (or `--link
+host:3`) and `--link ADDRESS`, which win over the menu
+(`--link-port`, or `link_port` in settings.ini, if port 7700 is taken; it must be open on the first PC:
+`ip -4 addr` there also gives its address, and on Fedora or Bazzite `sudo
 firewall-cmd --add-port=7700/tcp` opens the port if needed, though between
 the laptop and the Bazzite PC nothing was). All must run the same build
 (another is turned away: "another game or version"). Each shows THIS IS MASTER CONTROLLER or THIS IS
@@ -110,8 +114,7 @@ play, and the coins, VOCAL and WHEEL FORCE stay each PC's own. LINK ID
 and CAR NUMBER are set for you (LINK ID goes back to SINGLE the next time
 the game starts without `--link`). Keep a laptop on mains power: on
 battery it may run the game at half speed, and every linked PC waits for
-the slowest. For now: the
-command line only; a race of two is checked with two copies on one PC,
+the slowest. For now: a race of two is checked with two copies on one PC,
 while between two PCs on a home network they link but a race of two is
 not confirmed yet; a fast local network is needed (each picture waits for
 the others),

@@ -1799,8 +1799,9 @@ At run time:
   box is a side effect of its own near plane. The viewport nodes' words
   0x2B and 0x2C (near and far in MAME's notes) are all 0 in this scene. The
   box polygons' headers are ordinary (h0 `& 0x300` clear; texture 32x32).
-  Open: what hides it on the real board, if it is hidden (footage of the
-  cabinet's attract would settle it); a fix for this shot alone (the car's
+  Open: what hides it on the real board, if it is hidden. 2026-11-25: the
+  user found footage of a cabinet's attract that seems to show the box
+  too (a second source wanted before calling it the arcade's own); a fix for this shot alone (the car's
   viewport, polygons all within about 0.06 of the camera) would be a
   game-specific patch.
 - In the attract's race demo, a wall the car scrapes along comes out solid
@@ -1818,8 +1819,8 @@ At run time:
   default for small GPUs, is worth looking at.
 - Linked play (`--link`, The network board) races two copies on one PC;
   between two PCs it links, but the players raced alone (The network
-  board: the settings and the join window); only from the command line
-  (no menu entry yet).
+  board: the settings and the join window). Set from the NETWORK tab
+  (2026-11-25) or the command line.
   Not tried: more than two cabinets, the pause menu while linked (it stops
   that copy's game, so the others wait for it; after 30 s they take the
   link as broken), a cabinet leaving at the selects, starting again after
@@ -1831,8 +1832,8 @@ At run time:
 
 ## Next
 
-- **The dome's road crack: found and fixed (2026-11-24, third session; to
-  be seen by the user in a race).** The cause: `r3d_widen_screen_fills`
+- **The dome's road crack: found and fixed (2026-11-24, third session;
+  confirmed by the user in a race, 2026-11-25).** The cause: `r3d_widen_screen_fills`
   (r3d_screen.cpp) stretches x by the window's width over 4:3 for every
   triangle of a full-screen viewport that is not the world whose screen box
   covers the viewport (fades, flashes). The world tracking keeps the dome's
@@ -1944,17 +1945,36 @@ At run time:
   frames ahead (the game would see the others' blocks that many frames
   late, as it already sees them one frame late), keeping the frames in step
   without waiting for each round trip; whether the game's car positions and
-  its own sync tolerate the delay is the question. Also a menu entry (HOST
-  / JOIN) and how a player finds the host's address.
+  its own sync tolerate the delay is the question. The menu entry is done
+  (below); finding the host without typing its address (a UDP broadcast
+  the host answers) would be the next step there.
+- **The NETWORK tab (2026-11-25).** OPTIONS, NETWORK: LINK (OFF, HOST,
+  JOIN), PCS IN ALL (hosting, 2-8), HOST ADDRESS (joining), this PC's
+  addresses (`net_local_addresses`, net_board.cpp: the up interfaces but
+  the loopback and the bridges of docker, libvirt and veth) and NOW (the
+  link this launch, or RESTART TO APPLY). settings.ini: `link`,
+  `link_players`, `link_address`, `link_port` (no row: rarely changed);
+  `options_from_settings` turns them into `--link`'s text, which the
+  command line, parsed after, overrides (and `save_settings` keeps the
+  file's own value for a key the command line changed). Applied at the next
+  launch only: the board is started and LINK ID written to the EEPROM
+  before the menu. HOST ADDRESS: Enter (or a click) starts typing it
+  (`Frontend::address_key`): digits (the keypad too, mapped in
+  win32_shim.cpp), `.` or Right to the next number, Up / Down +-1, LB / RB
+  (Q / E) +-10, Backspace, Enter keeps, Esc puts the old one back; it
+  starts from this PC's network with `.1`. Checked: a scripted menu run set
+  JOIN 192.168.1.10; the next launch logged `[link] joining
+  192.168.1.10:7700` and NOW showed JOINING (captures). Not tried: HOST
+  from the menu between two PCs.
 - Ready for the user to test (2026-11-21, third build): both programs and
   the Bazzite package with the cars kept in the window's sides (The cars at
   the window's sides). The second build (the attract's burning car steady,
   the race HUD at the sides from the race's first picture) and the first
   (the per-game settings, the colour wipe): the user's Bazzite tests of the
   menus, START on a pad and Game Mode all good.
-- The widened culling (Findings, The cars at the window's sides): to be
-  seen by eye in a race, and on the Bazzite PC (more cars drawn: the
-  build's time, `LW_FRAMELOG`).
+- The widened culling (Findings, The cars at the window's sides): seen by
+  the user in a race (2026-11-25: all cars drawn). On the Bazzite PC the
+  build's time with more cars drawn (`LW_FRAMELOG`) not measured.
 - The per-game settings (The launch menu, 2026-11-21): seen in captures
   from both programs; the colours seen by the user on the Bazzite PC
   (2026-11-21: "great"). Not tried yet: the GAME tab from the pause menu

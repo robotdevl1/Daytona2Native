@@ -794,6 +794,16 @@ int main(int argc, char** argv) {
         g_settings_launch = s;
         frontend.dome_available = dome::available();
         s.dome = dome::g_default;
+        // NETWORK: this PC's addresses, and the link it started with
+        for (const std::string& a : net_local_addresses())
+            frontend.this_pc += (frontend.this_pc.empty() ? L"" : L", ") + std::wstring(a.begin(), a.end());
+        frontend.link_at_launch = s.link_text();
+        frontend.port_at_launch = s.link_port;
+        {
+            std::wstring addr(s.link_address.begin(), s.link_address.end());
+            frontend.link_status = s.link == 1 ? L"HOSTING " + std::to_wstring(s.link_players) + L" PCS"
+                                 : s.link == 2 ? L"JOINING " + addr : std::wstring(L"NOT LINKED");
+        }
         frontend.aa_at_launch = s.aa;
         aspect_shown = s.aspect;
         frontend.rt_available = renderer.ray_tracing_available();

@@ -32,6 +32,8 @@ static bool would_block() { return WSAGetLastError() == WSAEWOULDBLOCK; }
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -572,4 +574,42 @@ void net_board_stop() {
     }
     if (g_board.listener != kNoSocket) close_socket(g_board.listener);
     if (Socket s = g_board.connected.exchange(kNoSocket); s != kNoSocket) close_socket(s);
+}
+
+std::vector<std::string> net_local_addresses() {
+    std::vector<std::string> out;
+    auto add = [&](const sockaddr* sa) {
+        if (!sa || sa->sa_family != AF_INET) return;
+        const in_addr& a = reinterpret_cast<const sockaddr_in*>(sa)->sin_addr;
+        if ((ntohl(a.s_addr) >> 24) == 127) return;   // loopback
+        char name[INET_ADDRSTRLEN] = {};
+        inet_ntop(AF_INET, &a, name, sizeof name);
+        if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+    };
+#ifdef _WIN32
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return out;
+    char host[256] = {};
+    addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_INET;
+    if (gethostname(host, sizeof host) == 0 && getaddrinfo(host, nullptr, &hints, &res) == 0) {
+        for (addrinfo* r = res; r; r = r->ai_next) add(r->ai_addr);
+        freeaddrinfo(res);
+    }
+    WSACleanup();
+#else
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return out;
+    for (ifaddrs* i = list; i; i = i->ifa_next)
+        if ((i->ifa_flags & IFF_UP) && !(i->ifa_flags & IFF_LOOPBACK)) {
+            // (not the bridges of containers and virtual machines: docker0, br-..., virbr0)
+            std::string name = i->ifa_name ? i->ifa_name : "";
+            if (name.rfind("docker", 0) == 0 || name.rfind("br-", 0) == 0 || name.rfind("virbr", 0) == 0 ||
+                name.rfind("veth", 0) == 0)
+                continue;
+            add(i->ifa_addr);
+        }
+    freeifaddrs(list);
+#endif
+    return out;
 }

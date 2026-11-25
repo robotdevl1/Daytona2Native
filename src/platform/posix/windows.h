@@ -119,6 +119,10 @@ struct WIN32_FIND_DATAA {
 #define VK_RIGHT 0x27
 #define VK_DOWN 0x28
 #define VK_DELETE 0x2E
+#define VK_NUMPAD0 0x60
+#define VK_NUMPAD9 0x69
+#define VK_DECIMAL 0x6E
+#define VK_OEM_PERIOD 0xBE
 #define VK_F1 0x70
 #define VK_F2 0x71
 #define VK_F3 0x72

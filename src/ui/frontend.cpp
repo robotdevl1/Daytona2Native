@@ -236,6 +236,10 @@ void FrontendSettings::load(const char* path) {
         else if (k == "beginner_course") dome = v == "dome";
         else if (k == "check_updates") check_updates = on;
         else if (k == "news_seen") news_seen = std::max(0, atoi(value));
+        else if (k == "link") link = v == "host" ? 1 : v == "join" ? 2 : 0;
+        else if (k == "link_players") link_players = std::clamp(atoi(value), 2, 8);
+        else if (k == "link_address") link_address = v == "-" ? std::string() : v;
+        else if (k == "link_port") link_port = std::clamp(atoi(value), 1, 65535);
     }
     fclose(f);
 }
@@ -262,7 +266,18 @@ std::string FrontendSettings::text() const {
     out += std::string("aspect = ") + ASPECT_KEYS[std::clamp(aspect, 0, 3)] + "\n";
     static const char* const MENU_COLOURS[3] = {"yellow", "blue", "red"};
     out += std::string("menu_colour = ") + MENU_COLOURS[std::clamp(menu_colour, 0, 2)] + "\n";
+    static const char* const LINKS[3] = {"off", "host", "join"};
+    out += std::string("link = ") + LINKS[std::clamp(link, 0, 2)] + "\n";
+    out += "link_players = " + std::to_string(link_players) + "\n";
+    out += "link_address = " + (link_address.empty() ? std::string("-") : link_address) + "\n";
+    out += "link_port = " + std::to_string(link_port) + "\n";
     return out;
+}
+
+std::string FrontendSettings::link_text() const {
+    if (link == 1) return "host:" + std::to_string(std::clamp(link_players, 2, 8));
+    if (link == 2) return link_address;
+    return "";
 }
 
 void FrontendSettings::save(const char* path) const {
@@ -403,7 +418,7 @@ const Frontend::Accent Frontend::ACCENTS[3] = {
     {0xC8241E, 0xFF6A5A, 0xD8564A, 0x12060A},
 };
 
-const wchar_t* const Frontend::TAB_NAMES[Frontend::TAB_COUNT] = {L"DISPLAY", L"GRAPHICS", L"AUDIO", L"CONTROLS", L"GAME"};
+const wchar_t* const Frontend::TAB_NAMES[Frontend::TAB_COUNT] = {L"DISPLAY", L"GRAPHICS", L"AUDIO", L"CONTROLS", L"GAME", L"NETWORK"};
 
 // Every settings option: its tab, within the tab the order shown, and the
 // heading of each group of rows (on its first one). This is the one place to
@@ -428,6 +443,8 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB}, {OPT_D2_DOME, GAME_TAB},
     {OPT_D2_COUNTRY, GAME_TAB, L"LANGUAGE AND VOICE"}, {OPT_D2_VOCAL, GAME_TAB}, {OPT_D2_ADVERTISE, GAME_TAB},
     {OPT_D2_FREE_PLAY, GAME_TAB, L"CABINET"}, {OPT_D2_MOTOR, GAME_TAB},
+    {OPT_NET_LINK, NETWORK_TAB, L"LINKED PLAY"}, {OPT_NET_PLAYERS, NETWORK_TAB}, {OPT_NET_ADDRESS, NETWORK_TAB},
+    {OPT_NET_THIS_PC, NETWORK_TAB, L"THIS PC"}, {OPT_NET_STATUS, NETWORK_TAB},
 };
 
 // Daytona USA 2 has none of Sega Rally 2's additions to its game (the dust,
@@ -435,14 +452,15 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
 // update check; Sega Rally 2 none of Daytona's operator settings
 bool Frontend::shown_for_game(Id id) const {
     bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
-    if (!daytona) return !d2;
+    if (!daytona) return !d2 && id < OPT_NET_LINK;   // (linked play: Daytona's network board)
     return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
                    id == OPT_UPDATES);
 }
 
 // Under each section's name in the column at the left
 static const wchar_t* const TAB_ABOUT[] = {L"Screen, smoothing, picture", L"Lighting, ray tracing, arcade art",
-                                           L"Volume, speakers, sound", L"Devices, vibration", L"Difficulty"};
+                                           L"Volume, speakers, sound", L"Devices, vibration", L"Difficulty",
+                                           L"Linked play"};
 
 const wchar_t* Frontend::group_of(Id id) {
     for (const OptionTab& o : OPTION_TABS)
@@ -683,6 +701,35 @@ std::vector<Frontend::Item> Frontend::items() const {
             all.push_back({OPT_D2_MOTOR, L"WHEEL FORCE", std::to_wstring(50 + 10 * std::clamp(a.motor, 0, 5)) + L"%",
                            L"Strength of the steering wheel's force feedback (the arcade's MOTOR POWER)"});
         }
+        if (daytona) {   // linked play (net_board.h), from the next launch
+            static const wchar_t* const LINKS[3] = {L"OFF", L"HOST", L"JOIN"};
+            static const wchar_t* const LINK_HINTS[3] = {
+                L"One PC on its own",
+                L"This PC is the first: the others JOIN it with its address (THIS PC, below)",
+                L"Race with the PC that HOSTs: type its address below"};
+            int l = std::clamp(settings.link, 0, 2);
+            all.push_back({OPT_NET_LINK, L"LINK", LINKS[l], LINK_HINTS[l]});
+            all.push_back({OPT_NET_PLAYERS, L"PCS IN ALL", std::to_wstring(std::clamp(settings.link_players, 2, 8)),
+                           L"How many PCs race, this one included: it waits for them all, 2 to 8", l == 1});
+            std::wstring edit_hint = pad_prompts ? L"Up / Down change the number, Left / Right move along, A keeps it, B puts it back"
+                                                 : L"Type it, or Up / Down change the number and Left / Right move along.  "
+                                                   L"Enter keeps it, Esc puts it back";
+            all.push_back({OPT_NET_ADDRESS, L"HOST ADDRESS", addr_edit_ >= 0 ? address_shown()
+                                                             : settings.link_address.empty() ? std::wstring(L"NOT SET")
+                                                             : std::wstring(settings.link_address.begin(), settings.link_address.end()),
+                           addr_edit_ >= 0 ? edit_hint
+                                           : L"The address the HOST shows under THIS PC.  Press to change it", l == 2});
+            all.push_back({OPT_NET_THIS_PC, L"ADDRESS", this_pc.empty() ? std::wstring(L"NO NETWORK") : this_pc,
+                           L"What the others type to join this PC, on the same network (port " +
+                               std::to_wstring(settings.link_port) + L")", false});
+            bool no_address = l == 2 && settings.link_address.empty();
+            bool changed = settings.link_text() != link_at_launch || settings.link_port != port_at_launch;
+            all.push_back({OPT_NET_STATUS, L"NOW", no_address ? std::wstring(L"NO HOST ADDRESS")
+                                                   : changed  ? std::wstring(L"RESTART TO APPLY") : link_status,
+                           no_address ? L"JOIN needs the HOST's address, above"
+                           : changed  ? L"The link changes from the next launch: quit and start the game again"
+                                      : L"The link this launch.  Linked, every PC races the HOST's race settings", false});
+        }
         std::vector<Item> list = {{TABS, L"", L"", pad_prompts ? L"LB / RB change the section"
                                                                : L"Q / E or Tab change the section, or click one"}};
         for (const OptionTab& o : OPTION_TABS)   // the tab's options in their order, then any not listed
@@ -898,6 +945,16 @@ void Frontend::activate(const Item& it, int dir) {
         push(Action::ArcadeChanged);
         break;
     case OPT_D2_MOTOR: a.motor = (std::clamp(a.motor, 0, 5) + dir + 6) % 6; push(Action::ArcadeChanged); break;
+    case OPT_NET_LINK: settings.link = (settings.link + dir + 3) % 3; push(Action::SettingsChanged); break;
+    case OPT_NET_PLAYERS:
+        if (settings.link != 1) break;
+        settings.link_players = 2 + (std::clamp(settings.link_players, 2, 8) - 2 + dir + 7) % 7;
+        push(Action::SettingsChanged);
+        break;
+    case OPT_NET_ADDRESS:
+        if (settings.link == 2) start_address_edit();
+        break;
+    case OPT_NET_THIS_PC: case OPT_NET_STATUS: break;   // to read
     case OPT_VIBRATION: settings.vibration = (settings.vibration + dir + 4) % 4; push(Action::SettingsChanged); break;
     case OPT_TRIGGERS:   // 0..100 % in steps of 10; a click past the top starts again from OFF
         settings.trigger_rumble = dir > 0 && settings.trigger_rumble >= 100 && wrap_
@@ -952,6 +1009,7 @@ bool Frontend::key(int vk) {
     if (starting) return true;   // nothing to choose while the game starts
     if (slide_from_ >= 0) finish_slide();   // the entries moving: in place at once, and the key does its job
     if (news_open_ && screen_ == Screen::Main) return news_key(vk);
+    if (addr_edit_ >= 0) return address_key(vk);
     auto list = items();
     int n = int(list.size());
     bool option_row = selected_ < n && (list[selected_].id >= OPT_QUALITY || list[selected_].id == DEBUG_COURSE ||
@@ -993,6 +1051,89 @@ bool Frontend::key(int vk) {
     case VK_ESCAPE: case VK_BACK: back(); return true;
     }
     return false;
+}
+
+// ---- HOST ADDRESS (NETWORK) ----
+
+void Frontend::start_address_edit() {
+    addr_before_ = settings.link_address;
+    int a[4];
+    // the address there, or this PC's network with .1 (the others' are nearby)
+    std::string from = settings.link_address;
+    if (from.empty() && !this_pc.empty()) {
+        std::wstring first = this_pc.substr(0, this_pc.find(L','));
+        from = std::string(first.begin(), first.end());
+        from = from.substr(0, from.rfind('.') + 1) + "1";
+    }
+    if (sscanf(from.c_str(), "%d.%d.%d.%d", &a[0], &a[1], &a[2], &a[3]) == 4)
+        for (int i = 0; i < 4; i++) addr_[i] = std::clamp(a[i], 0, 255);
+    else
+        addr_[0] = 192, addr_[1] = 168, addr_[2] = 1, addr_[3] = 1;
+    addr_edit_ = 3;   // (the last number: the one that differs on a home network)
+    addr_fresh_ = true;
+    dirty_ = true;
+}
+
+void Frontend::end_address_edit(bool keep) {
+    if (keep) {
+        char buf[32];
+        snprintf(buf, sizeof buf, "%d.%d.%d.%d", addr_[0], addr_[1], addr_[2], addr_[3]);
+        settings.link_address = buf;
+        push(Action::SettingsChanged);
+    } else {
+        settings.link_address = addr_before_;
+    }
+    addr_edit_ = -1;
+    dirty_ = true;
+}
+
+std::wstring Frontend::address_shown() const {
+    std::wstring s;
+    for (int i = 0; i < 4; i++) {
+        if (i) s += L".";
+        s += i == addr_edit_ ? L"[" + std::to_wstring(addr_[i]) + L"]" : std::to_wstring(addr_[i]);
+    }
+    return s;
+}
+
+bool Frontend::address_key(int vk) {
+    int& n = addr_[addr_edit_];
+    int digit = vk >= '0' && vk <= '9' ? vk - '0' : vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9 ? vk - VK_NUMPAD0 : -1;
+    dirty_ = true;
+    if (digit >= 0) {   // typed: the number grows, the next one after three digits
+        if (addr_fresh_ || n * 10 + digit > 255) n = digit;
+        else n = n * 10 + digit;
+        addr_fresh_ = false;
+        if (n >= 100 || n * 10 > 255) {
+            if (addr_edit_ < 3) addr_edit_++, addr_fresh_ = true;
+        }
+        return true;
+    }
+    switch (vk) {
+    case VK_OEM_PERIOD: case VK_DECIMAL: case VK_RIGHT: case 'D':
+        if (addr_edit_ < 3) addr_edit_++;
+        addr_fresh_ = true;
+        return true;
+    case VK_LEFT: case 'A':
+        if (addr_edit_ > 0) addr_edit_--;
+        addr_fresh_ = true;
+        return true;
+    case VK_UP: case 'W': n = (n + 1) % 256; addr_fresh_ = true; return true;
+    case VK_DOWN: case 'S': n = (n + 255) % 256; addr_fresh_ = true; return true;
+    case 'E': case VK_NEXT: n = (n + 10) % 256; addr_fresh_ = true; return true;    // (a pad's RB)
+    case 'Q': case VK_PRIOR: n = (n + 246) % 256; addr_fresh_ = true; return true;  // (LB)
+    case VK_BACK:
+        if (addr_fresh_ || n == 0) {
+            if (addr_edit_ > 0) addr_edit_--;
+            addr_fresh_ = false;
+        } else {
+            n /= 10;
+        }
+        return true;
+    case VK_RETURN: case VK_SPACE: end_address_edit(true); return true;
+    case VK_ESCAPE: end_address_edit(false); return true;
+    }
+    return true;   // nothing else while typing
 }
 
 // ---- UPDATE AVAILABLE ----
@@ -1204,6 +1345,7 @@ void Frontend::click(int x, int y) {
         return;
     }
     if (starting) return;
+    if (addr_edit_ >= 0) end_address_edit(true);   // a click elsewhere keeps what was typed
     POINT p{x, y};
     if (news_open_ && screen_ == Screen::Main) {
         for (int b = 0; b < 2; b++)
