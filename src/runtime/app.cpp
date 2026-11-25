@@ -677,6 +677,7 @@ int main(int argc, char** argv) {
     constexpr int D2_HUD_LEFT_FROM = 120, D2_HUD_LEFT_TO = 176, D2_HUD_LEFT_AT = 150;
     constexpr int D2_HUD_RIGHT_FROM = 300, D2_HUD_RIGHT_TO = 392, D2_HUD_RIGHT_AT = 340;
     static constexpr int D2_HUD_ROWS[2] = {120, 208};
+    constexpr int D2_HUD_LEFT_MAX_ROWS = 200;   // (the left band's furthest: 8 laps' times)
     struct Layers2D {
         uint64_t frame = ~0ull;   // the vblank
         std::vector<uint8_t> vram = std::vector<uint8_t>(TILEGEN_SIZE);   // its layer memory
@@ -688,6 +689,7 @@ int main(int argc, char** argv) {
         std::vector<RgbaImage> overlays, sky_pictures;   // new pictures for the GPU slots
         bool hud_band = false;
         int hud_splits[3] = {0, 0, 0};   // Sega Rally 2's race HUD (R3DRenderer::set_sr2_hud_splits)
+        int hud_rows[2] = {D2_HUD_ROWS[0], D2_HUD_ROWS[1]};   // Daytona's bands' rows (the left follows the lap list)
         bool hud_over_picture = false;   // ... its texts over a 2D picture that fills the screen (set_sr2_hud_over_picture)
         float overlay_brightness = 1;
         uint64_t shift_from = ~0ull, shift_to = ~0ull;   // the 2D frames of the back layers' shift
@@ -1017,6 +1019,20 @@ int main(int argc, char** argv) {
             };
             out.hud_splits[0] = empty_column(D2_HUD_LEFT_FROM, D2_HUD_LEFT_TO, D2_HUD_LEFT_AT, D2_HUD_ROWS[0]);
             out.hud_splits[1] = empty_column(D2_HUD_RIGHT_FROM, D2_HUD_RIGHT_TO, D2_HUD_RIGHT_AT, D2_HUD_ROWS[1]);
+            // The left band down to the end of the lap times: an 8-lap race
+            // (BEGINNER, the dome) lists them past row 120 (reported
+            // 2026-11-25: laps 6-8 stayed in the 4:3 place). Taken row by row
+            // while the split column stays empty, up to a gap of 16 rows
+            out.hud_rows[0] = D2_HUD_ROWS[0];
+            if (int split = out.hud_splits[0]) {
+                int last = -1;
+                for (int y = D2_HUD_ROWS[0]; y < D2_HUD_LEFT_MAX_ROWS && y - std::max(last, D2_HUD_ROWS[0]) < 16; y++) {
+                    if ((out.front[y * SCREEN_W + split] >> 24) != 0) break;
+                    for (int x = 0; x < split; x++)
+                        if ((out.front[y * SCREEN_W + x] >> 24) != 0) { last = y; break; }
+                }
+                if (last >= 0) out.hud_rows[0] = std::min(last + 4, D2_HUD_LEFT_MAX_ROWS);
+            }
             out.hud_band = out.hud_band && (out.hud_splits[0] || out.hud_splits[1]);
         }
         int offset[3];
@@ -1036,7 +1052,7 @@ int main(int argc, char** argv) {
         renderer.set_sky_coords(l.sky_coords.data());
         renderer.set_hud_band(l.hud_band);
         renderer.set_sr2_hud_splits(l.hud_splits);
-        renderer.set_hud_rows(D2_HUD_ROWS, true);
+        renderer.set_hud_rows(l.hud_rows, true);
         renderer.set_sr2_hud_over_picture(l.hud_over_picture);
         renderer.set_overlay_brightness(l.overlay_brightness);
         renderer.set_text_cells(l.text_cells.data());

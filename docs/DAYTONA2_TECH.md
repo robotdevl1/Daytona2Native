@@ -895,7 +895,12 @@ with Daytona's own layout:
 - Where: `compose_2d` (app.cpp) looks for an empty column of the foreground
   for each band, nearest 150 in 120-176 (rows 0-119, LAP) and nearest 340
   in 300-392 (rows 0-207, POSITION and TRAFFIC); a band with none found
-  stays in the middle, so nothing drawn across it is torn. In races so far
+  stays in the middle, so nothing drawn across it is torn. The left band
+  then follows the lap times down (each lap 16 rows from row 40: laps 6-8
+  of an 8-lap race, BEGINNER and the dome, are rows 120-167; reported
+  2026-11-25 as staying in the 4:3 place): row by row from 120 while the
+  split column stays empty, to the last row with something left of it plus
+  4, stopping at a 16-row gap or row 200 (`Layers2D::hud_rows`). In races so far
   both are always found (150 and 340). The rows go to the shader in the
   push block's `motion.y` and `motion.z` (0: Sega Rally 2's 200 and 128).
 - The 3D: small viewports go with their band as for Sega Rally 2; a
