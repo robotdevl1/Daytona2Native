@@ -239,6 +239,7 @@ void FrontendSettings::load(const char* path) {
         else if (k == "link") link = v == "host" ? 1 : v == "join" ? 2 : 0;
         else if (k == "link_players") link_players = std::clamp(atoi(value), 2, 8);
         else if (k == "link_address") link_address = v == "-" ? std::string() : v;
+        else if (k == "link_find") link_find = on;
         else if (k == "link_port") link_port = std::clamp(atoi(value), 1, 65535);
     }
     fclose(f);
@@ -271,12 +272,13 @@ std::string FrontendSettings::text() const {
     out += "link_players = " + std::to_string(link_players) + "\n";
     out += "link_address = " + (link_address.empty() ? std::string("-") : link_address) + "\n";
     out += "link_port = " + std::to_string(link_port) + "\n";
+    out += std::string("link_find = ") + (link_find ? "1" : "0") + "\n";
     return out;
 }
 
 std::string FrontendSettings::link_text() const {
     if (link == 1) return "host:" + std::to_string(std::clamp(link_players, 2, 8));
-    if (link == 2) return link_address;
+    if (link == 2) return link_find ? "auto" : link_address;
     return "";
 }
 
@@ -706,7 +708,7 @@ std::vector<Frontend::Item> Frontend::items() const {
             static const wchar_t* const LINK_HINTS[3] = {
                 L"One PC on its own",
                 L"This PC is the first: the others JOIN it with its address (THIS PC, below)",
-                L"Race with the PC that HOSTs: type its address below"};
+                L"Race with the PC that HOSTs: found on the network, or its address typed below"};
             int l = std::clamp(settings.link, 0, 2);
             all.push_back({OPT_NET_LINK, L"LINK", LINKS[l], LINK_HINTS[l]});
             all.push_back({OPT_NET_PLAYERS, L"PCS IN ALL", std::to_wstring(std::clamp(settings.link_players, 2, 8)),
@@ -715,14 +717,20 @@ std::vector<Frontend::Item> Frontend::items() const {
                                                  : L"Type it, or Up / Down change the number and Left / Right move along.  "
                                                    L"Enter keeps it, Esc puts it back";
             all.push_back({OPT_NET_ADDRESS, L"HOST ADDRESS", addr_edit_ >= 0 ? address_shown()
+                                                             : settings.link_find ? std::wstring(L"AUTO")
                                                              : settings.link_address.empty() ? std::wstring(L"NOT SET")
                                                              : std::wstring(settings.link_address.begin(), settings.link_address.end()),
                            addr_edit_ >= 0 ? edit_hint
-                                           : L"The address the HOST shows under THIS PC.  Press to change it", l == 2});
+                           : settings.link_find
+                               ? std::wstring(pad_prompts ? L"AUTO: the HOST is found on this network.  A types its address instead"
+                                                          : L"AUTO: the HOST is found on this network.  Enter types its address instead")
+                               : std::wstring(L"The address the HOST shows under THIS PC.  ") +
+                                     (pad_prompts ? L"A changes it, Left / Right back to AUTO" : L"Enter changes it, Left / Right back to AUTO"),
+                           l == 2});
             all.push_back({OPT_NET_THIS_PC, L"ADDRESS", this_pc.empty() ? std::wstring(L"NO NETWORK") : this_pc,
                            L"What the others type to join this PC, on the same network (port " +
                                std::to_wstring(settings.link_port) + L")", false});
-            bool no_address = l == 2 && settings.link_address.empty();
+            bool no_address = l == 2 && !settings.link_find && settings.link_address.empty();
             bool changed = settings.link_text() != link_at_launch || settings.link_port != port_at_launch;
             all.push_back({OPT_NET_STATUS, L"NOW", no_address ? std::wstring(L"NO HOST ADDRESS")
                                                    : changed  ? std::wstring(L"RESTART TO APPLY") : link_status,
@@ -951,8 +959,10 @@ void Frontend::activate(const Item& it, int dir) {
         settings.link_players = 2 + (std::clamp(settings.link_players, 2, 8) - 2 + dir + 7) % 7;
         push(Action::SettingsChanged);
         break;
-    case OPT_NET_ADDRESS:
-        if (settings.link == 2) start_address_edit();
+    case OPT_NET_ADDRESS:   // AUTO or the address typed (Enter types one: key())
+        if (settings.link != 2) break;
+        if (settings.link_find && settings.link_address.empty()) start_address_edit();
+        else settings.link_find = !settings.link_find, push(Action::SettingsChanged);
         break;
     case OPT_NET_THIS_PC: case OPT_NET_STATUS: break;   // to read
     case OPT_VIBRATION: settings.vibration = (settings.vibration + dir + 4) % 4; push(Action::SettingsChanged); break;
@@ -1046,7 +1056,8 @@ bool Frontend::key(int vk) {
         return true;
     case VK_RETURN: case VK_SPACE:
         hovered_ = -1;
-        if (selected_ < n && list[selected_].enabled) activate(list[selected_], +1);
+        if (selected_ < n && list[selected_].id == OPT_NET_ADDRESS && list[selected_].enabled) start_address_edit();
+        else if (selected_ < n && list[selected_].enabled) activate(list[selected_], +1);
         return true;
     case VK_ESCAPE: case VK_BACK: back(); return true;
     }
@@ -1057,6 +1068,7 @@ bool Frontend::key(int vk) {
 
 void Frontend::start_address_edit() {
     addr_before_ = settings.link_address;
+    find_before_ = settings.link_find;
     int a[4];
     // the address there, or this PC's network with .1 (the others' are nearby)
     std::string from = settings.link_address;
@@ -1079,9 +1091,11 @@ void Frontend::end_address_edit(bool keep) {
         char buf[32];
         snprintf(buf, sizeof buf, "%d.%d.%d.%d", addr_[0], addr_[1], addr_[2], addr_[3]);
         settings.link_address = buf;
+        settings.link_find = false;
         push(Action::SettingsChanged);
     } else {
         settings.link_address = addr_before_;
+        settings.link_find = find_before_;
     }
     addr_edit_ = -1;
     dirty_ = true;

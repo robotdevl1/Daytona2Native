@@ -1945,9 +1945,8 @@ At run time:
   frames ahead (the game would see the others' blocks that many frames
   late, as it already sees them one frame late), keeping the frames in step
   without waiting for each round trip; whether the game's car positions and
-  its own sync tolerate the delay is the question. The menu entry is done
-  (below); finding the host without typing its address (a UDP broadcast
-  the host answers) would be the next step there.
+  its own sync tolerate the delay is the question. The menu entry and
+  finding the host on the network are done (below).
 - **The NETWORK tab (2026-11-25).** OPTIONS, NETWORK: LINK (OFF, HOST,
   JOIN), PCS IN ALL (hosting, 2-8), HOST ADDRESS (joining), this PC's
   addresses (`net_local_addresses`, net_board.cpp: the up interfaces but
@@ -1966,6 +1965,20 @@ At run time:
   JOIN 192.168.1.10; the next launch logged `[link] joining
   192.168.1.10:7700` and NOW showed JOINING (captures). Not tried: HOST
   from the menu between two PCs.
+- **Finding the host (2026-11-25).** `--link auto` (HOST ADDRESS AUTO,
+  settings.ini `link_find`, the default for JOIN): the joining PC's
+  `connect_loop` asks before each try (`find_master`, net_board.cpp): a UDP
+  `D2LINK?` on the link's port number to 255.255.255.255, each interface's
+  broadcast address and 127.0.0.1 (two copies on one PC), and takes the
+  first `D2LINK!` answer of the same link version and game set (the answer
+  carries the TCP port). The master answers on that UDP port from its own
+  thread (`answer_loop`) for the whole run. NOW follows it live
+  (`link_status_now`, app.cpp: LOOKING FOR THE HOST, JOINING x, LINKED TO
+  x). Checked: two copies on this laptop, headless (the second in its own
+  folder, `--link auto`): `found the master at 192.168.1.10:7700`, linked as
+  cabinet 2 of 2. Not tried between two PCs (a firewall needs 7700/udp
+  open too) or on Windows (the interfaces from the host name: no
+  per-interface broadcast, only 255.255.255.255).
 - Ready for the user to test (2026-11-21, third build): both programs and
   the Bazzite package with the cars kept in the window's sides (The cars at
   the window's sides). The second build (the attract's burning car steady,

@@ -19,7 +19,7 @@
 
 struct LinkConfig {
     bool host = false;        // this PC is the master; otherwise it joins `address`
-    std::string address;      // the master's address (joining)
+    std::string address;      // the master's address (joining); "auto": found on the network (UDP, same port)
     int port = 7700;          // TCP port
     int nodes = 2;            // cabinets in all (the master waits for them), 2-8
 };
@@ -51,3 +51,8 @@ void net_board_stop();    // at exit: tells the others
 // This PC's IPv4 addresses on its networks (not the loopback), for the
 // NETWORK tab: what the others type to join it
 std::vector<std::string> net_local_addresses();
+
+// Joining with "auto": the master found on the network so far ("" while
+// looking). The master answers a UDP broadcast on the link's port number
+std::string net_board_host_found();
+bool net_board_linked();   // the cabinets numbered (the race can be linked)

@@ -78,6 +78,7 @@ void settings_from_options(FrontendSettings& s, const Options& o) {
         if (o.link.size() > 5 && o.link[4] == ':') s.link_players = std::clamp(atoi(o.link.c_str() + 5), 2, 8);
     } else {
         s.link = 2;
-        s.link_address = o.link;
+        s.link_find = o.link == "auto";
+        if (!s.link_find) s.link_address = o.link;
     }
 }

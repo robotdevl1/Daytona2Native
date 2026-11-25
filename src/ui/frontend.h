@@ -73,9 +73,10 @@ struct FrontendSettings {
     // and --link-port win over them
     int link = 0;               // 0 off, 1 host, 2 join
     int link_players = 2;       // hosting: the PCs in all, 2-8
-    std::string link_address;   // joining: the host's address
+    std::string link_address;   // joining: the host's address, typed
+    bool link_find = true;      // joining: the host found on the network (AUTO) instead of link_address
     int link_port = 7700;       // TCP port (settings.ini only)
-    std::string link_text() const;   // the link as --link takes it ("" off, "host:N", the address)
+    std::string link_text() const;   // the link as --link takes it ("" off, "host:N", "auto", the address)
 
     // save/settings.ini; missing keys keep their current value
     void load(const char* path);
@@ -209,6 +210,7 @@ private:
     int addr_[4] = {0, 0, 0, 0};
     bool addr_fresh_ = true;
     std::string addr_before_;
+    bool find_before_ = true;
     void start_address_edit();
     void end_address_edit(bool keep);
     bool address_key(int vk);

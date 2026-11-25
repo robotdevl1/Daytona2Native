@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -130,6 +131,102 @@ void tune(Socket s) {
     set_nonblocking(s);
 }
 
+// ---- Finding the master on the network (joining with "auto") ----
+// UDP on the link's port number: a joining PC broadcasts kFindAsk; the
+// master answers to the asker kFindReply, the link version (4 bytes LE), the
+// game set (16 bytes) and its TCP port (2 bytes LE). Only a master of the
+// same game and version is taken (another would turn the PC away anyway)
+constexpr char kFindAsk[] = "D2LINK?";
+constexpr char kFindReply[] = "D2LINK!";
+constexpr size_t kFindReplySize = 8 + 4 + 16 + 2;
+
+// This PC's interfaces: their IPv4 address and broadcast address (0 if none),
+// leaving out the loopback and the bridges of containers and virtual machines
+struct Interface4 {
+    in_addr addr{}, broadcast{};
+};
+std::vector<Interface4> interfaces4() {
+    std::vector<Interface4> out;
+#ifdef _WIN32
+    char host[256] = {};
+    addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_INET;
+    if (gethostname(host, sizeof host) == 0 && getaddrinfo(host, nullptr, &hints, &res) == 0) {
+        for (addrinfo* r = res; r; r = r->ai_next) {
+            Interface4 i;
+            i.addr = reinterpret_cast<const sockaddr_in*>(r->ai_addr)->sin_addr;
+            if ((ntohl(i.addr.s_addr) >> 24) != 127) out.push_back(i);
+        }
+        freeaddrinfo(res);
+    }
+#else
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return out;
+    for (ifaddrs* i = list; i; i = i->ifa_next) {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET) continue;
+        if (!(i->ifa_flags & IFF_UP) || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        std::string name = i->ifa_name ? i->ifa_name : "";
+        if (name.rfind("docker", 0) == 0 || name.rfind("br-", 0) == 0 || name.rfind("virbr", 0) == 0 ||
+            name.rfind("veth", 0) == 0)
+            continue;
+        Interface4 f;
+        f.addr = reinterpret_cast<const sockaddr_in*>(i->ifa_addr)->sin_addr;
+        if ((i->ifa_flags & IFF_BROADCAST) && i->ifa_broadaddr && i->ifa_broadaddr->sa_family == AF_INET)
+            f.broadcast = reinterpret_cast<const sockaddr_in*>(i->ifa_broadaddr)->sin_addr;
+        out.push_back(f);
+    }
+    freeifaddrs(list);
+#endif
+    return out;
+}
+
+// One round of asking (about `ms`): the address of the first master of this
+// game and version that answers ("" none), its TCP port in `found_port`
+std::string find_master(int port, int ms, int& found_port, const std::atomic<bool>& stopping) {
+    Socket s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s == kNoSocket) return "";
+    int one = 1;
+    setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&one), sizeof one);
+    std::vector<in_addr> to;
+    in_addr all{};
+    all.s_addr = htonl(INADDR_BROADCAST);
+    to.push_back(all);
+    for (const Interface4& i : interfaces4())
+        if (i.broadcast.s_addr) to.push_back(i.broadcast);
+    in_addr self{};
+    self.s_addr = htonl(INADDR_LOOPBACK);   // (two copies on one PC)
+    to.push_back(self);
+    for (const in_addr& a : to) {
+        sockaddr_in d{};
+        d.sin_family = AF_INET;
+        d.sin_port = htons(uint16_t(port));
+        d.sin_addr = a;
+        sendto(s, kFindAsk, int(sizeof kFindAsk - 1), 0, reinterpret_cast<sockaddr*>(&d), sizeof d);
+    }
+    std::string found;
+    auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (found.empty() && !stopping && !g_quit) {
+        int left = int(std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count());
+        if (left <= 0) break;
+        pollfd p{s, POLLIN, 0};
+        if (poll_sockets(&p, 1, std::min(left, 100)) <= 0) continue;
+        uint8_t m[64];
+        sockaddr_in from{};
+        socklen_t len = sizeof from;
+        int r = int(recvfrom(s, reinterpret_cast<char*>(m), sizeof m, 0, reinterpret_cast<sockaddr*>(&from), &len));
+        if (r < int(kFindReplySize) || memcmp(m, kFindReply, 7) != 0) continue;
+        uint32_t version = m[8] | m[9] << 8 | m[10] << 16 | uint32_t(m[11]) << 24;
+        std::string set(reinterpret_cast<const char*>(m + 12), strnlen(reinterpret_cast<const char*>(m + 12), 16));
+        if (version != kVersion || set != D2_SET) continue;
+        found_port = m[28] | m[29] << 8;
+        char name[INET_ADDRSTRLEN] = {};
+        inet_ntop(AF_INET, &from.sin_addr, name, sizeof name);
+        found = name;
+    }
+    close_socket(s);
+    return found;
+}
+
 // ---- The board ----
 enum class State { start, init, testing, ready, error };
 
@@ -162,6 +259,9 @@ struct Board {
     Socket listener = kNoSocket;
     std::vector<Peer> peers;   // the master: the joining PCs, in their order; joining: the master
     std::thread connector;     // joining: connects in the background
+    std::thread answerer;      // the master: answers the joining PCs looking for it (answer_loop)
+    std::mutex found_mutex;
+    std::string found;         // joining with "auto": the master found
     std::atomic<Socket> connected{kNoSocket};
     std::atomic<bool> stopping{false};
     bool hello_sent = false;
@@ -426,14 +526,60 @@ struct Board {
         return true;
     }
 
-    // Joining: tries the master every half second until it answers
+    // The master: answers kFindAsk on the link's port (UDP) until the end
+    void answer_loop() {
+        Socket s = socket(AF_INET, SOCK_DGRAM, 0);
+        if (s == kNoSocket) return;
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof one);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_port = htons(uint16_t(config.port));
+        a.sin_addr.s_addr = htonl(INADDR_ANY);
+        if (bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) {
+            printf("[link] cannot answer on UDP port %d: the others must type this PC's address\n", config.port);
+            close_socket(s);
+            return;
+        }
+        uint8_t reply[kFindReplySize] = {};
+        memcpy(reply, kFindReply, 7);
+        for (int i = 0; i < 4; i++) reply[8 + i] = uint8_t(kVersion >> (8 * i));
+        strncpy(reinterpret_cast<char*>(reply + 12), D2_SET, 16);
+        reply[28] = uint8_t(config.port), reply[29] = uint8_t(config.port >> 8);
+        while (!stopping && !g_quit) {
+            pollfd p{s, POLLIN, 0};
+            if (poll_sockets(&p, 1, 100) <= 0) continue;
+            char m[64];
+            sockaddr_in from{};
+            socklen_t len = sizeof from;
+            int r = int(recvfrom(s, m, sizeof m, 0, reinterpret_cast<sockaddr*>(&from), &len));
+            if (r >= int(sizeof kFindAsk - 1) && memcmp(m, kFindAsk, sizeof kFindAsk - 1) == 0)
+                sendto(s, reinterpret_cast<const char*>(reply), int(sizeof reply), 0, reinterpret_cast<sockaddr*>(&from), len);
+        }
+        close_socket(s);
+    }
+
+    // Joining: tries the master every half second until it answers (with
+    // "auto", asks the network for it first, every round)
     void connect_loop() {
+        bool find = config.address == "auto";
         while (!stopping) {
+            std::string address = config.address;
+            int tcp_port = config.port;
+            if (find) {
+                address = find_master(config.port, 500, tcp_port, stopping);
+                {
+                    std::lock_guard<std::mutex> lock(found_mutex);
+                    if (address != found && !address.empty()) printf("[link] found the master at %s:%d\n", address.c_str(), tcp_port);
+                    found = address;
+                }
+                if (address.empty()) continue;
+            }
             addrinfo hints{}, *res = nullptr;
             hints.ai_family = AF_INET;
             hints.ai_socktype = SOCK_STREAM;
-            std::string port = std::to_string(config.port);
-            if (getaddrinfo(config.address.c_str(), port.c_str(), &hints, &res) == 0 && res) {
+            std::string port = std::to_string(tcp_port);
+            if (getaddrinfo(address.c_str(), port.c_str(), &hints, &res) == 0 && res) {
                 Socket s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
                 if (s != kNoSocket && ::connect(s, res->ai_addr, socklen_t(res->ai_addrlen)) == 0) {
                     freeaddrinfo(res);
@@ -466,13 +612,22 @@ void net_board_start(const LinkConfig& config) {
             printf("[link] cannot listen on port %d (another program on it?)\n", config.port);
         else
             printf("[link] master: %d cabinets, listening on port %d\n", g_board.config.nodes, config.port);
+        g_board.answerer = std::thread([] { g_board.answer_loop(); });
     } else {
-        printf("[link] joining %s:%d\n", config.address.c_str(), config.port);
+        if (config.address == "auto") printf("[link] joining: looking for the master (UDP port %d)\n", config.port);
+        else printf("[link] joining %s:%d\n", config.address.c_str(), config.port);
         g_board.connector = std::thread([] { g_board.connect_loop(); });
     }
 }
 
 bool net_board_attached() { return g_board.attached; }
+
+std::string net_board_host_found() {
+    std::lock_guard<std::mutex> lock(g_board.found_mutex);
+    return g_board.found;
+}
+
+bool net_board_linked() { return g_board.state == State::ready; }
 
 int net_board_cabinet() { return g_board.state == State::ready ? g_board.index : -1; }
 
@@ -568,6 +723,7 @@ void net_board_stop() {
     if (!g_board.attached) return;
     g_board.stopping = true;
     if (g_board.connector.joinable()) g_board.connector.join();
+    if (g_board.answerer.joinable()) g_board.answerer.join();
     for (Peer& p : g_board.peers) {
         p.send(tag("BYE!"), nullptr, 0);
         p.close();
@@ -577,39 +733,18 @@ void net_board_stop() {
 }
 
 std::vector<std::string> net_local_addresses() {
-    std::vector<std::string> out;
-    auto add = [&](const sockaddr* sa) {
-        if (!sa || sa->sa_family != AF_INET) return;
-        const in_addr& a = reinterpret_cast<const sockaddr_in*>(sa)->sin_addr;
-        if ((ntohl(a.s_addr) >> 24) == 127) return;   // loopback
-        char name[INET_ADDRSTRLEN] = {};
-        inet_ntop(AF_INET, &a, name, sizeof name);
-        if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
-    };
 #ifdef _WIN32
     WSADATA wsa;
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return out;
-    char host[256] = {};
-    addrinfo hints{}, *res = nullptr;
-    hints.ai_family = AF_INET;
-    if (gethostname(host, sizeof host) == 0 && getaddrinfo(host, nullptr, &hints, &res) == 0) {
-        for (addrinfo* r = res; r; r = r->ai_next) add(r->ai_addr);
-        freeaddrinfo(res);
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return {};
+#endif
+    std::vector<std::string> out;
+    for (const Interface4& i : interfaces4()) {
+        char name[INET_ADDRSTRLEN] = {};
+        inet_ntop(AF_INET, &i.addr, name, sizeof name);
+        if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
     }
+#ifdef _WIN32
     WSACleanup();
-#else
-    ifaddrs* list = nullptr;
-    if (getifaddrs(&list) != 0) return out;
-    for (ifaddrs* i = list; i; i = i->ifa_next)
-        if ((i->ifa_flags & IFF_UP) && !(i->ifa_flags & IFF_LOOPBACK)) {
-            // (not the bridges of containers and virtual machines: docker0, br-..., virbr0)
-            std::string name = i->ifa_name ? i->ifa_name : "";
-            if (name.rfind("docker", 0) == 0 || name.rfind("br-", 0) == 0 || name.rfind("virbr", 0) == 0 ||
-                name.rfind("veth", 0) == 0)
-                continue;
-            add(i->ifa_addr);
-        }
-    freeifaddrs(list);
 #endif
     return out;
 }

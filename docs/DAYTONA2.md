@@ -94,14 +94,18 @@ put back if it is changed in the TEST menu.
 **Linked play (work in progress).** Two or more PCs on the same network
 can race each other, as linked cabinets do in the arcade. In OPTIONS,
 NETWORK: on one PC set LINK to HOST (and PCS IN ALL, 2 to 8); on each of
-the others LINK to JOIN and HOST ADDRESS to the address the first PC shows
-under THIS PC (type it, or Up / Down change each number on a pad). It takes
-effect the next time the game starts (NOW says RESTART TO APPLY until
-then). From the command line the same is `--link host` (or `--link
-host:3`) and `--link ADDRESS`, which win over the menu
+the others LINK to JOIN. HOST ADDRESS AUTO finds the host on the same
+network by itself; if it does not (a network that stops broadcasts, or a
+firewall), press Enter (A) on it and type the address the first PC shows
+under THIS PC (Up / Down change each number on a pad). It takes effect the
+next time the game starts (NOW says RESTART TO APPLY until then, then
+LOOKING FOR THE HOST, JOINING and LINKED). From the command line the same
+is `--link host` (or `--link host:3`) and `--link auto` or `--link
+ADDRESS`, which win over the menu
 (`--link-port`, or `link_port` in settings.ini, if port 7700 is taken; it must be open on the first PC:
 `ip -4 addr` there also gives its address, and on Fedora or Bazzite `sudo
-firewall-cmd --add-port=7700/tcp` opens the port if needed, though between
+firewall-cmd --add-port=7700/tcp --add-port=7700/udp` opens the port (UDP
+for AUTO) if needed, though between
 the laptop and the Bazzite PC nothing was). All must run the same build
 (another is turned away: "another game or version"). Each shows THIS IS MASTER CONTROLLER or THIS IS
 SLAVE MACHINE, then the linked attract (UP TO 2 PLAYERS MAY RACE AT ONCE).

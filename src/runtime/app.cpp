@@ -203,6 +203,20 @@ static std::vector<std::pair<std::string, std::string>> settings_lines(const Fro
     return lines;
 }
 
+// The NETWORK tab's NOW: the link of this launch (g_opt.link), as it is
+static std::wstring link_status_now() {
+    if (!net_board_attached()) return L"NOT LINKED";
+    auto wide = [](const std::string& s) { return std::wstring(s.begin(), s.end()); };
+    if (net_board_link_id() == 1) {
+        if (net_board_linked()) return L"LINKED";
+        int pcs = g_opt.link.size() > 5 && g_opt.link[4] == ':' ? std::clamp(atoi(g_opt.link.c_str() + 5), 2, 8) : 2;
+        return L"HOSTING " + std::to_wstring(pcs) + L" PCS";
+    }
+    std::string host = g_opt.link == "auto" ? net_board_host_found() : g_opt.link;
+    if (host.empty()) return L"LOOKING FOR THE HOST";
+    return (net_board_linked() ? L"LINKED TO " : L"JOINING ") + wide(host);
+}
+
 static void save_settings(const FrontendSettings& s) {
     auto now = settings_lines(s), file = settings_lines(g_settings_file), launch = settings_lines(g_settings_launch);
     auto find = [](const auto& lines, const std::string& key) -> const std::string* {
@@ -799,11 +813,7 @@ int main(int argc, char** argv) {
             frontend.this_pc += (frontend.this_pc.empty() ? L"" : L", ") + std::wstring(a.begin(), a.end());
         frontend.link_at_launch = s.link_text();
         frontend.port_at_launch = s.link_port;
-        {
-            std::wstring addr(s.link_address.begin(), s.link_address.end());
-            frontend.link_status = s.link == 1 ? L"HOSTING " + std::to_wstring(s.link_players) + L" PCS"
-                                 : s.link == 2 ? L"JOINING " + addr : std::wstring(L"NOT LINKED");
-        }
+        frontend.link_status = link_status_now();   // (kept up to date in the loop)
         frontend.aa_at_launch = s.aa;
         aspect_shown = s.aspect;
         frontend.rt_available = renderer.ray_tracing_available();
@@ -1548,6 +1558,13 @@ int main(int argc, char** argv) {
                 names += (names.empty() ? L"" : L", ") + std::wstring(wheel_name.begin(), wheel_name.end());
             frontend.gamepads = names;
             frontend.invalidate();
+        }
+        if (g_opt.menu) {   // NETWORK's NOW, as the link goes
+            std::wstring status = link_status_now();
+            if (status != frontend.link_status) {
+                frontend.link_status = status;
+                frontend.invalidate();
+            }
         }
         for (PadKey k : g_pads.take_keys()) {   // the menus, as keys (START resumes from the pause menu)
             static const int VK[] = {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE, 'Q', 'E', 'G'};
