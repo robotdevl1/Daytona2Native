@@ -65,7 +65,8 @@ builds, the same terms as LICENSE for both games.
 
 | File | What it is | Status |
 |---|---|---|
-| `third_party/menu/dayto2pe/` (`logo.png`, `background.jpg`) | the Daytona menu's logo and photo | ignored, never shared. The logos are SEGA's trademark art (non-free on Wikipedia); the photo is free (Unsplash). Sources: docs/DAYTONA2.md, Menu art credits |
+| `third_party/menu/dayto2pe/background.jpg` | the Daytona menu's photo | downloaded by the build (`tools/get_background.py`), ignored by git. Free under the Unsplash License (credit in docs/DAYTONA2.md, Menu art credits); a user's own picture there wins |
+| `data/dayto2pe/logo.png` | the Daytona menu's logo | drawn from the user's ROM by the build, ignored, never shared (SEGA's art). A `third_party/menu/dayto2pe/logo.png` of the user's own wins |
 | `res/menu/logo.png` | the SEGA RALLY 2 logo | inherited from Sega Rally 2 Native (public there); SEGA's trademark art; only loaded in Sega Rally mode. Decide: keep as upstream does, or remove |
 | `res/menu/background.png` | a painting of a Lancia Stratos | inherited; origin not recorded here. Find its source or remove |
 | `res/app.ico` | an "SR2" icon | inherited; a Daytona icon (our own drawing) would suit better |

@@ -416,6 +416,10 @@ def main():
             print("(changed: Power Edition again)")
             build_pe(tc, state)
 
+    # The menu's backdrop photo (Unsplash, free to use: tools/get_background.py),
+    # unless there is one already
+    subprocess.call([PY, os.path.join(ROOT, "tools", "get_background.py")], cwd=ROOT)
+
     # The menu's logo, drawn from the attract's title screen
     # (src/runtime/menu_logo.h), once: data\dayto2pe\logo.png (delete it to
     # have it made again). Made from the ROM, so it stays on this machine

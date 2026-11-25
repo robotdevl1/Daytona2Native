@@ -125,42 +125,31 @@ polygons, so it is sharp at any size; the flags, the red 2 and POWER EDITION
 are small textures, upscaled for it. The same three textures are drawn
 upscaled in the game's own title screen. Made from your ROM, the logo stays
 on your machine like the rest of `data/`. Without it (the step failed) the
-menu shows the title in letters. The backdrop is a drawn placeholder.
-Pictures named `background.png` (or `.jpg`) and `logo.png` (with
-transparency) in `third_party/menu/dayto2pe/` replace them. A logo is fitted in a box above the
+menu shows the title in letters. The backdrop is a photo the build
+downloads (below, `tools/get_background.py`; without it, a drawn one).
+Pictures of your own named `background.png` (or `.jpg`) and `logo.png`
+(with transparency) in `third_party/menu/dayto2pe/` replace them. A logo is fitted in a box above the
 menu: at most 640 x 389 pixels at 1080p (36% of the window high), so a
 square-ish one is drawn taller than a wide one and the entries move down
 under it; on the options pages, at most 300 x 140 at the top right. Any
 transparent margin counts as part of the picture: trim it.
 
-**Menu art credits.** The pictures in `third_party/menu/dayto2pe/` are not in
-git and not part of the port; these are the ones used here:
+**Menu art credits.**
 
-- `background.jpg`: "A racetrack curve and grandstands are shown" (Daytona
-  International Speedway), photo by
+- The backdrop, `third_party/menu/dayto2pe/background.jpg` (downloaded by
+  the build, not kept in git): "A racetrack curve and grandstands are
+  shown" (Daytona International Speedway), photo by
   [Haomeng Yang](https://unsplash.com/@haomeng_yang) on
   [Unsplash](https://unsplash.com/photos/a-racetrack-curve-and-grandstands-are-shown-gEEHEm6yxIY),
-  published 2025-02-28. Free to use under the
-  [Unsplash License](https://unsplash.com/license): commercial and
-  non-commercial use without asking, attribution not required but
-  appreciated (given here); it may not be sold without significant
-  changes, nor gathered with other Unsplash photos into a competing
-  service.
-- `logo.png` (Power Edition's logo; Battle on the Edge's is no longer
-  used): the games' logos, from French Wikipedia's
-  [Daytona USA 2 Power Edition Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Power_Edition_Logo.png)
-  and
-  [Daytona USA 2 Battle on the Edge Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Battle_on_the_Edge_Logo.png)
-  (both uploaded 2025-09-28, author given as unknown, source the LaunchBox
-  games database). They are **not free**: Wikipedia files them as non-free
-  logos under its {{Marque déposée}} notice, "Ce logo est la représentation
-  graphique d'une marque déposée soumise au droit des marques" (this logo
-  is the graphic representation of a registered trademark, subject to
-  trademark law), used there only under the trademark-law exceptions for
-  illustrating the article. Daytona USA is a trademark of SEGA, and the
-  logos' artwork is SEGA's. Keep them for your own copy, like the ROMs: do
-  not commit or share them (the Bazzite package copies `third_party/menu/`,
-  so a package made with them in place must not be shared either).
+  published 2025-02-28, used under the
+  [Unsplash License](https://unsplash.com/license): free to use, copy and
+  change, commercially or not, without asking; credit is not required but
+  is given here with thanks. It may not be sold without significant
+  changes, nor gathered with other Unsplash photos into a similar or
+  competing service.
+- The logo, `data/dayto2pe/logo.png`, is drawn from your own ROM by the
+  build (Menu art, above): the game's own title, SEGA's art, so it is never
+  committed or shared. DAYTONA USA is a trademark of SEGA.
 
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4: the same colours, contrast and brightness within a few
