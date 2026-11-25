@@ -1,47 +1,95 @@
-"""Builds res/app.ico: a red rounded badge with a white inner ring and "SR2"
-in white condensed capitals (Impact, close to the lettering of the game's logo).
-Every size is drawn on its own (4x supersampled) so the small ones stay sharp.
-Usage: python tools/make_icon.py   (needs Pillow and the Windows Impact font)
+"""Builds res/app.ico, the program's icon: a waving checkered flag on a dark
+blue rounded square with a yellow rim (the menu's colours). Our own drawing,
+no font or picture from anywhere. Each size is drawn on its own, 4x4
+supersampled, as a PNG inside the .ico (Windows Vista and later).
+
+Usage: python3 tools/make_icon.py   (Python's standard library only)
 """
+import math
 import os
-from PIL import Image, ImageDraw, ImageFont
+import struct
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DST = os.path.join(ROOT, "res", "app.ico")
-FONT = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "impact.ttf")
-RED = (200, 16, 16, 255)
-WHITE = (255, 255, 255, 255)
-TEXT = "SR2"
+SIZES = (16, 24, 32, 48, 64, 128, 256)
+NAVY = (14, 30, 74)
+YELLOW = (240, 190, 24)
+WHITE = (246, 246, 246)
+BLACK = (16, 16, 20)
+
+
+def inside_rounded(x, y, x0, y0, x1, y1, r):
+    """(x, y) inside the rounded rectangle"""
+    cx = min(max(x, x0 + r), x1 - r)
+    cy = min(max(y, y0 + r), y1 - r)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+
+
+def colour_at(u, v, size):
+    """The icon's colour at (u, v) in 0..1, or None outside it"""
+    r = 0.2
+    if not inside_rounded(u, v, 0, 0, 1, 1, r):
+        return None
+    rim = 0.07 if size >= 24 else 0.09
+    if not inside_rounded(u, v, rim, rim, 1 - rim, 1 - rim, r - rim):
+        return YELLOW
+    # The flag: a 5 x 4 check, waving (each column lifted by a sine), with a pole
+    fx0, fx1, fy0, fy1 = 0.24, 0.80, 0.24, 0.66
+    if 0.18 <= u < 0.22 and 0.20 <= v < 0.82:
+        return WHITE   # the pole
+    if fx0 <= u < fx1:
+        t = (u - fx0) / (fx1 - fx0)
+        lift = 0.05 * math.sin(t * math.pi * 1.6)
+        top, bottom = fy0 - lift, fy1 - lift
+        if top <= v < bottom:
+            cols = 5 if size >= 32 else 3
+            rows = 4 if size >= 32 else 3
+            ci = int(t * cols)
+            ri = int((v - top) / (bottom - top) * rows)
+            return WHITE if (ci + ri) % 2 == 0 else BLACK
+    return NAVY
 
 
 def draw(size, ss=4):
-    s = size * ss
-    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    radius = size // 5
-    d.rounded_rectangle([0, 0, s - 1, s - 1], radius * ss, fill=RED)
-    if size >= 24:  # white inner ring (too fine to read below that)
-        m = max(1, size // 20) * ss
-        w = max(1, int(size / 20 * 0.8 * ss))
-        d.rounded_rectangle([m, m, s - 1 - m, s - 1 - m], radius * ss - m, outline=WHITE, width=w)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            acc = [0, 0, 0, 0]
+            for j in range(ss):
+                for i in range(ss):
+                    c = colour_at((x + (i + 0.5) / ss) / size, (y + (j + 0.5) / ss) / size, size)
+                    if c is not None:
+                        acc[0] += c[0]
+                        acc[1] += c[1]
+                        acc[2] += c[2]
+                        acc[3] += 1
+            n = acc[3]
+            o = (y * size + x) * 4
+            if n:
+                px[o:o + 4] = bytes((acc[0] // n, acc[1] // n, acc[2] // n, 255 * n // (ss * ss)))
+    return px
 
-    font = ImageFont.truetype(FONT, int(s * (0.62 if size >= 24 else 0.72)))
-    bb = d.textbbox((0, 0), TEXT, font=font)
-    tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    text = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-    ImageDraw.Draw(text).text((-bb[0], -bb[1]), TEXT, font=font, fill=WHITE)
-    maxw = int(s * (0.78 if size >= 24 else 0.88))
-    if tw > maxw:  # squeeze it sideways to fit the badge
-        text = text.resize((maxw, th), Image.LANCZOS)
-    im.alpha_composite(text, ((s - text.width) // 2, (s - th) // 2))
-    return im.resize((size, size), Image.LANCZOS)
+
+def png(size, rgba):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\0" + bytes(rgba[y * size * 4:(y + 1) * size * 4]) for y in range(size))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
 def main():
-    sizes = [256, 64, 48, 32, 24, 16]
-    images = [draw(n) for n in sizes]
-    images[0].save(DST, format="ICO", sizes=[(n, n) for n in sizes], append_images=images[1:])
-    print(f"{DST}: {', '.join(map(str, sizes))}")
+    images = [png(s, draw(s)) for s in SIZES]
+    out = struct.pack("<HHH", 0, 1, len(images))
+    offset = 6 + 16 * len(images)
+    for s, data in zip(SIZES, images):
+        out += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    out += b"".join(images)
+    with open(DST, "wb") as f:
+        f.write(out)
+    print(DST)
 
 
 if __name__ == "__main__":

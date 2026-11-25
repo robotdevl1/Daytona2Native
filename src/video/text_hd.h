@@ -1,7 +1,7 @@
 // High-resolution text: the game's pixel-art letters and digits (menus,
 // captions, score) are drawn from vector fonts instead of being upscaled.
 //
-// Files in textures/text/ (made by tools/make_text_atlas.py):
+// Files in textures/text/ (Sega Rally 2's, made by its tools/make_text_atlas.py; not in Daytona):
 //   atlas.png   one slot per tile pattern: R = letter coverage, G = outline or
 //               shadow coverage, B = position in the top-to-bottom gradient
 //   glyphs.txt  pattern, hash of its pixels, atlas slot and the palette

@@ -67,10 +67,8 @@ builds, the same terms as LICENSE for both games.
 |---|---|---|
 | `third_party/menu/dayto2pe/background.jpg` | the Daytona menu's photo | downloaded by the build (`tools/get_background.py`), ignored by git. Free under the Unsplash License (credit in docs/DAYTONA2.md, Menu art credits); a user's own picture there wins |
 | `data/dayto2pe/logo.png` | the Daytona menu's logo | drawn from the user's ROM by the build, ignored, never shared (SEGA's art). A `third_party/menu/dayto2pe/logo.png` of the user's own wins |
-| `res/menu/logo.png` | the SEGA RALLY 2 logo | inherited from Sega Rally 2 Native (public there); SEGA's trademark art; only loaded in Sega Rally mode. Decide: keep as upstream does, or remove |
-| `res/menu/background.png` | a painting of a Lancia Stratos | inherited; origin not recorded here. Find its source or remove |
-| `res/app.ico` | an "SR2" icon | inherited; a Daytona icon (our own drawing) would suit better |
-| `textures/text/atlas.png`, `glyphs.txt` | Sega Rally 2's HUD letters redrawn with free fonts (`tools/make_text_atlas.py`); `glyphs.txt` holds hashes of the game's tiles, not the tiles | generated, not ripped; Sega Rally 2 only |
+| `res/app.ico` | the program's icon: a checkered flag on navy with a yellow rim | our own drawing (`tools/make_icon.py`, 2026-11-25), in place of Sega Rally 2's "SR2" |
+| (removed 2026-11-25) | Sega Rally 2's `res/menu/logo.png`, `res/menu/background.png`, `textures/text/` (its HUD letters) | no longer in the tree; still in the history inherited from Sega Rally 2 Native, which publishes them |
 | `res/menu/snicolast.png`, `splash_snicolast.*` | the original author's credit | keep (licence term 3) |
 | `res/pad/`, `res/achievements/` | button and achievement icons | inherited; check their sources in README |
 
