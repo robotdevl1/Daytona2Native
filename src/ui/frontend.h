@@ -9,6 +9,7 @@
 #pragma once
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <algorithm>
 #include <windows.h>
 #ifndef _WIN32
 #include "ttf_text.h"
@@ -67,6 +68,7 @@ struct FrontendSettings {
     // settings_bridge.h): 0 4:3 (the arcade's), 1 16:9, 2 21:9, 3 32:9.
     // A narrower window is filled, a wider one gets bars at the sides
     int aspect = 1;
+    int menu_colour = 0;   // MENU COLOUR: 0 yellow, 1 blue, 2 red (Frontend::ACCENTS)
 
     // save/settings.ini; missing keys keep their current value
     void load(const char* path);
@@ -178,7 +180,7 @@ private:
         RECORDS, ARCADE, GHOST,   // ARCADE, GHOST: PLAY's page
         DEBUG, DEBUG_COURSE, DEBUG_CAR, DEBUG_GEARS, DEBUG_TIME, DEBUG_GO,
         OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SUN, OPT_SHADOWS, OPT_SOFT, OPT_HDR, OPT_SHARPEN, OPT_HUD, OPT_LIVERIES,
-        OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES, OPT_ASPECT,
+        OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES, OPT_ASPECT, OPT_MENU_COLOUR,
         OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
         // Daytona USA 2's operator settings
         OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
@@ -243,13 +245,19 @@ private:
     };
     Picture backdrop_, logo_, credit_;   // (backdrop_: always one, the drawn placeholder if no picture)
     const Picture& logo() const { return logo_; }
-    // The menus' accent colour: Power Edition blue (Sega Rally 2's red).
-    // accent(): ribbons, bands, lines; accent_light(): the edge bar and small
-    // headings; panel(): the dark shade
-    uint32_t accent() const { return daytona ? 0x1E5ED8 : 0xC8241E; }
-    uint32_t accent_light() const { return daytona ? 0x5CA4FF : 0xFF6A5A; }
-    uint32_t accent_text() const { return daytona ? 0x6AAAF4 : 0xD8564A; }
-    uint32_t panel() const { return 0x040914; }
+    // The menus' accent colour: Daytona's MENU COLOUR (yellow, Power Edition
+    // blue or Battle on the Edge red; Sega Rally 2's red). accent(): ribbons,
+    // bands, lines; accent_light(): the edge bar and small headings;
+    // accent_text(): headings; panel(): the dark shade
+    struct Accent {
+        uint32_t accent, light, text, panel;
+    };
+    static const Accent ACCENTS[3];   // FrontendSettings::menu_colour
+    const Accent& accents() const { return ACCENTS[daytona ? std::clamp(settings.menu_colour, 0, 2) : 2]; }
+    uint32_t accent() const { return accents().accent; }
+    uint32_t accent_light() const { return accents().light; }
+    uint32_t accent_text() const { return accents().text; }
+    uint32_t panel() const { return accents().panel; }
     void picture(const Picture& p, int x0, int y0, int x1, int y1, float anchor_x = 0.5f);   // covering the box, opaque
     void sprite(const Picture& p, int x0, int y0, int w, int h);      // with its transparency
     // The gamepad's buttons in the key help (res/pad/<button>.png, CC0); w = 0:

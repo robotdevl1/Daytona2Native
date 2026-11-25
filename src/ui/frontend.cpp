@@ -197,6 +197,7 @@ void FrontendSettings::load(const char* path) {
         std::string k = key, v = value;
         bool on = v == "1" || v == "on" || v == "true";
         if (k == "fullscreen") fullscreen = on;
+        else if (k == "menu_colour") menu_colour = v == "blue" ? 1 : v == "red" ? 2 : 0;
         else if (k == "aspect") {
             for (int a = 0; a < 4; a++)
                 if (v == ASPECT_KEYS[a]) aspect = a;
@@ -259,6 +260,8 @@ std::string FrontendSettings::text() const {
     out += buf;
     out += std::string("beginner_course = ") + (dome ? "dome" : "outdoor") + "\n";
     out += std::string("aspect = ") + ASPECT_KEYS[std::clamp(aspect, 0, 3)] + "\n";
+    static const char* const MENU_COLOURS[3] = {"yellow", "blue", "red"};
+    out += std::string("menu_colour = ") + MENU_COLOURS[std::clamp(menu_colour, 0, 2)] + "\n";
     return out;
 }
 
@@ -392,6 +395,14 @@ void Frontend::shutdown() {
 
 // ---- Menu contents and navigation ----
 
+// Yellow (the title's, the default), Power Edition blue, Battle on the Edge's
+// red (also Sega Rally 2's)
+const Frontend::Accent Frontend::ACCENTS[3] = {
+    {0xE0A410, 0xFFD040, 0xF0C040, 0x0D0A04},
+    {0x1E5ED8, 0x5CA4FF, 0x6AAAF4, 0x040914},
+    {0xC8241E, 0xFF6A5A, 0xD8564A, 0x12060A},
+};
+
 const wchar_t* const Frontend::TAB_NAMES[Frontend::TAB_COUNT] = {L"DISPLAY", L"GRAPHICS", L"AUDIO", L"CONTROLS", L"GAME"};
 
 // Every settings option: its tab, within the tab the order shown, and the
@@ -403,6 +414,7 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_QUALITY, DISPLAY_TAB, L"PRESET"},
     {OPT_DISPLAY, DISPLAY_TAB, L"SCREEN"}, {OPT_ASPECT, DISPLAY_TAB}, {OPT_MOTION, DISPLAY_TAB}, {OPT_AA, DISPLAY_TAB},
     {OPT_SAT, DISPLAY_TAB, L"PICTURE"}, {OPT_GAMMA, DISPLAY_TAB}, {OPT_SHARPEN, DISPLAY_TAB},
+    {OPT_MENU_COLOUR, DISPLAY_TAB, L"MENU"},
     {OPT_UPDATES, DISPLAY_TAB, L"UPDATES"},
     {OPT_SUN, LIGHTING_TAB, L"LIGHTING"}, {OPT_SHADOWS, LIGHTING_TAB}, {OPT_HDR, LIGHTING_TAB}, {OPT_AO, LIGHTING_TAB},
     {OPT_BLOOM, LIGHTING_TAB}, {OPT_HAZE, LIGHTING_TAB},
@@ -472,6 +484,7 @@ const wchar_t* const DIFFICULTY_NAMES[5] = {L"NORMAL", L"HARD", L"VERY HARD", L"
 // ASPECT RATIO (FrontendSettings::aspect). Each is the widest the picture
 // gets: a narrower screen is filled (16:9 fills a 16:10 one too), a wider one
 // gets black bars at the sides
+const wchar_t* const MENU_COLOUR_NAMES[3] = {L"YELLOW", L"BLUE", L"RED"};
 const wchar_t* const ASPECT_NAMES[4] = {L"4:3 ORIGINAL", L"16:9 WIDESCREEN", L"21:9 ULTRAWIDE", L"32:9 SUPER ULTRAWIDE"};
 const wchar_t* const ASPECT_HINTS[4] = {
     L"The arcade's own 4:3 screen, with black bars at the sides",
@@ -609,6 +622,8 @@ std::vector<Frontend::Item> Frontend::items() const {
                 {OPT_SAT, L"COLOR SATURATION", std::to_wstring(settings.saturation) + L"%",
                  L"How vivid the colours are (100% = original)"},
                 {OPT_GAMMA, L"GAMMA", gamma_text, L"Brightness of the mid-tones (1.00 = original)"},
+                {OPT_MENU_COLOUR, L"MENU COLOUR", MENU_COLOUR_NAMES[std::clamp(settings.menu_colour, 0, 2)],
+                 L"The colour of these menus: yellow, Power Edition blue or Battle on the Edge red"},
                 {OPT_SHARPEN, L"SHARPEN", on_off(settings.sharpen),
                  L"Brings back texture detail after the edge smoothing, without halos"},
                 {OPT_UPDATES, L"CHECK FOR UPDATES", on_off(settings.check_updates),
@@ -849,6 +864,11 @@ void Frontend::activate(const Item& it, int dir) {
     case OPT_LIVERIES: settings.hd_liveries = !settings.hd_liveries; push(Action::SettingsChanged); break;
     case OPT_MOTION: settings.smooth = !settings.smooth; push(Action::SettingsChanged); break;
     case OPT_ASPECT: settings.aspect = (settings.aspect + dir + 4) % 4; push(Action::SettingsChanged); break;
+    case OPT_MENU_COLOUR:
+        settings.menu_colour = (settings.menu_colour + dir + 3) % 3;
+        dirty_ = true;   // (the whole page in the new colour)
+        push(Action::SettingsChanged);
+        break;
     case OPT_DIFFICULTY: {
         int at = 0;
         for (int i = 0; i < 5; i++)

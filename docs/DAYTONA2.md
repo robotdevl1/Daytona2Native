@@ -184,6 +184,10 @@ settings.ini keeps it as `aspect = 4:3|16:9|21:9|32:9`. ULTRAWIDE is 2.4:1,
 not 21:9's 2.33:1: the ultrawide screens sold as 21:9 are 2.37:1 (2560x1080,
 3440x1440) to 2.4:1 (3840x1600).
 
+**Menu colour.** OPTIONS, DISPLAY, MENU COLOUR: YELLOW (the default),
+BLUE (Power Edition's) or RED (Battle on the Edge's); settings.ini
+`menu_colour = yellow|blue|red`.
+
 **Widescreen.** The 3D view fills a wide window; the 2D picture (the texts,
 the screens between races) stays in the 4:3 middle, its outermost columns
 carried on to the window's sides. In a race the HUD spreads out: LAP and the
