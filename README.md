@@ -47,6 +47,31 @@ and its captures in `out/` (all ignored by git). Started from elsewhere
 Keys, the menu, the settings and the picture options:
 [docs/DAYTONA2.md](docs/DAYTONA2.md).
 
+## Build (Windows)
+
+Not yet tested on a Windows PC: reports welcome. You need the same ROM sets
+and [Python 3.10+](https://www.python.org/downloads/) (tick "Add python.exe
+to PATH", or `winget install Python.Python.3.13`), and a GPU driver with
+Vulkan 1.3.
+
+```
+build.bat D:\roms\dayto2pe.zip D:\roms\daytona2.zip   & rem the zips only the first time (or put them in roms\)
+Daytona2PE.exe
+```
+
+With Visual Studio 2022 or later (the free Build Tools with "Desktop
+development with C++" are enough) it builds with that, and fetches NVIDIA's
+DLSS SDK for DLAA and DLSS. Without it (or with `build.bat --mingw`) it
+downloads llvm-mingw, CMake and Ninja into `build\toolchain\` (about 300 MB
+unpacked, nothing installed); that build has no DLAA/DLSS (MSAA instead).
+Every download is checked against its SHA256; one that keeps failing can be
+saved with a browser into `third_party\downloads\` under the same name. The
+details are at the top of `tools/windows/build.py`.
+
+On Linux, `python3 tools/windows/build.py --mingw` cross-compiles the
+Windows program (`build/win64/Daytona2PE.exe`, after `./build.sh`), to check
+that the Windows code still builds.
+
 ## Linked play (work in progress)
 
 Two PCs on the same network can race each other, as linked arcade

@@ -125,21 +125,21 @@ void VkPresenter::toggle_fullscreen() {
 
 void VkPresenter::fit_window_aspect(float aspect) {
     if (fullscreen_ || IsZoomed(hwnd_) || aspect <= 0) return;
-    RECT client, frame{0, 0, 0, 0};
+    RECT client, frame{0, 0, 0, 0}, win;
     GetClientRect(hwnd_, &client);
+    GetWindowRect(hwnd_, &win);
     AdjustWindowRect(&frame, DWORD(GetWindowLongA(hwnd_, GWL_STYLE)), FALSE);   // the borders and title bar
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoA(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi);
-    int max_w = (mi.rcWork.right - mi.rcWork.left) - (frame.right - frame.left);
-    int max_h = (mi.rcWork.bottom - mi.rcWork.top) - (frame.bottom - frame.top);
+    int fw = int(frame.right - frame.left), fh = int(frame.bottom - frame.top);
+    int wl = int(mi.rcWork.left), wt = int(mi.rcWork.top), wr = int(mi.rcWork.right), wb = int(mi.rcWork.bottom);
+    int max_w = wr - wl - fw, max_h = wb - wt - fh;
     int h = std::min(int(client.bottom), max_h), w = int(h * aspect + 0.5f);
     if (w > max_w) w = max_w, h = int(w / aspect + 0.5f);
-    if (w == client.right && h == client.bottom) return;
-    RECT win;
-    GetWindowRect(hwnd_, &win);
-    int x = std::clamp(int(win.left), int(mi.rcWork.left), int(mi.rcWork.right) - w - (frame.right - frame.left));
-    int y = std::clamp(int(win.top), int(mi.rcWork.top), int(mi.rcWork.bottom) - h - (frame.bottom - frame.top));
-    SetWindowPos(hwnd_, nullptr, x, y, w + (frame.right - frame.left), h + (frame.bottom - frame.top),
+    if (w == int(client.right) && h == int(client.bottom)) return;
+    int x = std::clamp(int(win.left), wl, std::max(wl, wr - w - fw));
+    int y = std::clamp(int(win.top), wt, std::max(wt, wb - h - fh));
+    SetWindowPos(hwnd_, nullptr, x, y, w + fw, h + fh,
                  SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
     resized_ = true;
 }

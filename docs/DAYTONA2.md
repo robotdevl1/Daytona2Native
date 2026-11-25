@@ -119,9 +119,7 @@ and pausing one game holds up the others.
 
 **Menu art.** For now a drawn placeholder: the backdrop and the title in
 letters. Pictures named `background.png` (or `.jpg`) and `logo.png` (with
-transparency) in `third_party/menu/dayto2pe/` replace them; each set's own
-logo, `dayto2pe_logo.png` (Power Edition) or `daytona2_logo.png` (Battle on
-the Edge), comes before `logo.png`. A logo is fitted in a box above the
+transparency) in `third_party/menu/dayto2pe/` replace them. A logo is fitted in a box above the
 menu: at most 640 x 389 pixels at 1080p (36% of the window high), so a
 square-ish one is drawn taller than a wide one and the entries move down
 under it; on the options pages, at most 300 x 140 at the top right. Any
@@ -140,8 +138,8 @@ git and not part of the port; these are the ones used here:
   appreciated (given here); it may not be sold without significant
   changes, nor gathered with other Unsplash photos into a competing
   service.
-- `dayto2pe_logo.png` (Power Edition; `daytona2_logo.png`, Battle on the
-  Edge's, is no longer used): the games' logos, from French Wikipedia's
+- `logo.png` (Power Edition's logo; Battle on the Edge's is no longer
+  used): the games' logos, from French Wikipedia's
   [Daytona USA 2 Power Edition Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Power_Edition_Logo.png)
   and
   [Daytona USA 2 Battle on the Edge Logo.png](https://fr.wikipedia.org/wiki/Fichier:Daytona_USA_2_Battle_on_the_Edge_Logo.png)

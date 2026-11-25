@@ -65,7 +65,7 @@ builds, the same terms as LICENSE for both games.
 
 | File | What it is | Status |
 |---|---|---|
-| `third_party/menu/dayto2pe/` (`dayto2pe_logo.png`, `daytona2_logo.png`, `background.jpg`) | the Daytona menu's logos and photo | ignored, never shared. The logos are SEGA's trademark art (non-free on Wikipedia); the photo is free (Unsplash). Sources: docs/DAYTONA2.md, Menu art credits |
+| `third_party/menu/dayto2pe/` (`logo.png`, `background.jpg`) | the Daytona menu's logo and photo | ignored, never shared. The logos are SEGA's trademark art (non-free on Wikipedia); the photo is free (Unsplash). Sources: docs/DAYTONA2.md, Menu art credits |
 | `res/menu/logo.png` | the SEGA RALLY 2 logo | inherited from Sega Rally 2 Native (public there); SEGA's trademark art; only loaded in Sega Rally mode. Decide: keep as upstream does, or remove |
 | `res/menu/background.png` | a painting of a Lancia Stratos | inherited; origin not recorded here. Find its source or remove |
 | `res/app.ico` | an "SR2" icon | inherited; a Daytona icon (our own drawing) would suit better |
@@ -73,9 +73,8 @@ builds, the same terms as LICENSE for both games.
 | `res/menu/snicolast.png`, `splash_snicolast.*` | the original author's credit | keep (licence term 3) |
 | `res/pad/`, `res/achievements/` | button and achievement icons | inherited; check their sources in README |
 
-**The Daytona logos, later**: the menu looks for `dayto2pe_logo.png` and
-`daytona2_logo.png` in `third_party/menu/dayto2pe/` before anything in
-`res/`, so a logo can come from outside git without code changes. Options: a
+**The Daytona logo, later**: the menu looks for `logo.png` in
+`third_party/menu/dayto2pe/` before anything in `res/`, so a logo can come from outside git without code changes. Options: a
 download script that fetches the logos to the user's machine (as the user's
 own copy, like the ROMs), a logo drawn from the user's own ROM at build time
 (the game's own title art, made on their machine, never committed), or an

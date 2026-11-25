@@ -63,7 +63,7 @@ foreach(src ${SHADER_SOURCES})
     # in any of them rebuilds it (no list of includes to keep by hand)
     add_custom_command(OUTPUT ${out}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
-        COMMAND $<TARGET_FILE:glslang-standalone> -V --target-env vulkan1.2 --vn spv_${var} --depfile ${out}.d -o ${out} ${src}
+        COMMAND glslang-standalone -V --target-env vulkan1.2 --vn spv_${var} --depfile ${out}.d -o ${out} ${src}
         DEPENDS ${src} glslang-standalone
         DEPFILE ${out}.d
         COMMENT "Shader ${name}")
@@ -75,7 +75,7 @@ foreach(name r3d ao)
     set(out ${SHADER_OUT}/${name}_rt.frag.h)
     add_custom_command(OUTPUT ${out}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
-        COMMAND $<TARGET_FILE:glslang-standalone> -V --target-env vulkan1.2 -DRAY_TRACING --vn spv_${name}_rt_frag --depfile ${out}.d -o ${out} ${SHADER_DIR}/${name}.frag
+        COMMAND glslang-standalone -V --target-env vulkan1.2 -DRAY_TRACING --vn spv_${name}_rt_frag --depfile ${out}.d -o ${out} ${SHADER_DIR}/${name}.frag
         DEPENDS ${SHADER_DIR}/${name}.frag glslang-standalone
         DEPFILE ${out}.d
         COMMENT "Shader ${name}.frag (ray tracing)")
@@ -85,7 +85,7 @@ endforeach()
 set(out ${SHADER_OUT}/r3d_rt.vert.h)
 add_custom_command(OUTPUT ${out}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT}
-    COMMAND $<TARGET_FILE:glslang-standalone> -V --target-env vulkan1.2 -DRAY_TRACING --vn spv_r3d_rt_vert --depfile ${out}.d -o ${out} ${SHADER_DIR}/r3d.vert
+    COMMAND glslang-standalone -V --target-env vulkan1.2 -DRAY_TRACING --vn spv_r3d_rt_vert --depfile ${out}.d -o ${out} ${SHADER_DIR}/r3d.vert
     DEPENDS ${SHADER_DIR}/r3d.vert glslang-standalone
     DEPFILE ${out}.d
     COMMENT "Shader r3d.vert (ray tracing)")
@@ -165,7 +165,7 @@ if(MSVC)
 endif()
 add_custom_command(OUTPUT ${MUSASHI_GEN}/m68kops.c ${MUSASHI_GEN}/m68kops.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${MUSASHI_GEN}
-    COMMAND $<TARGET_FILE:m68kmake> ${MUSASHI_GEN} ${MUSASHI_DIR}/m68k_in.c
+    COMMAND m68kmake ${MUSASHI_GEN} ${MUSASHI_DIR}/m68k_in.c
     DEPENDS m68kmake ${MUSASHI_DIR}/m68k_in.c
     COMMENT "Musashi opcode tables")
 

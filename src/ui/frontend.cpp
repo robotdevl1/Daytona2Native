@@ -11,13 +11,13 @@
 #include <initializer_list>
 #include <thread>
 
+#include "../runtime/game_set.h"
 #ifdef _WIN32
 #include <shellapi.h>
 #include <winhttp.h>
 
 #include <wincodec.h>
 #else
-#include "../runtime/game_set.h"
 #include "../video/image_io.h"
 #endif
 
@@ -318,8 +318,8 @@ bool Frontend::init(const std::string& font_dir) {
     };
     Picture splash;
     if (!daytona && load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
-    // Daytona: its own logo (dayto2pe_logo.png), else logo.png
-    if (!daytona || !load(L"dayto2pe_logo.png", logo_)) load(L"logo.png", logo_);
+    // Daytona: third_party/menu/dayto2pe/logo.png (else the title in letters)
+    load(L"logo.png", logo_);
     for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the port's credit, for both games
         if (load_image(std::wstring(dir) + L"snicolast.png", credit_.px, credit_.w, credit_.h)) break;
     if (!load(L"background.png", backdrop_) && !load(L"background.jpg", backdrop_)) placeholder_backdrop();
