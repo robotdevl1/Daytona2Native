@@ -1086,6 +1086,13 @@ POWER EDITION fades in: the logo is settled only when the three are at z
   transparent background: 1343x1061. build.sh and tools/windows/build.py
   run it once into `data/dayto2pe/logo.png` (its output in
   out/make_logo.log); the Bazzite package copies it.
+- The black lettering (DAYTONA, USA, the R mark: the untextured polygons)
+  gets a thin white outline (2026-11-26, the user's wish: it stood out
+  poorly on the dark backdrop): the lettering's coverage grown by 6 pixels
+  (2 of the arcade's; the edge antialiased), drawn under the logo so it
+  only shows where the logo is clear (1349x1061 now). `LOGO_VERSION` in
+  build.sh and build.py (2), written to `data/dayto2pe/logo.version`, has
+  an older logo made again.
 
 ### The courses of the two games (for the dome in Power Edition)
 

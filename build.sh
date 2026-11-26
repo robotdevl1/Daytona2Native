@@ -164,14 +164,17 @@ fi
 "$PY" tools/get_background.py || true
 
 # The menu's logo, drawn from the attract's title screen (src/runtime/menu_logo.h),
-# once: data/dayto2pe/logo.png (delete it to have it made again). Made from
+# once: data/dayto2pe/logo.png (delete it to have it made again; made again
+# too when LOGO_VERSION changes: 2, the lettering's white outline). Made from
 # the ROM, so it stays on this machine like the rest of data/
-if [ ! -f data/dayto2pe/logo.png ]; then
+LOGO_VERSION=2
+if [ ! -f data/dayto2pe/logo.png ] || [ "$(cat data/dayto2pe/logo.version 2>/dev/null)" != "$LOGO_VERSION" ]; then
     echo
     echo "==== The menu's logo (the game run without a window to its title screen, about half a minute)"
     mkdir -p out
     if "$BUILT" --make-logo data/dayto2pe/logo.png > out/make_logo.log 2>&1; then
         grep '^\[logo\]' out/make_logo.log
+        echo "$LOGO_VERSION" > data/dayto2pe/logo.version
     else
         echo "(The logo could not be made, see out/make_logo.log: the menu shows the title in letters.)"
     fi

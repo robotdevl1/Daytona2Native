@@ -422,8 +422,16 @@ def main():
 
     # The menu's logo, drawn from the attract's title screen
     # (src/runtime/menu_logo.h), once: data\dayto2pe\logo.png (delete it to
-    # have it made again). Made from the ROM, so it stays on this machine
-    if not tc.cross and not os.path.exists("data/dayto2pe/logo.png"):
+    # have it made again; made again too when LOGO_VERSION changes: 2, the
+    # lettering's white outline). Made from the ROM, so it stays on this machine
+    LOGO_VERSION = "2"
+    def logo_version():
+        try:
+            with open(os.path.join("data", "dayto2pe", "logo.version")) as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    if not tc.cross and (not os.path.exists("data/dayto2pe/logo.png") or logo_version() != LOGO_VERSION):
         step("==== The menu's logo (the game run without a window to its title screen, about half a minute)")
         with open(os.path.join("out", "make_logo.log"), "w") as log:
             code = subprocess.call([os.path.join(ROOT, "Daytona2PE.exe"), "--make-logo", os.path.join("data", "dayto2pe", "logo.png")],
@@ -431,6 +439,8 @@ def main():
         if code == 0:
             with open(os.path.join("out", "make_logo.log"), errors="replace") as log:
                 print("".join(line for line in log if line.startswith("[logo]")), end="")
+            with open(os.path.join("data", "dayto2pe", "logo.version"), "w") as f:
+                f.write(LOGO_VERSION + "\n")
         else:
             print("(The logo could not be made, see out\\make_logo.log: the menu shows the title in letters.)")
 

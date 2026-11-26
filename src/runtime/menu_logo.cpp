@@ -93,7 +93,7 @@ int make_menu_logo(const R3DFrameState& state, const std::string& path) {
 
     const int cw = int(AREA_W) * K, ch = int(AREA_H) * K;
     std::vector<float> color(size_t(cw) * ch * 3, 0.0f), depth(size_t(cw) * ch, 1e30f);
-    std::vector<uint8_t> covered(size_t(cw) * ch, 0);
+    std::vector<uint8_t> covered(size_t(cw) * ch, 0);   // 1 drawn, 2 drawn by the lettering (untextured)
     std::unordered_map<uint32_t, Texture> textures;
     size_t drawn = 0;
     for (const R3DViewport& vp : scene.viewports)
@@ -157,31 +157,67 @@ int make_menu_logo(const R3DFrameState& state, const std::string& path) {
                             for (int k = 0; k < 3; k++) c[k] *= s[k];
                         }
                         depth[i] = d;
-                        covered[i] = 1;
+                        covered[i] = tex ? 1 : 2;
                         for (int k = 0; k < 3; k++) color[i * 3 + k] = c[k];
                     }
             }
         }
-    // Each pixel the average of its samples, the covered ones' share its alpha;
-    // cropped to what was drawn
+    // Each pixel the average of its samples, the covered ones' share its alpha
     const int ow = cw / SAMPLES, oh = ch / SAMPLES;
-    std::vector<uint8_t> out(size_t(ow) * oh * 4, 0);
-    int bx0 = ow, by0 = oh, bx1 = -1, by1 = -1;
+    std::vector<float> rgba(size_t(ow) * oh * 4, 0.0f), letters(size_t(ow) * oh, 0.0f);
     for (int y = 0; y < oh; y++)
         for (int x = 0; x < ow; x++) {
             float c[3] = {0, 0, 0};
-            int n = 0;
+            int n = 0, nl = 0;
             for (int j = 0; j < SAMPLES; j++)
                 for (int i = 0; i < SAMPLES; i++) {
                     size_t s = size_t(y * SAMPLES + j) * cw + x * SAMPLES + i;
                     if (!covered[s]) continue;
                     n++;
+                    nl += covered[s] == 2;
                     for (int k = 0; k < 3; k++) c[k] += color[s * 3 + k];
                 }
             if (!n) continue;
+            float* o = &rgba[(size_t(y) * ow + x) * 4];
+            for (int k = 0; k < 3; k++) o[k] = std::clamp(c[k] / n, 0.0f, 1.0f);
+            o[3] = float(n) / (SAMPLES * SAMPLES);
+            letters[size_t(y) * ow + x] = float(nl) / (SAMPLES * SAMPLES);
+        }
+    // A thin white outline round the black lettering (DAYTONA, USA, the R
+    // mark), so it stands out on a dark backdrop: the lettering's coverage
+    // grown by OUTLINE pixels (2 of the arcade's; the edge antialiased),
+    // under the logo, so it only shows where the logo is clear
+    constexpr int OUTLINE = 2 * SCALE;
+    std::vector<float> ring(size_t(ow) * oh, 0.0f);
+    for (int y = 0; y < oh; y++)
+        for (int x = 0; x < ow; x++) {
+            float best = 0;
+            for (int dy = -OUTLINE - 1; dy <= OUTLINE + 1 && best < 1; dy++) {
+                int yy = y + dy;
+                if (yy < 0 || yy >= oh) continue;
+                for (int dx = -OUTLINE - 1; dx <= OUTLINE + 1; dx++) {
+                    int xx = x + dx;
+                    if (xx < 0 || xx >= ow) continue;
+                    float l = letters[size_t(yy) * ow + xx];
+                    if (l <= 0) continue;
+                    float reach = std::clamp(OUTLINE + 0.5f - std::sqrt(float(dx * dx + dy * dy)), 0.0f, 1.0f);
+                    best = std::max(best, l * reach);
+                }
+            }
+            ring[size_t(y) * ow + x] = best;
+        }
+    // The logo over the outline, to 8 bits; cropped to what was drawn
+    std::vector<uint8_t> out(size_t(ow) * oh * 4, 0);
+    int bx0 = ow, by0 = oh, bx1 = -1, by1 = -1;
+    for (int y = 0; y < oh; y++)
+        for (int x = 0; x < ow; x++) {
+            const float* c = &rgba[(size_t(y) * ow + x) * 4];
+            float a = c[3], w = ring[size_t(y) * ow + x] * (1 - a), sum = a + w;
+            if (sum <= 0) continue;
             uint8_t* o = &out[(size_t(y) * ow + x) * 4];
-            for (int k = 0; k < 3; k++) o[k] = uint8_t(std::clamp(c[k] / n, 0.0f, 1.0f) * 255 + 0.5f);
-            o[3] = uint8_t(255 * n / (SAMPLES * SAMPLES));
+            for (int k = 0; k < 3; k++) o[k] = uint8_t(std::clamp((c[k] * a + w) / sum, 0.0f, 1.0f) * 255 + 0.5f);
+            o[3] = uint8_t(std::clamp(sum, 0.0f, 1.0f) * 255 + 0.5f);
+            if (!o[3]) continue;
             bx0 = std::min(bx0, x), by0 = std::min(by0, y), bx1 = std::max(bx1, x), by1 = std::max(by1, y);
         }
     if (bx1 < 0) {
