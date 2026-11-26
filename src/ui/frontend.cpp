@@ -32,10 +32,12 @@ constexpr uint32_t HINT = 0xC4CAD2, FOOT = 0x7A8088;   // Sega Rally 2: neutral 
 // (the accent colours: accent(), panel()... in frontend.h, the game chosen's)
 constexpr uint32_t WHITE_TOP = 0xFFFFFF, WHITE_BOTTOM = 0xD8E6F6;   // the selected entry of the side menu
 
-// UPDATE AVAILABLE: news.txt on the public repository's main branch (news.h)
+// UPDATE AVAILABLE: news.txt on the public repository's main branch (news.h).
+// This port's repository, never SegaRally2Native's (Daytona does not check yet:
+// check_for_news)
 constexpr const wchar_t* NEWS_HOST = L"raw.githubusercontent.com";
-constexpr const wchar_t* NEWS_PATH = L"/snicolast/SegaRally2Native/main/news.txt";
-constexpr const wchar_t* GAME_URL = L"https://github.com/snicolast/SegaRally2Native";
+constexpr const wchar_t* NEWS_PATH = L"/robotdevl1/Daytona2Native/main/news.txt";
+constexpr const wchar_t* GAME_URL = L"https://github.com/robotdevl1/Daytona2Native";
 
 double now_seconds() {
     static LARGE_INTEGER freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
@@ -83,7 +85,7 @@ std::wstring widen(const std::string& s) {   // UTF-8
 // A few seconds at most when there is no connection
 bool https_get(const wchar_t* host, const wchar_t* path, std::string& body) {
     body.clear();
-    const wchar_t* agent = L"SegaRally2Native";
+    const wchar_t* agent = L"Daytona2Native";
     HINTERNET session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return false;
@@ -122,7 +124,7 @@ bool https_get(const wchar_t* host, const wchar_t* path, std::string& body) {
     std::string url = "https://";
     for (const wchar_t* p : {host, path})
         for (; *p; p++) url += char(*p);   // (ASCII)
-    std::string cmd = "curl -fsSL --max-time 8 --max-filesize 262144 -A SegaRally2Native '" + url + "' 2>/dev/null";
+    std::string cmd = "curl -fsSL --max-time 8 --max-filesize 262144 -A Daytona2Native '" + url + "' 2>/dev/null";
     FILE* f = popen(cmd.c_str(), "r");
     if (!f) return false;
     char buf[4096];
@@ -2278,7 +2280,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
     if (credit_.w > 0) {   // on every side menu
         int lw = U(250), lh = lw * credit_.h / credit_.w, ly = h - U(34) - lh;
         sprite(credit_, (w - lw) / 2, ly, lw, lh);
-        text(ITEM, U(17), L"PC REMASTER BY", w / 2, ly - U(26), 1, {FOOT, FOOT});
+        text(ITEM, U(17), L"BASED ON SEGARALLY2NATIVE BY", w / 2, ly - U(26), 1, {FOOT, FOOT});   // (its author's wording)
     }
     // The keys at the right, each in a keycap (or the gamepad's button), ending at the right edge
     struct Key { const wchar_t *pad, *key, *what; };

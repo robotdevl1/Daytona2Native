@@ -5,7 +5,7 @@ PC, with the original Battle on the Edge's dome as its BEGINNER course's
 other scenery.** Not an emulator: the original PowerPC code recompiled to C++, around a
 model of the Model 3 board, with a Vulkan renderer. Work in progress.
 
-It is built on [Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Native)
+Based on [SegaRally2Native](https://github.com/snicolast/SegaRally2Native)
 by snicolast: its recompiler, runtime, renderer and front end, extended for
 Daytona USA 2 (its kernel and system calls, banked ROM, the 315-5881
 security chip, its controls, its 2D and colours, its operator settings).
@@ -39,6 +39,11 @@ checked, file by file and through the whole history:
 
 ## Support
 
+Questions, bug reports and help with this port belong here, in
+[this repository's issues](https://github.com/robotdevl1/Daytona2Native/issues),
+not on SegaRally2Native: snicolast does not work on, test or support the
+Daytona port.
+
 If you enjoy the port and want to support the work on it, you can sponsor
 its author on [GitHub Sponsors](https://github.com/sponsors/robotdevl1).
 It is entirely optional and buys nothing: there are no builds, early
@@ -62,8 +67,8 @@ the Edge:
   it is made on your own machine, in folders git ignores.
 - **No compiled builds.** Do not share the built program, or any package,
   installer or archive that runs the game (the Bazzite package included:
-  it holds your ROMs), free or paid. Everyone builds it from the source and
-  their own ROMs.
+  it holds your ROMs), free or paid, and never in this repository's
+  Releases. Everyone builds it from the source and their own ROMs.
 - **Your own copy.** You need your own `dayto2pe.zip` (and `daytona2.zip`
   for the dome), and you alone are responsible for being entitled to them.
 - **Forks** keep LICENSE whole, keep the credit to snicolast and say they
@@ -209,8 +214,8 @@ found so far, how to test, and what is next) and
 ## Credits
 
 - **snicolast**: [Sega Rally 2 Native](https://github.com/snicolast/SegaRally2Native),
-  the recompiler, runtime, renderer and front end this port is built on;
-  the credit in the menu and the attract is theirs.
+  the recompiler, runtime, renderer and front end this port is based on.
+  The main menu says so: "Based on SegaRally2Native by snicolast".
 - The menu's backdrop photo, downloaded by the build: by
   [Haomeng Yang](https://unsplash.com/@haomeng_yang) on
   [Unsplash](https://unsplash.com/photos/a-racetrack-curve-and-grandstands-are-shown-gEEHEm6yxIY)

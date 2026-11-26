@@ -1341,8 +1341,10 @@ int main(int argc, char** argv) {
         if (toast_shown) {
             for (int i : stats_take_new_achievements())
                 toast.push(achievement_table()[size_t(i)].name, achievement_table()[size_t(i)].text);
-            // The author's credit over the attract (seen with the menu off, --no-menu)
-            toast.set_credit(L"PC port by snicolast", L"github.com/snicolast/SegaRally2Native",
+            // The credit over the attract (seen with the menu off, --no-menu): the
+            // work this port is based on (its author's wording), and where this
+            // port lives (support is there, not on SegaRally2Native)
+            toast.set_credit(L"Based on SegaRally2Native by snicolast", L"github.com/robotdevl1/Daytona2Native",
                              g_in_attract && !g_menu_open && !g_boot_skip && !g_arcade_entry);
             RECT rc;
             GetClientRect(presenter.hwnd(), &rc);
