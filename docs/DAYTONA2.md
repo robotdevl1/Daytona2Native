@@ -63,8 +63,9 @@ always the menu.
 **The menu.** At launch: PLAY, OPTIONS, QUIT, while the game's power-on
 screens go by unseen behind it (PLAY before they are over shows the rest;
 `--play` chooses PLAY at once). Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
-where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
-controls settings (saved in `save/settings.ini`; the command line
+where it stopped). OPTIONS has Sega Rally 2's display, graphics (those that suit
+Daytona: Picture, below), sound and controls settings, Daytona's game
+and network settings (saved in `save/settings.ini`; the command line
 still wins, `./Daytona2PE --help`); in the sound settings, MENU MUSIC plays
 one of two tunes of the arcade's music board that the game itself never
 uses, TRACK 17 (the default) or TRACK 12, or OFF, in the menus (your own
@@ -173,7 +174,12 @@ with Supermodel 0.4: the same colours, contrast and brightness within a few
 percent). The looks added for Sega Rally 2 are off for it: its warmer sun,
 HDR, bloom, haze, ambient occlusion, global illumination, traced shadows and
 reflections. Each can be turned on again: `--sun`, `--hdr`, `--bloom`,
-`--haze`, `--rt ao`, `--gi low`. On a small GPU (a laptop's integrated
+`--haze`, `--shadows`, `--rt ao`, `--gi low`. OPTIONS, GRAPHICS offers SUN
+SHADOWS, HDR LIGHTING, AMBIENT OCCLUSION, BLOOM, DISTANCE HAZE, RAY TRACING
+and GLOBAL ILLUMINATION; not SUN (it turns the faces away from the sun
+almost black) or RT REFLECTIONS (it only draws on cars Sega Rally 2's scene
+fixes mark, so in Daytona it shows nothing), which stay off. Ray traced
+shadows need SUN SHADOWS on as well. On a small GPU (a laptop's integrated
 graphics), OPTIONS, ANTI-ALIASING OFF (or `--msaa 1`) helps: with the
 default 4x MSAA such a GPU may draw only 15-20 images a second, which the
 window's title shows (`Hz display`).

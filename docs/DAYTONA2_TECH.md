@@ -359,7 +359,25 @@ so "CAR SELECT" was cut in two. The split is now Sega Rally 2 only.
 
 - Sega Rally 2's looks (warmer sun, HDR, bloom, haze, ambient occlusion,
   global illumination, traced shadows and reflections) are off for Daytona;
-  each can be turned on from the command line (`--sun`, `--hdr`, ...).
+  each can be turned on from the command line (`--sun`, `--hdr`,
+  `--shadows`, ...).
+- In the menu (2026-11-26, `Frontend::shown_for_game`): SUN and RT
+  REFLECTIONS are not offered for Daytona, and kept off whatever
+  `settings.ini` says (`app.cpp`). SUN raises the sun's contrast and, with
+  the sun clamp off, leaves the faces turned from it almost black (the
+  dome's walls and rocks); the reflections are drawn only on `R3D_CAR` /
+  `R3D_ACTOR` polygons, which `set_sr2_tweaks` (off) marks. SUN SHADOWS stays:
+  the shadow map, and the traced shadows (`shadow_frame_`: ray tracing
+  replaces the map's lookup only when SUN SHADOWS is on). Measured on a
+  replayed frame of each BEGINNER (pixels changed by more than 2%):
+  SUN 3-4%, BLOOM 2%, HAZE 0.8%, AO 0.4%, HDR 0.2%, SUN SHADOWS under 0.1%
+  (the casters are the world viewport's, up to 35 above the ground: little
+  on an oval). With software ray tracing (lavapipe, below): traced AO 0.4-1%
+  over the depth AO, GI LOW 0.8-2% (a faint bounced tint), traced shadows
+  under 0.02% (no shadow to trace in either frame: still to check on a
+  frame with one, and whether the game's own shadow under the cars then
+  doubles with the traced one, as `set_hide_blob_shadows` only acts with
+  the Sega Rally 2 tweaks).
 - Its scene fixes (`set_sr2_tweaks`) are off too: the paint's shine layer
   they leave out is what Daytona's fire and explosions look like, and the
   fill light, clear coat, cars set on the road, blob shadows and contrast
@@ -1642,6 +1660,13 @@ At run time:
   an effect (`--shot`'s own 2D capture is lost when the run ends at once).
   The 3D frame count runs about 1100-1600 ahead of the shown frame by the
   rolling start and varies between runs: take a wide range.
+- **Ray tracing without an RT GPU**: Mesa's software Vulkan driver
+  (lavapipe, `vulkan-swrast` on Arch) offers ray queries:
+  `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json ./Daytona2PE
+  --replay out/snap/shot.bin --shot 1 --shadows --rt ao --gi low` renders a
+  snapshot with it (the log: `GPU: llvmpipe`, `ray tracing available`).
+  About 1 image a second at 683x384: replays only, not a running game. A
+  wrong file name there gives "Could not start Vulkan" in a dialog.
 - `LW_CULL_43=1`: the game's own 4:3 culling of the opponents (not
   widened to the window), to compare.
 - A store-watching build without disturbing `build/`:

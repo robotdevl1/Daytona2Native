@@ -67,7 +67,11 @@ Native did, but only Linux is built and tested here.
 
 - **No DLAA / DLSS**: NVIDIA's NGX libraries for Linux are not used.
   Anti-aliasing is MSAA. Ray tracing works on any GPU whose driver offers ray
-  queries (RADV on RX 6000 and newer, NVIDIA RTX, Intel Arc).
+  queries (RADV on RX 6000 and newer, NVIDIA RTX, Intel Arc). Without one,
+  Mesa's software driver (lavapipe, package `vulkan-swrast`) has ray
+  queries too, far too slow to play but enough to check a picture:
+  `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json` (docs/DAYTONA2_TECH.md,
+  Debugging aids).
 - The menus' text is drawn with stb_truetype (GDI on Windows) from the same
   fonts, measured the way GDI measures, so the layout is the same.
 - Gamepads and wheels are read by SDL as on Windows. A keyboard or mouse that
