@@ -1,5 +1,9 @@
 # Real3D Pro-1000 (Sega Model 3, Step 1.5) - Renderer Format Specification
 
+> Inherited from Sega Rally 2 Native, which was written for *The Lost World*
+> (Model 3 Step 1.5). The formats hold for Daytona USA 2's Step 2.1 board; where
+> Daytona differs, `docs/DAYTONA2_TECH.md` says so.
+
 Target: *The Lost World* (`lostwsga`, stepping 1.5, PPC 100 MHz).
 Source of truth: behaviour of the Supermodel reference (`Src/Model3/Real3D.cpp`,
 `Model3.cpp`, `TileGen.cpp`, `Src/Graphics/New3D/*`, `Render2D.cpp`). Where the

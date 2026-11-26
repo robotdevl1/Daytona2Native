@@ -1,4 +1,4 @@
-"""Replays a function captured with SegaRally2.exe --diff on an independent
+"""Replays a function captured with Daytona2PE --diff on an independent
 PowerPC emulator (Unicorn/QEMU) and compares the result with the recompiled
 code. Any difference in registers or RAM points at a translation bug.
 

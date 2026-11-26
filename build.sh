@@ -45,45 +45,10 @@ cmake -P tools/cmake_version.cmake >/dev/null 2>&1 || fail "CMake is too old: th
 GENERATOR=()
 command -v ninja >/dev/null && GENERATOR=(-G Ninja)
 
-# ---- From the earlier layouts: one game in this folder's data/ and save/,
-# the original in daytona2/. Moved, once, where each set's things go now
-if [ -f data/crom.bin ]; then
-    old=$(cat data/game.txt 2>/dev/null || echo dayto2pe)
-    [ -e "data/$old" ] && fail "data/ has both a ROM and data/$old/: keep one"
-    echo "Moving the extracted $old ROM from data/ to data/$old/"
-    mkdir -p "data/$old"
-    find data -maxdepth 1 -type f -exec mv {} "data/$old/" \;
-fi
-if [ -f save/eeprom.bin ] && [ ! -e save/eeprom_dayto2pe.bin ]; then
-    echo "Moving save/eeprom.bin (Power Edition's) to save/eeprom_dayto2pe.bin"
-    mv save/eeprom.bin save/eeprom_dayto2pe.bin
-fi
-[ -f out/missing.txt ] && cat out/missing.txt >> out/missing_dayto2pe.txt && rm out/missing.txt
-if [ -d daytona2 ] && [ ! -L daytona2 ]; then
-    mkdir -p save out
-    if [ -f daytona2/data/crom.bin ] && [ ! -e data/daytona2 ]; then
-        echo "Moving daytona2/data/ to data/daytona2/"
-        mkdir -p data
-        mv daytona2/data data/daytona2
-    fi
-    [ -f daytona2/save/eeprom.bin ] && [ ! -e save/eeprom_daytona2.bin ] && mv daytona2/save/eeprom.bin save/eeprom_daytona2.bin
-    [ -f daytona2/out/missing.txt ] && cat daytona2/out/missing.txt >> out/missing_daytona2.txt && rm daytona2/out/missing.txt
-    rm -f daytona2/Daytona2 daytona2/res daytona2/third_party daytona2/textures
-    echo "Note: daytona2/ is no longer used; what is left in it (logs, save/wheel.ini) can be deleted."
-fi
-rm -f Daytona2   # the earlier program's name
-if [ -f Daytona2BOTE ]; then   # Battle on the Edge's own program, no longer built
-    echo "Removing ./Daytona2BOTE: Battle on the Edge is no longer built on its own (its dome is in Power Edition)"
-    rm -f Daytona2BOTE
-fi
-
 # ---- The zips given: extracted where they go
 for arg in "$@"; do
     case "$arg" in
     pe | dayto2pe | all) ;;
-    bote | daytona2 | original | --original)
-        fail "Battle on the Edge's program is no longer built: its dome is in Power Edition.
-Give daytona2.zip (./build.sh ~/roms/daytona2.zip) to have the dome." ;;
     *.zip | *.ZIP)
         [ -f "$arg" ] || fail "\"$arg\" not found."
         set=$("$PY" tools/romtool.py --which "$arg") || fail "see the message above."

@@ -1,5 +1,9 @@
 # Sega Model 3 Sound Board: Implementation Spec (target: The Lost World, `lostwsga`, Step 1.5)
 
+> Inherited from Sega Rally 2 Native, which was written for *The Lost World*.
+> The sound board is the same in Daytona USA 2, which adds the Digital Sound
+> Board for its music (`src/audio/`, `docs/DAYTONA2_TECH.md`).
+
 Sources studied (read-only reference): Supermodel `Src/Model3/SoundBoard.*`, `Src/Sound/SCSP.cpp`,
 `SCSPDSP.*`, `SCSPLFO.cpp`, `Src/Model3/Model3.cpp`, `IRQ.cpp`, `GameLoader.cpp`, `OSD/SDL/Audio.cpp`,
 `Config/Games.xml`. A few facts were also confirmed by reading the Lost World sound program ROM

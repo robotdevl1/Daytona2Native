@@ -1,4 +1,4 @@
-"""Contact sheet of the textures dumped with SegaRally2.exe --dump-textures,
+"""Contact sheet of the textures dumped with Daytona2PE --dump-textures,
 numbered, so a texture can be found by eye and its file name looked up.
 
 Usage: python tools/texture_sheet.py [out/textures] [out/texture_sheet.png]

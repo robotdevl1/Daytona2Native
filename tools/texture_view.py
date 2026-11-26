@@ -1,4 +1,4 @@
-"""Renders the texture RAM dumped by SegaRally2.exe --shot (out/texture_ram.bin)
+"""Renders the texture RAM dumped by Daytona2PE --shot (out/texture_ram.bin)
 as ARGB1555, painting texels with the transparency bit set in magenta.
 
 Usage: python tools/texture_view.py [out/texture_ram.bin] [out/texture_ram.png] [x y w h]

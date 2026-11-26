@@ -1,4 +1,4 @@
-"""Converts a 32-bit BMP (as written by SegaRally2.exe --shot) to PNG.
+"""Converts a 32-bit BMP (as written by Daytona2PE --shot) to PNG.
 
 Usage: python tools/bmp2png.py out/capture.bmp out/capture.png
 """

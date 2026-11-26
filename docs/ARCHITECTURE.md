@@ -35,11 +35,9 @@ to load its data; the repository never contains ROM data (`data/` is in
   tilegen), `0xC2000000` (x97), `0xFE100000`, `0xFE140000`, `0x88000000`,
   `0x90000000`, `0x94000000`, `0x98000000` (Real3D).
 - The game hooks are listed with their addresses at the top of
-  `tools/recomp.py`; the runtime side is in `src/runtime/runtime.cpp`. The
-  achievements and statistics hook nothing: `src/runtime/stats.cpp` reads the
-  game's race state from RAM at every vblank (the addresses and how they were
-  found are in `docs/game_ram.md`). The vblank wait loops are not hooked yet
-  (`IDLE_LOOPS`).
+  `tools/recomp.py`; the runtime side is in `src/runtime/runtime.cpp`.
+  Daytona's RAM addresses found so far are in `docs/DAYTONA2_TECH.md` (Memory
+  and code map). The vblank wait loops are not hooked yet (`IDLE_LOOPS`).
 
 ## Pipeline
 
@@ -58,4 +56,5 @@ tools/transplant.py's dome objects, and its ROM read by the dome)
 Playable from start to end: every stage of the arcade game in true widescreen,
 with sound, music and voices, controls, force feedback as rumble, the Lost World
 renderer (ray tracing, AO, DLAA, high refresh rate), main menu, options,
-achievements and statistics.
+achievements and statistics. (Daytona keeps the renderer, the menu and the
+options; the achievements and statistics went with Sega Rally 2.)
