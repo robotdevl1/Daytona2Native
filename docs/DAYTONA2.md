@@ -65,10 +65,14 @@ screens go by unseen behind it (PLAY before they are over shows the rest;
 `--play` chooses PLAY at once). Esc in the game pauses it: RESUME, SETTINGS, MAIN MENU (PLAY then carries on
 where it stopped). OPTIONS has Sega Rally 2's display, graphics, sound and
 controls settings (saved in `save/settings.ini`; the command line
-still wins, `./Daytona2PE --help`); in the sound settings, MENU MUSIC plays a
-tune of the arcade's music board that the game itself never uses, looped,
-in the menus (your own `third_party/menu/music.mp3` takes its place if you
-add one). GAME has the arcade's own settings:
+still wins, `./Daytona2PE --help`); in the sound settings, MENU MUSIC plays
+one of two tunes of the arcade's music board that the game itself never
+uses, TRACK 17 (the default) or TRACK 12, or OFF, in the menus (your own
+`third_party/menu/music.mp3` takes their place if you add one). They are
+decoded from your ROM at the first launch into `data/menu_music_*.wav`
+(made again if the loop changes), play once and then loop the part where
+the music repeats; made from your ROM, they stay on your machine like the
+rest of `data/`. GAME has the arcade's own settings:
 
 | GAME | |
 |---|---|
@@ -130,8 +134,10 @@ resolution into `data/dayto2pe/logo.png` (about half a minute, once; delete
 the file to have it made again). DAYTONA USA is drawn from the game's own
 polygons, so it is sharp at any size; the flags, the red 2 and POWER EDITION
 are small textures, upscaled for it. The same three textures are drawn
-upscaled in the game's own title screen. Made from your ROM, the logo stays
-on your machine like the rest of `data/`. Without it (the step failed) the
+upscaled in the game's own title screen. The black lettering gets a thin
+white outline so it stands out on the dark photo (a build after that change
+draws the logo again once: `data/dayto2pe/logo.version`). Made from your
+ROM, the logo stays on your machine like the rest of `data/`. Without it (the step failed) the
 menu shows the title in letters. The backdrop is a photo the build
 downloads (below, `tools/get_background.py`; without it, a drawn one).
 Pictures of your own named `background.png` (or `.jpg`) and `logo.png`
@@ -157,6 +163,10 @@ transparent margin counts as part of the picture: trim it.
 - The logo, `data/dayto2pe/logo.png`, is drawn from your own ROM by the
   build (Menu art, above): the game's own title, SEGA's art, so it is never
   committed or shared. DAYTONA USA is a trademark of SEGA.
+- The menu music, `data/menu_music_17_*.wav` and `data/menu_music_12_*.wav`,
+  is decoded from your own ROM (The menu, above): SEGA's music, never
+  committed or shared. The code holds only the track numbers and the loop
+  points.
 
 **Picture.** Daytona is drawn as Supermodel draws it (compared frame by frame
 with Supermodel 0.4: the same colours, contrast and brightness within a few

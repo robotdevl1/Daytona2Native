@@ -15,6 +15,28 @@ endorsed by SEGA. The menu's pictures are not part of the port: their
 sources and terms are in [docs/DAYTONA2.md](docs/DAYTONA2.md)
 (Menu art credits).
 
+## Nothing from the game is in this repository
+
+This repository is **source code only**. Everything of SEGA's that the
+game shows or plays is made **on your own machine, from your own ROMs**,
+when you build or start it, into folders git ignores (`data/`, `build/`,
+`save/`, `out/`). None of it is ever committed or published:
+
+| What you see or hear | Where it comes from | What this repository holds |
+|---|---|---|
+| The game itself (its code) | your ROM's PowerPC program, translated to C++ by `tools/recomp.py` at build time, into `build/` | the translator, and addresses (never bytes) of the code it patches |
+| The menu's logo | drawn by the build (`Daytona2PE --make-logo`): the game runs without a window to its own title screen, and that frame is drawn at a high resolution into `data/dayto2pe/logo.png`, with a thin white outline added round the black lettering | the drawing code and the hashes of the three title textures (to recognise them), not the textures |
+| The menu music | two tunes of the arcade's music board the game never plays (its tracks 17 and 12), decoded from your ROM at the first launch into `data/menu_music_*.wav`, each looped where its music repeats | the track numbers and the loop points (sample positions), not the music |
+| The title's sharper textures | upscaled from your ROM while the game runs | the upscaling code |
+| The dome (Battle on the Edge's course) | its code and data moved from your `daytona2.zip` into Power Edition by `tools/transplant.py` at build time, into `data/` | the tool and the ROM offsets it reads (never the bytes) |
+
+The only pictures in the repository are this project's own (the icon, the
+padlocks), snicolast's credit, free CC0 button icons, and fonts under
+their own open licences (Credits, below). The menu's photo is downloaded
+by the build from Unsplash (free to use), not stored here. How this was
+checked, file by file and through the whole history:
+[docs/SHARING.md](docs/SHARING.md).
+
 ## Support
 
 If you enjoy the port and want to support the work on it, you can sponsor
@@ -58,10 +80,11 @@ the Edge:
 
 A whole game: the boot, the attract, a coin, the course, car and gear
 selects, the rolling start, a race with its HUD and pit stops, GAME OVER, the
-name entry and the results. A launch menu (placeholder art) with the
-picture, sound and controls settings and the arcade's own (difficulty, game
-mode and laps, country and language, vocal, free play, wheel force). The
-colours match Supermodel's.
+name entry and the results. A launch menu (the game's logo drawn from your
+ROM, a downloaded photo behind it, music of the arcade's) with the picture,
+sound and controls settings, linked play, and the arcade's own (difficulty,
+game mode and laps, country and language, vocal, free play, wheel force).
+The colours match Supermodel's.
 
 ## Build (Linux)
 
@@ -114,17 +137,21 @@ that the Windows code still builds.
 ## Linked play (work in progress)
 
 Two PCs on the same network can race each other, as linked arcade
-cabinets do. Both need the same game and the same build.
+cabinets do. Both need the same game and the same build. In OPTIONS,
+NETWORK: LINK HOST on the first PC, LINK JOIN on the other (HOST ADDRESS
+AUTO finds the host by itself; or type the address the host shows under
+THIS PC), then start the game again on both. Or from the command line:
 
 ```
 ./Daytona2PE --link host            # on the first PC (the host)
-./Daytona2PE --link 192.168.1.20    # on the other, with the host's address
+./Daytona2PE --link auto            # on the other: finds the host on the network
+./Daytona2PE --link 192.168.1.20    # ... or with the host's address
 ```
 
-(`daytona-usa-2.sh --link ...` in the Bazzite package.) The host's address: `ip -4 addr` on it. Port
-7700 must be reachable on the host (`--link-port` to change it; on Fedora
-or Bazzite, if its firewall blocks it, `sudo firewall-cmd
---add-port=7700/tcp`). The screens show THIS IS MASTER CONTROLLER and THIS
+(`daytona-usa-2.sh --link ...` in the Bazzite package.) Port 7700 must be
+reachable on the host (`--link-port` to change it; on Fedora or Bazzite,
+if its firewall blocks it, `sudo firewall-cmd --add-port=7700/tcp
+--add-port=7700/udp`, UDP for AUTO). The screens show THIS IS MASTER CONTROLLER and THIS
 IS SLAVE MACHINE, then the linked attract. To race together, one player
 presses START; the other presses START while their screen shows WAITING
 FOR YOUR ENTRY! (about 15 seconds), or races alone. The joining PC uses the

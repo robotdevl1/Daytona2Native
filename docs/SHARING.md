@@ -1,7 +1,7 @@
 # Sharing the code
 
 What can be shared, what must never be, and what was settled before
-the project went to GitHub (robotdevl1/Daytona2Native, private at first). Checked 2026-11-23 and again 2026-11-25 (`main`):
+the project went to GitHub (robotdevl1/Daytona2Native, private at first). Checked 2026-11-23, 2026-11-25 and 2026-11-26 (`main`):
 every file tracked in git, and every file ever added in its history.
 
 ## The rule
@@ -67,6 +67,7 @@ terms as LICENSE for both games.
 |---|---|---|
 | `third_party/menu/dayto2pe/background.jpg` | the Daytona menu's photo | downloaded by the build (`tools/get_background.py`), ignored by git. Free under the Unsplash License (credit in docs/DAYTONA2.md, Menu art credits); a user's own picture there wins |
 | `data/dayto2pe/logo.png` | the Daytona menu's logo | drawn from the user's ROM by the build, ignored, never shared (SEGA's art). A `third_party/menu/dayto2pe/logo.png` of the user's own wins |
+| `data/menu_music_*.wav` | the menu music: the music board's tracks 17 and 12, looped | decoded from the user's ROM at launch (`Dsb2::extract_track`, app.cpp `kMenuTracks`), ignored, never shared (SEGA's music). The code holds the track numbers and loop points (sample positions) only. A `third_party/menu/music.mp3` of the user's own wins |
 | `res/app.ico` | the program's icon: a checkered flag on navy with a yellow rim | our own drawing (`tools/make_icon.py`, 2026-11-25), in place of Sega Rally 2's "SR2" |
 | (removed 2026-11-25) | Sega Rally 2's `res/menu/logo.png`, `res/menu/background.png`, `textures/text/` (its HUD letters) | no longer in the tree; still in the history inherited from Sega Rally 2 Native, which publishes them |
 | `res/menu/snicolast.png`, `splash_snicolast.*` | the original author's credit | keep (licence term 3) |
@@ -77,7 +78,16 @@ build time (`Daytona2PE --make-logo`, src/runtime/menu_logo.h) into
 `data/dayto2pe/logo.png`, ignored with the rest of `data/`, never committed.
 The code holds only the hashes of the title's three textures, not the
 textures. A `logo.png` of the user's own in `third_party/menu/dayto2pe/`
-still comes first; the Wikipedia logo is no longer needed.
+still comes first; the Wikipedia logo is no longer needed. Since 2026-11-26
+the drawing adds a white outline round the lettering (our own touch on the
+locally made picture; `data/dayto2pe/logo.version` says which drawing it
+is): still made and kept on the user's machine only.
+
+**The menu music** (settled 2026-11-26): decoded from the user's own ROM
+at the first launch into `data/menu_music_<track>_<loop>.wav`, ignored.
+The analysis that chose the loops ran on local decodes in `out/music/`
+(ignored); its results in the code and the tech doc are sample positions
+and measurements, not audio.
 
 ## Checklist before publishing
 
@@ -97,6 +107,12 @@ still comes first; the Wikipedia logo is no longer needed.
       icon redrawn; the pad icons are CC0 with their source in
       `res/pad/README.md`; the achievement padlocks were drawn for Sega
       Rally 2 Native, SVG sources beside them; snicolast's credit kept.)
+- [x] README's first page says what is made from the user's ROM (the code,
+      the logo, the menu music, the textures, the dome) and that none of it
+      is in the repository (2026-11-26: "Nothing from the game is in this
+      repository"); `git ls-files` holds no audio, and its only pictures
+      are the project's own, snicolast's credit, the CC0 pad icons and the
+      fonts.
 - [x] No `dist/` package, no program, no `data/` in the published tree.
       (2026-11-25: none tracked; `.gitignore` covers them.)
 - [x] Debugging notes that name personal paths or the user's machine removed
