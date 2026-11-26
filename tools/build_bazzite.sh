@@ -73,7 +73,10 @@ cp "build/bazzite/dayto2pe/$PROG" "$OUT/"
 strip "$OUT/$PROG" 2>/dev/null || true
 mkdir -p "$OUT/data/dayto2pe"
 cp data/dayto2pe/*.bin data/dayto2pe/game.txt "$OUT/data/dayto2pe/"
-[ -f data/dayto2pe/logo.png ] && cp data/dayto2pe/logo.png "$OUT/data/dayto2pe/"   # the menu's logo (build.sh)
+for f in logo.png logo.version; do   # the menu's logo (build.sh) and which drawing it is
+    [ -f "data/dayto2pe/$f" ] && cp "data/dayto2pe/$f" "$OUT/data/dayto2pe/"
+done
+cp data/menu_music_*.wav "$OUT/data/" 2>/dev/null || true   # the menu music (decoded at launch otherwise)
 rm -f "$OUT/data/dayto2pe/ram_boot.bin"   # (analyze.py's, not the game's)
 # The dome (src/runtime/dome.cpp): only the three ROM files it reads
 DOME=no
@@ -82,7 +85,8 @@ if [ -f data/daytona2/crom.bin ] && [ -f data/dayto2pe/dome_transplant.bin ]; th
     cp data/daytona2/crom.bin data/daytona2/banked_crom.bin data/daytona2/vrom.bin data/daytona2/game.txt "$OUT/data/daytona2/"
     DOME=yes
 fi
-cp -r res textures README.md LICENSE "$OUT/"
+cp -r res README.md LICENSE "$OUT/"
+[ -d textures ] && cp -r textures "$OUT/"   # (replacement pictures: none since Sega Rally 2's were removed)
 cp -r third_party/fonts "$OUT/third_party/"
 [ -d third_party/menu ] && cp -r third_party/menu "$OUT/third_party/"
 cat > "$OUT/daytona-usa-2.sh" <<'EOF'
