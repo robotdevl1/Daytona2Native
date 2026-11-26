@@ -26,8 +26,8 @@ menu and the GAME tab, each its own logo and menu colour. With its dome in
 Power Edition (below) it was dropped at the user's wish: its ROM is read
 for the dome and its code translated for `tools/transplant.py`, nothing
 else. The notes below about BOTE's own runs are kept as found. A container
-build for Bazzite (`tools/build_bazzite.sh`) packages the game for a
-machine with an older glibc.
+build (`tools/build_ubuntu24.sh`) packages the game for a machine with an
+older glibc.
 
 The flickering joints in races (the frame interpolation's unpaired
 vertices) are fixed (2026-11-19), and confirmed cured by eye on the Bazzite
@@ -110,19 +110,19 @@ retried between the PCs).
   a program uses is relative to it; started from another folder, a program
   changes to its own folder when its `data/<set>/crom.bin` is there
   (`enter_game_folder`, `app_files.cpp`; not with `--data` or `--rom`).
-- **Bazzite (or another distribution) release**, `tools/build_bazzite.sh
-  [pe|bote|all|zips]`, kept apart from `build.sh` and run only for a
-  release. A program asks for the glibc it was built against: built on this
+- **Portable Linux package** (until 2026-11-26 `tools/build_bazzite.sh`),
+  `tools/build_ubuntu24.sh [zips]`, kept apart from `build.sh` and run only
+  for a package to copy to another machine. A program asks for the glibc it was built against: built on this
   Arch machine (glibc 2.44) it needs `GLIBC_2.43` (`acosf`, `sqrtf`... moved
-  to a new version), more than Bazzite's Fedora base has, and it would not
-  start there. So `build.sh` runs in an Ubuntu 24.04 container (Docker or
-  Podman; glibc 2.39, GCC 13, CMake 3.28) with `D2_BUILD_DIR=build/bazzite`
+  to a new version), more than Bazzite's Fedora base (and most other distributions) has, and
+  it would not start there. So `build.sh` runs in an Ubuntu 24.04 container (Docker or
+  Podman; glibc 2.39, GCC 13, CMake 3.28) with `D2_BUILD_DIR=build/ubuntu24`
   and `D2_INSTALL=0` (its own build and generated-code folders; this
   machine's programs are not replaced). The programs link only `libc`,
   `libm` and `ld-linux` (libstdc++ and SDL3 are inside; Vulkan, X11/Wayland,
   PipeWire/Pulse are opened at run time), so glibc 2.39 is all a machine
-  needs, with a Vulkan 1.3 driver. The package, `dist/Daytona2Native-bazzite/`
-  and its `.tar.gz`: the programs (stripped), `data/<set>/` (the ROMs:
+  needs, with a Vulkan 1.3 driver. The package, `dist/Daytona2Native/`
+  and `dist/Daytona2Native.tar.gz`: the programs (stripped), `data/<set>/` (the ROMs:
   for your own use, not for sharing), `res/`, `textures/`,
   `third_party/fonts/` and `third_party/menu/` (the art), and
   `daytona-usa-2.sh`, which starts the game last played from its own folder
@@ -1103,7 +1103,8 @@ POWER EDITION fades in: the logo is settled only when the three are at z
   3x the arcade's pixels with 2x2 samples, the textures 8x), cropped, on a
   transparent background: 1343x1061. build.sh and tools/windows/build.py
   run it once into `data/dayto2pe/logo.png` (its output in
-  out/make_logo.log); the Bazzite package copies it.
+  out/make_logo.log); the portable package copies it (drawn in the container too:
+  the logo is drawn on the CPU, no GPU needed).
 - The black lettering (DAYTONA, USA, the R mark: the untextured polygons)
   gets a thin white outline (2026-11-26, the user's wish: it stood out
   poorly on the dark backdrop): the lettering's coverage grown by 6 pixels

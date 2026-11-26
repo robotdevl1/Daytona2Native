@@ -35,9 +35,9 @@ would. It can be started from any folder: it finds its own. (From the
 earlier two programs, `Daytona2BOTE` and Battle on the Edge's `save/` files
 are no longer used.)
 
-For Bazzite (or another machine with an older glibc), build a release with
-`tools/build_bazzite.sh` and copy `dist/Daytona2Native-bazzite/` over
-([LINUX.md](LINUX.md#for-bazzite-or-another-machine)).
+For another Linux PC (Bazzite, SteamOS, Fedora...), build a portable package
+with `tools/build_ubuntu24.sh` and copy `dist/Daytona2Native/` over
+([LINUX.md](LINUX.md#a-portable-build-for-another-linux-pc)).
 
 **Keys.** 5 coin, 1 start (6 / 2 player 2), Up / Down accelerator and brake,
 Left / Right steer, A / Z shift up / down, V VIEW, F2 TEST, F3 SERVICE,

@@ -16,8 +16,8 @@ This comes from the licence inherited from Sega Rally 2 Native
 disagree):
 
 1. **No compiled builds**: no executables, installers, archives or packages
-   that run the game, free or paid. That includes the Bazzite package
-   (`dist/Daytona2Native-bazzite*`): it holds the ROMs and is for your own
+   that run the game, free or paid. That includes the portable Linux
+   package (`dist/Daytona2Native*`, `tools/build_ubuntu24.sh`): it holds the ROMs and is for your own
    machines only (docs/LINUX.md).
 2. **No game data**: no ROM, nor anything made from one (extracted data,
    translated code, textures, models, music, sounds, snapshots, build output).

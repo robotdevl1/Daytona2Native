@@ -28,37 +28,40 @@ program is no longer built. The game reads
 project's folder and writes `save/` and `out/` there. Started from another
 folder it changes to its own first.
 
-## For Bazzite (or another machine)
+## A portable build for another Linux PC
 
 A program built here needs this machine's glibc or newer: built on a
-rolling distribution (Arch: glibc 2.44) it asks for `GLIBC_2.43`, and
-Bazzite, on Fedora's older glibc, would refuse it. A release for Bazzite is
-built in a container instead, apart from the normal build:
+rolling distribution (Arch: glibc 2.44) it asks for `GLIBC_2.43`, and a
+distribution with an older glibc (Bazzite and Fedora, SteamOS, Ubuntu
+24.04...) would refuse it. A portable package is built in a container
+instead, apart from the normal build:
 
 ```
-tools/build_bazzite.sh            # the ROMs already in data/, or zips
+tools/build_ubuntu24.sh path/to/dayto2pe.zip path/to/daytona2.zip   # the zips only the first time
 ```
 
-It needs Docker or Podman. It runs `build.sh` inside Ubuntu 24.04 (glibc
-2.39), in `build/bazzite/` (this machine's `./Daytona2PE` is left as it
-is), and packages `dist/Daytona2Native-bazzite/` and
-`dist/Daytona2Native-bazzite.tar.gz`: the program, the ROM's data (and the
-three files of Battle on the Edge's the dome reads), the art and fonts, and
-`daytona-usa-2.sh`. The
-package holds your ROMs: it is for your own machines, not for sharing.
+It needs Docker or Podman (Docker: its service running and your user in the
+`docker` group) and Python 3; nothing else is installed on this machine. It
+runs `build.sh` inside Ubuntu 24.04 (glibc 2.39), in `build/ubuntu24/`
+(this machine's `./Daytona2PE` is left as it is), and packages `dist/Daytona2Native/` and
+`dist/Daytona2Native.tar.gz`: the program, the ROM's data (and the three
+files of Battle on the Edge's the dome reads), the art and fonts, and
+`daytona-usa-2.sh`. The package holds your ROMs: it is for your own
+machines, never for sharing (README, Terms).
 
-On the Bazzite machine: copy the folder (or unpack the `.tar.gz`) anywhere
-in your home and run `daytona-usa-2.sh`. For Steam's Game Mode, add
+On the other machine: copy the folder (or unpack the `.tar.gz`) anywhere in
+your home and run `daytona-usa-2.sh`. For Steam's Game Mode, add
 `daytona-usa-2.sh` with Add a Non-Steam Game. Nothing needs installing: the
-program needs only glibc 2.39 or newer and a Vulkan 1.3 driver, which
-Bazzite has. The settings and the EEPROM are kept in `save/` in that folder.
+program needs only glibc 2.39 or newer and a Vulkan 1.3 driver. The
+settings and the EEPROM are kept in `save/` in that folder.
 
 Linked play with another PC (README, Linked play): `./daytona-usa-2.sh
 --link host` or `--link ADDRESS` from a terminal in that folder (or in the
-launch options Steam keeps for it). Tried between this laptop and the
-Bazzite PC: no firewall change was needed either way; if hosting on
-Bazzite is blocked, `sudo firewall-cmd --add-port=7700/tcp` opens the port
-until the next restart. Both PCs need a package of the same build.
+launch options Steam keeps for it). Tried between this laptop and a Bazzite
+PC: no firewall change was needed either way; if hosting on Fedora or
+Bazzite is blocked, `sudo firewall-cmd --add-port=7700/tcp
+--add-port=7700/udp` opens the port until the next restart. Both PCs need a
+package of the same build.
 
 ## What is different from Windows
 

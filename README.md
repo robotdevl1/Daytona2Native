@@ -66,8 +66,8 @@ the Edge:
   draws, textures, models, music, sounds, snapshots or build output. All of
   it is made on your own machine, in folders git ignores.
 - **No compiled builds.** Do not share the built program, or any package,
-  installer or archive that runs the game (the Bazzite package included:
-  it holds your ROMs), free or paid, and never in this repository's
+  installer or archive that runs the game (the portable Linux package
+  included: it holds your ROMs), free or paid, and never in this repository's
   Releases. Everyone builds it from the source and their own ROMs.
 - **Your own copy.** You need your own `dayto2pe.zip` (and `daytona2.zip`
   for the dome), and you alone are responsible for being entitled to them.
@@ -187,7 +187,7 @@ THIS PC), then start the game again on both. Or from the command line:
 ./Daytona2PE --link 192.168.1.20    # ... or with the host's address
 ```
 
-(`daytona-usa-2.sh --link ...` in the Bazzite package.) Port 7700 must be
+(`daytona-usa-2.sh --link ...` in the portable package.) Port 7700 must be
 reachable on the host (`--link-port` to change it; on Fedora or Bazzite,
 if its firewall blocks it, `sudo firewall-cmd --add-port=7700/tcp
 --add-port=7700/udp`, UDP for AUTO). The screens show THIS IS MASTER CONTROLLER and THIS
@@ -201,9 +201,10 @@ speed: every PC must run the game smoothly on its own (a laptop on mains
 power, not battery), on a fast home network. Pausing one pauses both. More
 in [docs/DAYTONA2.md](docs/DAYTONA2.md) (Linked play).
 
-For Bazzite or another Linux with an older glibc than the build machine's,
-`tools/build_bazzite.sh` builds the game in a container and packages it
-to copy over ([docs/LINUX.md](docs/LINUX.md#for-bazzite-or-another-machine)).
+For another Linux PC (Bazzite, SteamOS, Fedora...), `tools/build_ubuntu24.sh`
+builds the game in an Ubuntu 24.04 container (Docker or Podman) and packages
+it as `dist/Daytona2Native.tar.gz`, which runs on any Linux with glibc 2.39
+or newer ([docs/LINUX.md](docs/LINUX.md#a-portable-build-for-another-linux-pc)).
 
 ## Working on it
 

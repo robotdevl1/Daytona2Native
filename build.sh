@@ -16,7 +16,7 @@
 #                                 (the first time)
 # The zips are only needed the first time: after that, data/<set>/ is used.
 # D2_BUILD_DIR: the folder the build folders go in (build). D2_INSTALL=0: the
-# program stays in the build folder, not copied here (tools/build_bazzite.sh
+# program stays in the build folder, not copied here (tools/build_ubuntu24.sh
 # builds in a container that way).
 #
 # Needs: Python 3.10+, CMake 3.27+, Ninja (or make), a C++20 compiler, and the
