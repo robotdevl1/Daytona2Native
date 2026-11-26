@@ -23,7 +23,8 @@ disagree):
    translated code, textures, models, music, sounds, snapshots, build output).
 3. **Forks**: the source may be shared under the same terms. Keep LICENSE
    whole and unchanged, keep the credit to snicolast (the original author:
-   README's first lines, the attract's credit line, the splash), and say
+   README's first lines and the main menu's "Based on SegaRally2Native by
+   snicolast"), and say
    clearly that this is a modified version.
 4. **Not affiliated** with SEGA.
 5. **Your own copy**: each user is responsible for being entitled to their
@@ -57,7 +58,7 @@ terms as LICENSE for both games.
   are SIL OFL, their licences beside them). The Jurassic Park font is not
   free and is ignored.
 - **Ignored by `.gitignore`**: `data/`, `roms/`, `*.zip`, `save/`, `out/`,
-  `build/`, `dist/`, the programs, `achievements/`, `third_party/menu/`,
+  `build/`, `dist/`, the program, `third_party/menu/`,
   `third_party/downloads/`, `third_party/ngx/`, Supermodel. Keep anything new
   made from a ROM in one of these.
 
@@ -70,8 +71,8 @@ terms as LICENSE for both games.
 | `data/menu_music_*.wav` | the menu music: the music board's tracks 17 and 12, looped | decoded from the user's ROM at launch (`Dsb2::extract_track`, app.cpp `kMenuTracks`), ignored, never shared (SEGA's music). The code holds the track numbers and loop points (sample positions) only. A `third_party/menu/music.mp3` of the user's own wins |
 | `res/app.ico` | the program's icon: a checkered flag on navy with a yellow rim | our own drawing (`tools/make_icon.py`, 2026-11-25), in place of Sega Rally 2's "SR2" |
 | (removed 2026-11-25) | Sega Rally 2's `res/menu/logo.png`, `res/menu/background.png`, `textures/text/` (its HUD letters) | no longer in the tree; still in the history inherited from Sega Rally 2 Native, which publishes them |
-| `res/menu/snicolast.png`, `splash_snicolast.*` | the original author's credit | keep (licence term 3) |
-| `res/pad/`, `res/achievements/` | button and achievement icons | inherited; check their sources in README |
+| `res/menu/snicolast.png` | the original author's credit | keep (licence term 3) |
+| `res/pad/` | button icons | inherited; CC0, their source in `res/pad/README.md` |
 
 **The Daytona logo** (settled 2026-11-25): drawn from the user's own ROM at
 build time (`Daytona2PE --make-logo`, src/runtime/menu_logo.h) into

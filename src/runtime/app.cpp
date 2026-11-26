@@ -42,15 +42,12 @@
 #include "ppc_rt.h"
 #include "rom_zip.h"
 #include "runtime.h"
-#include "stats.h"
 #include "wheel.h"
 #include "../audio/sound_board.h"
 #include "../audio/dsb2.h"
-#include "../ui/achievement_toast.h"
 #include "../ui/frontend.h"
 #include "../ui/menu_music.h"
 #include "../video/pack2d.h"
-#include "../video/r3d_dust.h"
 #include "../video/r3d_renderer.h"
 #include "../video/r3d_scene.h"
 #include "../video/r3d_screen.h"
@@ -398,27 +395,22 @@ int main(int argc, char** argv) {
     FrontendSettings ini;
     // The game starts from the original's picture: the looks added for Sega
     // Rally 2 (its warmer sun, HDR, bloom, haze, ambient occlusion, global
-    // illumination, traced shadows and reflections) were tuned on its scenes
-    // and change Daytona's colours. They are the defaults of its settings
-    // too, so the menu (and then save/settings.ini) or the command line
-    // (--bloom, --rt ao, --gi low...) can still turn them on
-    {
-        {
-            g_opt.sun = g_opt.hdr = false;
-            g_opt.bloom = g_opt.haze = g_opt.ao = 0;
-            g_opt.gi = g_opt.ray_tracing = 0;
-            g_opt.reflections = g_opt.shadows = g_opt.sharpen = false;
-            ini.sun = ini.hdr = ini.haze = ini.ao = ini.shadows = ini.reflections = ini.sharpen = false;
-            ini.bloom = ini.gi = ini.ray_tracing = 0;
-            ini.check_updates = ini.splash = false;   // (the menu music stays on: a tune of the music board)
-        }
-    }
+    // illumination, traced shadows) were tuned on its scenes and change
+    // Daytona's colours. They are the defaults of its settings too, so the
+    // menu (and then save/settings.ini) or the command line (--bloom, --rt
+    // ao, --gi low...) can still turn them on. (SUN is on the command line
+    // only, --sun: it darkens Daytona's shaded sides.)
+    g_opt.sun = g_opt.hdr = false;
+    g_opt.bloom = g_opt.haze = g_opt.ao = 0;
+    g_opt.gi = g_opt.ray_tracing = 0;
+    g_opt.shadows = g_opt.sharpen = false;
+    ini.hdr = ini.haze = ini.ao = ini.shadows = ini.sharpen = false;
+    ini.bloom = ini.gi = ini.ray_tracing = 0;
     bool aa_auto = false;   // the first run: the anti-aliasing chosen for the GPU and the screen (nvidia_card above)
     if (g_opt.menu) {   // save/settings.ini, written by the options menu; command-line options win
         ini.load("save/settings.ini");
         aa_auto = !ini.aa_saved && nvidia_card();
         if (aa_auto) ini.aa = 1;   // DLAA; DLSS QUALITY or MSAA once the screen and the GPU are known
-        ini.sun = ini.reflections = false;   // not in Daytona's menu (Frontend::shown_for_game): an older settings.ini's left off
         options_from_settings(g_opt, ini);
         g_pad_rumble = ini.vibration;
         g_trigger_share = ini.trigger_rumble / 100.0f;
@@ -429,19 +421,10 @@ int main(int argc, char** argv) {
         if (strcmp(argv[i], "--aa") == 0 || strcmp(argv[i], "--msaa") == 0) aa_auto = false;
     // What the options set outside the struct: emulation globals and the controls
     g_data_dir = g_opt.data_dir;
-    {
-        // Daytona USA 2's own attract and power-on screens, the ROM's own HUD
-        // and cars (the HD HUD, the liveries and the dust of Sega Rally 2
-        // Native hook into Sega Rally 2's RAM or textures). With
-        // the menu, the power-on screens go by unseen behind it (runtime.cpp:
-        // the boot is over at frame 900, in the attract)
-        g_opt.show_boot = !g_opt.menu;
-        g_opt.classic_hud = true;
-        g_opt.classic_liveries = true;
-        g_opt.dust = false;
-        g_opt.difficulty = -1;
-        g_inputs.daytona2 = true;
-    }
+    // With the menu, the power-on screens go by unseen behind it (runtime.cpp:
+    // the boot is over at frame 900, in the attract)
+    g_opt.show_boot = !g_opt.menu;
+    g_inputs.daytona2 = true;
     g_frame_limit = g_opt.frame_limit;
     if (!g_opt.make_logo.empty()) {   // --make-logo: no window, on until the attract's title screen
         g_opt.headless = true;
@@ -457,7 +440,6 @@ int main(int argc, char** argv) {
     }
     for (const std::string& script : g_opt.auto_scripts) g_auto.parse(script);
     // Debugging aid: SR2_AUTO, as --auto but with the menu and the saved settings
-    // (with SR2_DEBUG_JUMP: "gas+@1" drives a practice race of any course by itself)
     if (const char* script = getenv("SR2_AUTO")) g_auto.parse(script);
     if (g_opt.fixed_aim) g_inputs.steer = g_opt.aim_x;   // --aim: the wheel's raw ADC value at the start
     if (!g_opt.diff.empty()) {   // FN@FRAME
@@ -534,10 +516,6 @@ int main(int argc, char** argv) {
     g_eeprom.load("save/eeprom_" D2_SET ".bin", false);   // each set its own (game_set.h)
     backup_ram_load();
     dayto2pe_single_cabinet();
-    // Testing aid: SR2_STATS_TEST=1, records and achievements counted in scripted
-    // runs too (--auto, --headless, SR2_POKE...); give them a save folder of their own
-    static const bool stats_test = getenv("SR2_STATS_TEST") != nullptr;
-    if (stats_test && g_opt.replay.empty()) stats_init();
 
     // The game code uses the original CPU's stack as memory and nests
     // many calls: run it on a thread with 512 MB of native stack.
@@ -600,10 +578,8 @@ int main(int argc, char** argv) {
         }
         printf("Snapshot %s (frame %llu)\n", g_opt.replay.c_str(), (unsigned long long)g_video_frame);
     } else {
-        // Records and achievements: real games only, never the scripted or cheated test runs
         g_audio.start();
         g_hold = g_opt.menu;   // the main menu comes first
-        g_skip_attract = g_opt.menu && g_auto.events.empty();   // the menu instead of the attract (runtime.cpp)
         g_boot_skip = g_fast_idle = !g_opt.show_boot;
         g_sound.set_dsp_enabled(!g_boot_skip);
         g_sound.set_muted(g_boot_skip);
@@ -630,9 +606,10 @@ int main(int argc, char** argv) {
     renderer.set_ray_tracing(g_opt.ray_tracing);
     renderer.set_soft_particles(g_opt.soft);
     renderer.set_hdr(g_opt.hdr);
-    renderer.set_reflections(g_opt.reflections);
+    // The cars mirroring the world: drawn on the cars Sega Rally 2's scene
+    // fixes marked, which Daytona has none of
+    renderer.set_reflections(false);
     renderer.set_global_illumination(g_opt.gi);
-    r3d_set_sr2_dust(g_opt.dust);
     renderer.set_sharpen(g_opt.sharpen ? 0.5f : 0.0f);
     if (g_opt.haze > 0) printf("[video] distance haze on (strength %.2f)\n", g_opt.haze);
     if (aa_auto) {   // what the first run got: the menu shows it, and saves it with the first setting changed
@@ -653,7 +630,6 @@ int main(int argc, char** argv) {
         printf("[video] light x%.2f on the sun and the ambient light\n", g_opt.light_gain);
     }
     R3DSceneBuilder builder;
-    builder.set_sr2_tweaks(false);
     builder.set_sun_clamp(false);
     renderer.set_world_contrast(0);
     builder.set_remove_letterbox(!g_opt.letterbox);
@@ -666,9 +642,7 @@ int main(int argc, char** argv) {
     // from themselves upscaled (flat_upscale.h); none of Sega Rally 2's mud
     pack.set_dirt(false);
     for (const TitleTexture& t : TITLE_TEXTURES) pack.add_upscaled(t.hash, t.w, t.h, 4);
-    // HD LIVERIES off (classic_liveries): the cars keep the ROM's own textures;
-    // the pack stays loaded so the option changes during a race (dumping keeps it on)
-    // (Daytona: always on, for the title's upscaled textures; HD LIVERIES is Sega Rally 2's)
+    // (always on: the title's upscaled textures, and any of yours in textures/)
     auto liveries_pack = [&]() -> TexturePack* { return &pack; };
     builder.set_texture_pack(liveries_pack(), &g_texture_ram);
     // 2D replacements: the foreground (GPU slots 1-27) and the layers below the
@@ -685,7 +659,8 @@ int main(int argc, char** argv) {
     std::vector<int32_t> back_rows(SCREEN_H * 3), back_rows_prev(SCREEN_H * 3, -1);
     uint64_t back_rows_frame = ~0ull, shift_from = ~0ull, shift_to = ~0ull, built_from = ~0ull;
     TextHD text;   // menus, captions and score drawn from vector fonts
-    if ((g_opt.menu || !g_opt.classic_hud) && text.init("textures/text")) renderer.set_text_atlas(text);
+    const bool text_on = text.init("textures/text");   // (a set of your own: none comes with the game)
+    if (text_on) renderer.set_text_atlas(text);
     std::atomic<bool> capture_2d{false};   // F12 / --shot: the next 2D composition is saved
     // (debugging aid: LW_2D_CAPTURE=1 with --replay saves the snapshot's 2D layers to out/2d)
     if (!g_opt.replay.empty() && getenv("LW_2D_CAPTURE")) capture_2d = true;
@@ -796,7 +771,6 @@ int main(int argc, char** argv) {
     float haze_strength = g_opt.haze > 0 ? g_opt.haze : 1;
     float ao_strength = g_opt.ao > 0 ? g_opt.ao : 1;
     if (g_opt.menu) {
-        frontend.daytona = true;
         // The operator settings (on a blank EEPROM: the game's defaults, the
         // changes written once its boot has set it up)
         dayto2pe_read_arcade(frontend.arcade);
@@ -833,12 +807,7 @@ int main(int argc, char** argv) {
         aspect_shown = s.aspect;
         frontend.rt_available = renderer.ray_tracing_available();
         if (s.fullscreen && !presenter.fullscreen()) presenter.toggle_fullscreen();
-        // the logo first (not when a debugging aid drives the menu)
-        if (getenv("LW_MENU_KEYS") || getenv("LW_MENU_SHOT")) frontend.open(Frontend::Screen::Main);
-        else {
-            frontend.open_splash();
-            frontend.check_for_news();   // news.txt on GitHub while the logo plays
-        }
+        frontend.open(Frontend::Screen::Main);
         // --play: PLAY chosen at once
         if (g_opt.play) frontend.request(Frontend::Action::StartArcade);
         g_menu_open = true;
@@ -880,43 +849,19 @@ int main(int argc, char** argv) {
             return false;
         };
     }
-    // The game runs on unseen and muted, at full speed, to SELECT GAME (runtime.cpp,
-    // arcade_entry_frame; 1: from wherever it is, 3: the game on is ended first)
-    auto run_unseen = [](int entry) {
-        g_arcade_entry = entry;
-        g_boot_skip = g_fast_idle = true;
-        g_sound.set_dsp_enabled(false);
-        g_sound.set_muted(true);
-    };
     auto close_menu = [&] {
         frontend.open(Frontend::Screen::None);
         ui.hide();
         g_menu_open = g_hold = false;
     };
 
-    // With the menu the game runs on to SELECT GAME behind it once booted (1 =
-    // still to start that run), so PLAY shows it at once
-    // (Sega Rally 2's: Daytona's PLAY carries on from its attract)
-    int arcade_join = 0;
-    bool arcade_entered = false;
-    bool play_waits = false;   // PLAY pressed while the game still gets to SELECT GAME
-
-    // Achievement notices, over the game and under the menus
-    AchievementToast toast;
-    UiOverlay toast_layer;
-    std::vector<uint32_t> toast_pixels;
-    bool toast_shown = toast.init("third_party/fonts") && toast_layer.init(presenter);
-    toast.set_volume(g_opt.volume);
-
     // Composes the 2D layers of a vblank (out.frame, its layer memory in
     // out.vram) for the renderer. One composition at a time (prep_mutex): the
     // 2D packs and the back layers' scroll keep state between them
     auto compose_2d = [&](Layers2D& out) {
-        // HD HUD off (classic_hud): the ROM's own letters and pictures, no
-        // vector text and no 2D replacements (the race HUD's dials, gear box,
-        // co-driver signs and countdown)
-        const bool hd_hud = !g_opt.classic_hud;
-        const TextHD* hd_text = hd_hud ? &text : nullptr;
+        // Letters drawn from vector fonts and 2D pictures replaced: only with
+        // a set of your own in textures/text, textures/2d, textures/2d_back
+        const TextHD* hd_text = text_on ? &text : nullptr;
         if (!hd_text) std::fill(out.text_cells.begin(), out.text_cells.end(), 0u);
         bool capture = capture_2d.exchange(false);
         if (capture) sky.capture();   // F12 also saves the backdrops, for textures/sky
@@ -1072,10 +1017,10 @@ int main(int argc, char** argv) {
         }
         int offset[3];
         TileGen::front_offset(out.vram.data(), offset);
-        if (hd_hud && !pack2d.empty())
+        if (!pack2d.empty())
             pack2d.apply(out.front.data(), SCREEN_W, front_raw.data(), front_raw_top.data(), out.text_cells.data(),
                          false, front_under.data(), out.back.data() + BACK_MARGIN, BACK_W);
-        if (hd_hud && !pack2d_back.empty())
+        if (!pack2d_back.empty())
             pack2d_back.apply(out.back.data() + BACK_MARGIN, BACK_W, back_raw.data(), back_raw_top.data(),
                               out.text_cells.data(), true, back_under.data());
         out.overlay_brightness = float(offset[0] + offset[1] + offset[2]) / (3 * 255.0f);
@@ -1171,7 +1116,6 @@ int main(int argc, char** argv) {
                     layers = std::async(std::launch::async, [&] { compose_2d(p->layers); });
                 double from = qpc_seconds();
                 builder.set_fov_widened(g_wide_applied);
-                builder.set_hide_blob_shadows(g_opt.shadows && g_opt.ray_tracing >= 1 && renderer.ray_tracing_available());
                 builder.set_texture_pack(liveries_pack(), &g_texture_ram);
                 builder.set_view_wide(g_opt.max_aspect > 4.0f / 3.0f + 0.01f ? std::max(1.0f, g_wide_view.load()) : 1.0f);
                 builder.build(*state, p->scene);
@@ -1245,7 +1189,7 @@ int main(int argc, char** argv) {
         double total = 0;
         double wait = 0;        // for an earlier image to reach the screen (limit_queue)
         double window = 0;      // the window's messages
-        double menu = 0;        // the menus and the achievement notice
+        double menu = 0;        // the menus
         double input = 0;       // keyboard, pads and wheel...
         double vibration = 0;   // ...of which, the calls that drive their motors
         double scene = 0;       // 2D composition, the 3D scene, new pictures to the GPU
@@ -1280,42 +1224,12 @@ int main(int argc, char** argv) {
         parts = LoopParts{};
         parts.wait = window_from - wait_from;
         parts.window = loop_from - window_from;
-        // PLAY: straight to SELECT GAME. Once the game is past its boot it
-        // runs on with nothing on screen, through the SEGA logo (which takes
-        // no coin), while the coin and START go in for the player
-        // (runtime.cpp, arcade_entry_frame)
-        if (arcade_join && !g_boot_skip) {
-            arcade_join = 0;
-            arcade_entered = true;
-            run_unseen(1);
-        }
-        // A game over: the main menu, while the game goes on to SELECT GAME
-        // behind it instead of into the attract (runtime.cpp, attract_guard_frame)
-        if (g_game_over_menu.exchange(false) && g_opt.menu) {
-            arcade_join = 0;
-            play_waits = false;
-            frontend.starting = false;
-            frontend.open(Frontend::Screen::Main);
-            g_menu_open = g_hold = true;
-        }
-        g_debug_freeze_time = frontend.debug_time_frozen;   // DEBUG: TIME INFINITE
         {   // SR2_AUTOPLAY: PLAY pressed by itself once the game is ready behind the menu (testing)
             static bool autoplay = getenv("SR2_AUTOPLAY") != nullptr;
             static double quit_at = -1;   // SR2_AUTOQUIT=S: QUIT TO MAIN MENU S seconds after that
-            if (autoplay && g_menu_open && !arcade_join && !g_arcade_entry && !g_boot_skip) {
+            if (autoplay && g_menu_open && !g_boot_skip) {
                 autoplay = false;
                 close_menu();
-                if (const char* q = getenv("SR2_AUTOQUIT"); q && *q) quit_at = qpc_seconds() + atof(q);
-            }
-            // SR2_DEBUG_JUMP=COURSE,CAR,GEARS: DEBUG's race chosen by itself once the game is ready behind the menu (testing)
-            static const char* jump = getenv("SR2_DEBUG_JUMP");
-            if (jump && *jump && g_menu_open && !arcade_join && !g_arcade_entry && !g_boot_skip) {
-                int course = 0, car = 0, gears = 0;
-                sscanf(jump, "%d,%d,%d", &course, &car, &gears);
-                frontend.debug_choice = (course & 3) | (car & 7) << 4 | (gears & 1) << 8;
-                frontend.request(Frontend::Action::StartDebug);
-                jump = nullptr;
-                // (SR2_AUTOQUIT=S here too: QUIT TO MAIN MENU S seconds into the practice, then PLAY again)
                 if (const char* q = getenv("SR2_AUTOQUIT"); q && *q) quit_at = qpc_seconds() + atof(q);
             }
             if (quit_at > 0 && qpc_seconds() >= quit_at) {
@@ -1323,33 +1237,15 @@ int main(int argc, char** argv) {
                 frontend.open(Frontend::Screen::Pause);   // as Esc does, then QUIT TO MAIN MENU
                 g_menu_open = g_hold = true;
                 frontend.request(Frontend::Action::QuitToMenu);
-                autoplay = true;   // and PLAY again once the game is back at SELECT GAME
+                autoplay = true;   // and PLAY again
                 _putenv("SR2_AUTOQUIT=");
             }
-        }
-        if (play_waits && !arcade_join && !g_arcade_entry && !g_boot_skip) {
-            play_waits = false;
-            frontend.starting = false;
-            close_menu();
         }
         {   // the 3D view's width (widescreen culling and sight, runtime.cpp)
             RECT wrc;
             GetClientRect(presenter.hwnd(), &wrc);
             if (wrc.right > 0 && wrc.bottom > 0)
                 g_wide_view = compute_layout(float(wrc.right), float(wrc.bottom), g_opt.max_aspect).view_w / SCREEN_W;
-        }
-        if (toast_shown) {
-            for (int i : stats_take_new_achievements())
-                toast.push(achievement_table()[size_t(i)].name, achievement_table()[size_t(i)].text);
-            // The credit over the attract (seen with the menu off, --no-menu): the
-            // work this port is based on (its author's wording), and where this
-            // port lives (support is there, not on SegaRally2Native)
-            toast.set_credit(L"Based on SegaRally2Native by snicolast", L"github.com/robotdevl1/Daytona2Native",
-                             g_in_attract && !g_menu_open && !g_boot_skip && !g_arcade_entry);
-            RECT rc;
-            GetClientRect(presenter.hwnd(), &rc);
-            if (toast.draw(rc.right, rc.bottom, qpc_seconds(), toast_pixels))
-                toast_layer.set_image(toast_pixels.data(), rc.right, rc.bottom);
         }
         if (g_opt.menu) {
             for (Frontend::Action a : frontend.take_actions()) {
@@ -1363,16 +1259,7 @@ int main(int argc, char** argv) {
                 case Frontend::Action::Resume:
                     close_menu();
                     break;
-                case Frontend::Action::StartDebug:   // DEBUG: a practice race of a course with a car (runtime.cpp, debug_jump_frame)
-                    g_debug_jump = frontend.debug_choice;
-                    if (!arcade_entered) arcade_join = 1;
-                    else if (!g_arcade_entry) run_unseen(3);   // at SELECT GAME: on from there; a game on: over, and on from SELECT GAME
-                    play_waits = true;
-                    frontend.starting = true;
-                    frontend.invalidate();
-                    break;
-                case Frontend::Action::QuitToMenu:   // the game over and back to SELECT GAME, unseen (runtime.cpp)
-                    // The game stands still behind the menu; PLAY carries on
+                case Frontend::Action::QuitToMenu:   // the game stands still behind the menu; PLAY carries on
                     frontend.open(Frontend::Screen::Main);
                     break;
                 case Frontend::Action::ArcadeChanged: {   // Daytona's operator settings: EEPROM and RAM (runtime.cpp)
@@ -1384,25 +1271,18 @@ int main(int argc, char** argv) {
                 case Frontend::Action::SettingsChanged:
                     g_sound.set_volume(float(s.volume));
                     g_sound.set_music_gain(float(s.music));
-                    toast.set_volume(float(s.volume));
                     Scsp::set_cubic(g_opt.cubic_samples = s.cubic_samples);
                     g_sound.set_rear_boost(g_opt.rear_boost = s.rear_boost);
                     g_audio.set_speakers(AudioStream::Speakers(g_opt.speakers = s.speakers));
                     renderer.set_distance_haze(s.haze ? haze_strength : 0);
                     renderer.set_bloom(g_opt.bloom = BLOOM_STRENGTH[s.bloom]);
                     renderer.set_ambient_occlusion(s.ao ? ao_strength : 0);
-                    renderer.set_sun(g_opt.sun = s.sun = false);   // SUN and RT REFLECTIONS: not in Daytona's menu
                     renderer.set_shadows((g_opt.shadows = s.shadows) ? 1.0f : 0.0f);
                     renderer.set_ray_tracing(g_opt.ray_tracing = s.ray_tracing);
                     renderer.set_soft_particles(g_opt.soft = s.soft);
                     renderer.set_hdr(g_opt.hdr = s.hdr);
-                    renderer.set_reflections(g_opt.reflections = s.reflections = false);
                     renderer.set_global_illumination(g_opt.gi = s.gi);
                     renderer.set_sharpen((g_opt.sharpen = s.sharpen) ? 0.5f : 0.0f);
-                    // Sega Rally 2's dust, HD HUD, liveries and difficulty stay
-                    // off (set at the start, above): settings.ini's values are
-                    // Sega Rally 2's, and any change in OPTIONS used to switch
-                    // them on in Daytona
                     if (g_opt.interp != s.smooth) {
                         g_opt.interp = s.smooth;
                         renderer.set_interpolation(1.0f);   // the latest game frame as it is
@@ -1499,13 +1379,6 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            static Frontend::Screen menu_was = Frontend::Screen::None;
-            bool counts = frontend.screen() == Frontend::Screen::Records || frontend.screen() == Frontend::Screen::Main;
-            if (counts && menu_was != frontend.screen()) {   // the records, and the main menu's achievements and best score
-                frontend.records = stats_view();   // the game stands still while the menu is open
-                frontend.invalidate();
-            }
-            menu_was = frontend.screen();
             if (!frontend.active()) pad_in_menu = false;   // a menu opened later starts with the mouse
             {   // the menus' music: over the backdrop, not over a paused game nor during the splash
                 // the two tunes (kMenuTracks), the one chosen heard (a change
@@ -1529,14 +1402,14 @@ int main(int argc, char** argv) {
                     frontend.own_menu_music = own_music;
                 }
                 double t = qpc_seconds();
-                bool heard = frontend.active() && !frontend.over_game() && !frontend.splash() && !frontend.starting &&
+                bool heard = frontend.active() && !frontend.over_game() &&
                              frontend.settings.menu_music;
                 bool second = !own_music && frontend.settings.menu_track == kMenuTracks[1].stream;
                 music[0].update(heard && !second, frontend.settings.music, t - music_time);
                 music[1].update(heard && second, frontend.settings.music, t - music_time);
                 music_time = t;
             }
-            presenter.set_cursor_visible(frontend.active() && !pad_in_menu && !frontend.splash());
+            presenter.set_cursor_visible(frontend.active() && !pad_in_menu);
             static const bool menu_pad = getenv("SR2_MENU_PAD") != nullptr;   // debugging aid: the gamepad's key help
             if (frontend.pad_prompts != (pad_in_menu || menu_pad)) {   // the key help shows the gamepad's buttons or the keys
                 frontend.pad_prompts = pad_in_menu || menu_pad;
@@ -1746,7 +1619,6 @@ int main(int argc, char** argv) {
             } else {
                 std::lock_guard<std::mutex> lock(prep_mutex);
                 builder.set_fov_widened(g_wide_applied);
-                builder.set_hide_blob_shadows(g_opt.shadows && g_opt.ray_tracing >= 1 && renderer.ray_tracing_available());
                 builder.set_texture_pack(liveries_pack(), &g_texture_ram);
                 builder.set_view_wide(g_opt.max_aspect > 4.0f / 3.0f + 0.01f ? std::max(1.0f, g_wide_view.load()) : 1.0f);
                 builder.build(*next_state, own_scene);
@@ -1970,7 +1842,6 @@ int main(int argc, char** argv) {
         presenter.frame([&](VkCommandBuffer cmd, VkImageView view, VkExtent2D extent) {
             renderer.record(cmd, view, extent);
             ui.record(cmd, view, extent);
-            if (toast_shown) toast_layer.record(cmd, view, extent);   // over the menus too: their backdrop is opaque
         });
         {   // this image's turn, for out/slow.log
             const VkPresenter::LastFrame& f = presenter.last_frame();
@@ -2051,11 +1922,8 @@ int main(int argc, char** argv) {
     g_audio.stop();
     if (g_parked || !g_opt.replay.empty()) backup_ram_save();
     rom_map::dump();
-    stats_save();
     fflush(stdout);
     ui.shutdown();
-    if (toast_shown) toast_layer.shutdown();
-    toast.shutdown();
     frontend.shutdown();
     renderer.shutdown();
     presenter.shutdown();

@@ -7,15 +7,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwctype>
-#include <ctime>
 #include <initializer_list>
-#include <thread>
 
 #include "../runtime/game_set.h"
 #ifdef _WIN32
-#include <shellapi.h>
-#include <winhttp.h>
-
 #include <wincodec.h>
 #else
 #include "../video/image_io.h"
@@ -30,14 +25,6 @@ constexpr uint32_t GOLD_TOP = 0xFFF06A, GOLD_BOTTOM = 0xF5C400, EDGE = 0x020308;
 constexpr uint32_t PALE_TOP = 0xEAF2FF, PALE_BOTTOM = 0xAFC2DA, DIM = 0x56606E;
 constexpr uint32_t HINT = 0xC4CAD2, FOOT = 0x7A8088;   // Sega Rally 2: neutral greys (the mock-up)
 // (the accent colours: accent(), panel()... in frontend.h, the game chosen's)
-constexpr uint32_t WHITE_TOP = 0xFFFFFF, WHITE_BOTTOM = 0xD8E6F6;   // the selected entry of the side menu
-
-// UPDATE AVAILABLE: news.txt on the public repository's main branch (news.h).
-// This port's repository, never SegaRally2Native's (Daytona does not check yet:
-// check_for_news)
-constexpr const wchar_t* NEWS_HOST = L"raw.githubusercontent.com";
-constexpr const wchar_t* NEWS_PATH = L"/robotdevl1/Daytona2Native/main/news.txt";
-constexpr const wchar_t* GAME_URL = L"https://github.com/robotdevl1/Daytona2Native";
 
 double now_seconds() {
     static LARGE_INTEGER freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
@@ -68,73 +55,6 @@ std::vector<char> read_file(const std::string& path) {
     }
     return data;
 }
-
-std::wstring widen(const std::string& s) {   // UTF-8
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), int(s.size()), nullptr, 0);
-    std::wstring w(size_t(std::max(n, 0)), L'\0');
-    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), int(s.size()), w.data(), n);
-    return w;
-}
-
-#ifdef _WIN32
-#ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
-#define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4   // Windows 8.1 and later
-#endif
-
-// GET https://host/path into `body` (at most 256 KB); false on any failure.
-// A few seconds at most when there is no connection
-bool https_get(const wchar_t* host, const wchar_t* path, std::string& body) {
-    body.clear();
-    const wchar_t* agent = L"Daytona2Native";
-    HINTERNET session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) return false;
-    WinHttpSetTimeouts(session, 4000, 4000, 4000, 4000);
-    HINTERNET connect = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
-    HINTERNET request = connect ? WinHttpOpenRequest(connect, L"GET", path, nullptr, WINHTTP_NO_REFERER,
-                                                     WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
-                                : nullptr;
-    DWORD status = 0, size = sizeof(status);
-    bool ok = request && WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-              WinHttpReceiveResponse(request, nullptr) &&
-              WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
-                                  &status, &size, WINHTTP_NO_HEADER_INDEX) &&
-              status == 200;
-    while (ok) {
-        DWORD avail = 0, got = 0;
-        if (!WinHttpQueryDataAvailable(request, &avail)) ok = false;
-        if (!ok || avail == 0) break;
-        size_t at = body.size();
-        if (at + avail > 256 * 1024) ok = false;
-        else {
-            body.resize(at + avail);
-            ok = WinHttpReadData(request, body.data() + at, avail, &got) != FALSE;
-            body.resize(at + got);
-        }
-    }
-    for (HINTERNET h : {request, connect, session})
-        if (h) WinHttpCloseHandle(h);
-    if (!ok) body.clear();
-    return ok;
-}
-#else
-// The same through the curl command (there on any desktop Linux): no TLS library in the game
-bool https_get(const wchar_t* host, const wchar_t* path, std::string& body) {
-    body.clear();
-    std::string url = "https://";
-    for (const wchar_t* p : {host, path})
-        for (; *p; p++) url += char(*p);   // (ASCII)
-    std::string cmd = "curl -fsSL --max-time 8 --max-filesize 262144 -A Daytona2Native '" + url + "' 2>/dev/null";
-    FILE* f = popen(cmd.c_str(), "r");
-    if (!f) return false;
-    char buf[4096];
-    size_t n;
-    while ((n = fread(buf, 1, sizeof buf, f)) > 0 && body.size() < 256 * 1024) body.append(buf, n);
-    bool ok = pclose(f) == 0 && body.size() <= 256 * 1024;
-    if (!ok) body.clear();
-    return ok;
-}
-#endif
 
 // Frontend::Family: the font's family name (as Windows knows it) and weight
 [[maybe_unused]] const wchar_t* const FACES[6] = {L"Saira ExtraCondensed ExCond", L"Barlow Condensed", L"Share Tech Mono",
@@ -184,9 +104,7 @@ int FrontendSettings::quality() const {
     return CUSTOM;
 }
 
-// The ini's names of the difficulties, in the game's numbering (FrontendSettings::difficulty)
-static const char* const DIFFICULTY_KEYS[5] = {"normal", "hard", "very_hard", "very_easy", "easy"};
-// ... and of the aspect ratios (FrontendSettings::aspect)
+// The ini's names of the aspect ratios (FrontendSettings::aspect)
 static const char* const ASPECT_KEYS[4] = {"4:3", "16:9", "21:9", "32:9"};
 
 void FrontendSettings::load(const char* path) {
@@ -213,32 +131,20 @@ void FrontendSettings::load(const char* path) {
         else if (k == "haze") haze = on;
         else if (k == "bloom") bloom = v == "low" ? 1 : v == "medium" ? 2 : v == "high" ? 3 : on ? 2 : 0;
         else if (k == "ao") ao = on;
-        else if (k == "sun") sun = on;
         else if (k == "shadows") shadows = on;
         else if (k == "ray_tracing") ray_tracing = v == "shadows" ? 1 : v == "off" || v == "0" ? 0 : 2;
         else if (k == "soft_particles") soft = on;
         else if (k == "hdr") hdr = on;
-        else if (k == "rt_reflections") reflections = on;
         else if (k == "global_illumination") gi = v == "high" ? 2 : v == "off" || v == "0" ? 0 : 1;
-        else if (k == "dust") dust = v != "original" && v != "0";
         else if (k == "sharpen") sharpen = on;
-        else if (k == "hd_hud" || k == "hd_text") hd_hud = on;
-        else if (k == "hd_liveries") hd_liveries = on;
-        else if (k == "difficulty") {
-            for (int d = 0; d < 5; d++)
-                if (v == DIFFICULTY_KEYS[d]) difficulty = d;
-        }   // (hd_text: before the HUD's pictures joined it)
         else if (k == "motion") smooth = v != "original";
         else if (k == "saturation") saturation = std::clamp(atoi(value), 0, 200);
         else if (k == "gamma") gamma = std::clamp(int(atof(value) * 100 + 0.5), 50, 150);
         else if (k == "vibration") vibration = v == "low" ? 1 : v == "medium" ? 2 : v == "high" ? 3 : 0;
         else if (k == "trigger_rumble") trigger_rumble = std::clamp(atoi(value) / 10 * 10, 0, 100);
-        else if (k == "splash_screens") splash = on;
         else if (k == "menu_music") menu_music = on;
         else if (k == "menu_track") menu_track = atoi(value) == 12 ? 12 : 17;
         else if (k == "beginner_course") dome = v == "dome";
-        else if (k == "check_updates") check_updates = on;
-        else if (k == "news_seen") news_seen = std::max(0, atoi(value));
         else if (k == "link") link = v == "host" ? 1 : v == "join" ? 2 : 0;
         else if (k == "link_players") link_players = std::clamp(atoi(value), 2, 8);
         else if (k == "link_address") link_address = v == "-" ? std::string() : v;
@@ -255,16 +161,12 @@ std::string FrontendSettings::text() const {
     static const char* const BLOOM[4] = {"off", "low", "medium", "high"};   // also the vibration levels
     static const char* const SPEAKERS[3] = {"stereo", "surround", "headphones"};
     static const char* const RT_MODES[3] = {"off", "shadows", "ao"};
-    snprintf(buf, sizeof(buf), "fullscreen = %d\nvolume = %d\nmusic = %d\naa = %s\nhaze = %d\nbloom = %s\nao = %d\nsun = %d\nshadows = %d\nsoft_particles = %d\nhdr = %d\nsharpen = %d\nhd_hud = %d\n"
+    snprintf(buf, sizeof(buf), "fullscreen = %d\nvolume = %d\nmusic = %d\naa = %s\nhaze = %d\nbloom = %s\nao = %d\nshadows = %d\nsoft_particles = %d\nhdr = %d\nsharpen = %d\n"
                "saturation = %d\ngamma = %.2f\nmotion = %s\nspeakers = %s\nrear_boost = %d\nsample_interpolation = %s\n"
-               "vibration = %s\nray_tracing = %s\n"
-               "splash_screens = %d\nmenu_music = %d\n",
-            fullscreen, volume, music, AA[aa], haze, BLOOM[bloom], ao, sun, shadows, soft, hdr, sharpen, hd_hud, saturation,
+               "vibration = %s\nray_tracing = %s\nmenu_music = %d\nglobal_illumination = %s\ntrigger_rumble = %d\n",
+            fullscreen, volume, music, AA[aa], haze, BLOOM[bloom], ao, shadows, soft, hdr, sharpen, saturation,
             gamma / 100.0, smooth ? "smooth" : "original", SPEAKERS[speakers], rear_boost, cubic_samples ? "cubic" : "linear",
-            BLOOM[vibration], RT_MODES[ray_tracing],
-            splash, menu_music);
-    out += buf;
-    snprintf(buf, sizeof(buf), "check_updates = %d\nnews_seen = %d\nrt_reflections = %d\nglobal_illumination = %s\ndust = %s\ndifficulty = %s\nhd_liveries = %d\ntrigger_rumble = %d\n", check_updates, news_seen, reflections, gi == 2 ? "high" : gi ? "low" : "off", dust ? "enhanced" : "original", DIFFICULTY_KEYS[std::clamp(difficulty, 0, 4)], hd_liveries, trigger_rumble);
+            BLOOM[vibration], RT_MODES[ray_tracing], menu_music, gi == 2 ? "high" : gi ? "low" : "off", trigger_rumble);
     out += buf;
     out += std::string("beginner_course = ") + (dome ? "dome" : "outdoor") + "\n";
     out += std::string("aspect = ") + ASPECT_KEYS[std::clamp(aspect, 0, 3)] + "\n";
@@ -320,17 +222,9 @@ bool Frontend::init(const std::string& font_dir) {
 #ifdef _WIN32
     dc_ = CreateCompatibleDC(nullptr);
 #endif
-    // The splash video, else the splash picture; logo, credit and background:
-    // your own in third_party/menu/ first, else the ones in res/menu/
-    // Daytona USA 2: its own folders (placeholders until there is art: the
-    // drawn backdrop and the title in letters), no splash
-    const std::vector<const wchar_t*> dirs = daytona ? std::vector<const wchar_t*>{L"third_party/menu/dayto2pe/", L"data/dayto2pe/", L"res/menu/dayto2pe/"}
-                                                     : std::vector<const wchar_t*>{L"third_party/menu/", L"res/menu/"};
-    for (const wchar_t* p : {L"third_party/menu/splash_snicolast.mp4", L"res/menu/splash_snicolast.mp4"})
-        if (!daytona && video_.open(p)) {
-            printf("[menu] splash video %ls\n", p);
-            break;
-        }
+    // The logo and the background: your own in third_party/menu/dayto2pe/
+    // first, then the ones the build made (data/dayto2pe/), then res/menu/dayto2pe/
+    const wchar_t* const dirs[] = {L"third_party/menu/dayto2pe/", L"data/dayto2pe/", L"res/menu/dayto2pe/"};
     auto load = [&](const wchar_t* name, Picture& pic) {
         for (const wchar_t* dir : dirs) {
             std::wstring path = std::wstring(dir) + name;
@@ -340,13 +234,11 @@ bool Frontend::init(const std::string& font_dir) {
         }
         return false;
     };
-    Picture splash;
-    if (!daytona && load(L"splash_snicolast.png", splash)) splash_.push_back(std::move(splash));
     // Daytona: third_party/menu/dayto2pe/logo.png, the player's own; else
     // data/dayto2pe/logo.png, drawn from the ROM by the build (menu_logo.h);
     // else the title in letters
     load(L"logo.png", logo_);
-    for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the port's credit, for both games
+    for (const wchar_t* dir : {L"third_party/menu/", L"res/menu/"})   // the credit to SegaRally2Native's author
         if (load_image(std::wstring(dir) + L"snicolast.png", credit_.px, credit_.w, credit_.h)) break;
     if (!load(L"background.png", backdrop_) && !load(L"background.jpg", backdrop_)) placeholder_backdrop();
     return ok;
@@ -400,7 +292,6 @@ bool Frontend::load_image(const std::wstring& path, std::vector<uint32_t>& px, i
 }
 
 void Frontend::shutdown() {
-    video_.close();
 #ifdef _WIN32
     for (auto& [key, f] : fonts_) DeleteObject(f);
     fonts_.clear();
@@ -436,16 +327,12 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_DISPLAY, DISPLAY_TAB, L"SCREEN"}, {OPT_ASPECT, DISPLAY_TAB}, {OPT_MOTION, DISPLAY_TAB}, {OPT_AA, DISPLAY_TAB},
     {OPT_SAT, DISPLAY_TAB, L"PICTURE"}, {OPT_GAMMA, DISPLAY_TAB}, {OPT_SHARPEN, DISPLAY_TAB},
     {OPT_MENU_COLOUR, DISPLAY_TAB, L"MENU"},
-    {OPT_UPDATES, DISPLAY_TAB, L"UPDATES"},
-    // (SUN SHADOWS first, with the heading: SUN is not shown in Daytona)
-    {OPT_SHADOWS, LIGHTING_TAB, L"LIGHTING"}, {OPT_SUN, LIGHTING_TAB}, {OPT_HDR, LIGHTING_TAB}, {OPT_AO, LIGHTING_TAB},
+    {OPT_SHADOWS, LIGHTING_TAB, L"LIGHTING"}, {OPT_HDR, LIGHTING_TAB}, {OPT_AO, LIGHTING_TAB},
     {OPT_BLOOM, LIGHTING_TAB}, {OPT_HAZE, LIGHTING_TAB},
-    {OPT_RT, LIGHTING_TAB, L"RAY TRACING"}, {OPT_REFLECT, LIGHTING_TAB}, {OPT_GI, LIGHTING_TAB},
-    {OPT_DUST, LIGHTING_TAB, L"ARCADE ART"}, {OPT_HUD, LIGHTING_TAB}, {OPT_LIVERIES, LIGHTING_TAB},
+    {OPT_RT, LIGHTING_TAB, L"RAY TRACING"}, {OPT_GI, LIGHTING_TAB},
     {OPT_VOLUME, AUDIO_TAB, L"VOLUME"}, {OPT_MUSIC, AUDIO_TAB}, {OPT_MENU_MUSIC, AUDIO_TAB},
     {OPT_SPEAKERS, AUDIO_TAB, L"SOUND"}, {OPT_REAR, AUDIO_TAB}, {OPT_SAMPLES, AUDIO_TAB},
     {OPT_CONNECTED, CONTROLS_TAB, L"DEVICES"}, {OPT_VIBRATION, CONTROLS_TAB, L"GAMEPAD"}, {OPT_TRIGGERS, CONTROLS_TAB},
-    {OPT_DIFFICULTY, GAME_TAB, L"ARCADE"},
     {OPT_D2_DIFFICULTY, GAME_TAB, L"RACE"}, {OPT_D2_MODE, GAME_TAB}, {OPT_D2_LAPS_BEGINNER, GAME_TAB},
     {OPT_D2_LAPS_ADVANCED, GAME_TAB}, {OPT_D2_LAPS_EXPERT, GAME_TAB}, {OPT_D2_DOME, GAME_TAB},
     {OPT_D2_COUNTRY, GAME_TAB, L"LANGUAGE AND VOICE"}, {OPT_D2_VOCAL, GAME_TAB}, {OPT_D2_ADVERTISE, GAME_TAB},
@@ -454,22 +341,9 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_NET_THIS_PC, NETWORK_TAB, L"THIS PC"}, {OPT_NET_STATUS, NETWORK_TAB},
 };
 
-// Daytona USA 2 has none of Sega Rally 2's additions to its game (the dust,
-// the HD HUD and liveries, its difficulty in RAM) and no update check; Sega
-// Rally 2 none of Daytona's operator settings. Nor two of its looks: SUN
-// (its stronger sun turns Daytona's faces away from it almost black) and RT
-// REFLECTIONS (they are drawn on the cars Sega Rally 2's scene tweaks mark,
-// off in Daytona, so they showed nothing)
-bool Frontend::shown_for_game(Id id) const {
-    bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
-    if (!daytona) return !d2 && id < OPT_NET_LINK;   // (linked play: Daytona's network board)
-    return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
-                   id == OPT_UPDATES || id == OPT_SUN || id == OPT_REFLECT);
-}
-
 // Under each section's name in the column at the left
-static const wchar_t* const TAB_ABOUT[] = {L"Screen, smoothing, picture", L"Lighting, ray tracing, arcade art",
-                                           L"Volume, speakers, sound", L"Devices, vibration", L"Difficulty",
+static const wchar_t* const TAB_ABOUT[] = {L"Screen, smoothing, picture", L"Lighting, ray tracing",
+                                           L"Volume, speakers, sound", L"Devices, vibration", L"Race, language, cabinet",
                                            L"Linked play"};
 
 const wchar_t* Frontend::group_of(Id id) {
@@ -478,7 +352,6 @@ const wchar_t* Frontend::group_of(Id id) {
     return nullptr;
 }
 
-const wchar_t* const Frontend::RECORD_TAB_NAMES[Frontend::RECORD_TAB_COUNT] = {L"ACHIEVEMENTS", L"STATS"};
 
 int Frontend::tab_of(Id id) {
     for (const OptionTab& o : OPTION_TABS)
@@ -489,26 +362,13 @@ int Frontend::tab_of(Id id) {
 void Frontend::set_tab(int t) {
     tab_ = (t + tab_count()) % tab_count();
     scroll_ = 0;
-    record_scroll_ = 0;
     // the settings page: its first option (the column of sections is not a row)
     selected_ = screen_ == Screen::Options ? 1 : std::min(selected_, int(items().size()) - 1);
     hovered_ = -1;
     dirty_ = true;
 }
 
-// DEBUG: the courses and cars of a practice race, with the game's own index
-// for each (runtime.cpp, debug_jump_frame: its course and car selects)
 namespace {
-struct DebugPick {
-    int index;
-    const wchar_t* name;
-};
-const DebugPick DEBUG_COURSES[] = {{0, L"DESERT"}, {1, L"MOUNTAIN"}, {3, L"SNOWY"}, {2, L"RIVIERA"}};
-// In SELECT CAR's order, then the two hidden ones (its table at 0xF1F00 has eight)
-// DIFFICULTY in the menu's order, easiest first: the game's number for each
-// (FrontendSettings::difficulty)
-const int DIFFICULTY_ORDER[5] = {3, 4, 0, 1, 2};
-const wchar_t* const DIFFICULTY_NAMES[5] = {L"NORMAL", L"HARD", L"VERY HARD", L"VERY EASY", L"EASY"};
 // ASPECT RATIO (FrontendSettings::aspect). Each is the widest the picture
 // gets: a narrower screen is filled (16:9 fills a 16:10 one too), a wider one
 // gets black bars at the sides
@@ -519,11 +379,6 @@ const wchar_t* const ASPECT_HINTS[4] = {
     L"Wider than the arcade: fills 16:9 and 16:10 screens, bars on wider ones",
     L"Fills ultrawide screens (21:9: 2560x1080, 3440x1440); bars on wider ones",
     L"Fills super ultrawide screens (32:9: 3840x1080, 5120x1440)"};
-const DebugPick DEBUG_CARS[] = {{2, L"FORD ESCORT"},   {3, L"SUBARU IMPREZA"}, {1, L"TOYOTA COROLLA"},
-                                {4, L"MITSUBISHI LANCER"}, {0, L"PEUGEOT 306"}, {5, L"LANCIA STRATOS"},
-                                {7, L"LANCIA DELTA"},  {6, L"TOYOTA CELICA"}};
-constexpr int DEBUG_COURSE_COUNT = int(sizeof(DEBUG_COURSES) / sizeof(DEBUG_COURSES[0]));
-constexpr int DEBUG_CAR_COUNT = int(sizeof(DEBUG_CARS) / sizeof(DEBUG_CARS[0]));
 }  // namespace
 
 std::vector<Frontend::Item> Frontend::items() const {
@@ -537,42 +392,15 @@ std::vector<Frontend::Item> Frontend::items() const {
         L"Two ears: gentle crossfeed, and the rear sound placed behind you"};
     switch (screen_) {
     case Screen::Main: {
-        if (daytona) {
-            const char* title = GAME.title;
-            return {{PLAY, L"PLAY", L"", std::wstring(title, title + strlen(title)) + L": the original arcade game"},
-                    {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
-                    {QUIT, L"QUIT", L"", L"Close the game"}};
-        }
-        std::vector<Item> list = {{PLAY, L"PLAY", L"", L"The original arcade game"},
-                                  {OPTIONS, L"OPTIONS", L"", L"Display, sound and controls"},
-                                  {RECORDS, L"RECORDS", L"", L"Achievements and statistics"},
-                                  {QUIT, L"QUIT", L"", L"Close the game"}};
-        // DEBUG is for testing only: hidden unless SR2_DEBUG_MENU is set
-        // (kShowDebugMenu true shows it always)
-        constexpr bool kShowDebugMenu = false;
-        static const bool debug_menu = kShowDebugMenu || getenv("SR2_DEBUG_MENU") != nullptr;
-        if (debug_menu) list.insert(list.begin() + 1, {DEBUG, L"DEBUG", L"", L"Straight to a race of any course with any car (for testing)"});
-        return list;
-    }
-    case Screen::Play:
-        return {{ARCADE, L"ARCADE CLASSIC", L"", L"The original arcade game"},
-                {GHOST, L"GHOST RACE", L"COMING SOON", L"Race against your own best lap (coming soon)", false},
-                {BACK, L"BACK", L"", L"Return to the main menu"}};
-    case Screen::Debug: {
-        const wchar_t* lr = pad_prompts ? L"LEFT / RIGHT" : L"LEFT / RIGHT or ENTER";
-        return {{DEBUG_COURSE, L"COURSE", DEBUG_COURSES[debug_course_].name, std::wstring(lr) + L" changes the course of the practice race"},
-                {DEBUG_CAR, L"CAR", DEBUG_CARS[debug_car_].name, std::wstring(lr) + L" changes the car"},
-                {DEBUG_GEARS, L"GEARS", debug_gears_ ? L"MANUAL" : L"AUTOMATIC", std::wstring(lr) + L" changes the transmission"},
-                {DEBUG_TIME, L"TIME", debug_time_frozen ? L"INFINITE" : L"NORMAL",
-                 std::wstring(lr) + L": INFINITE stops the time left, so no race ends with TIME IS UP (PLAY too, until set back)"},
-                {DEBUG_GO, L"START RACE", L"", L"The game goes through its selects by itself, unseen, and the race starts"},
-                {BACK, L"BACK", L"", L"Return to the main menu"}};
+        const char* title = GAME.title;
+        return {{PLAY, L"PLAY", L"", std::wstring(title, title + strlen(title)) + L": the original arcade game"},
+                {OPTIONS, L"OPTIONS", L"", L"Display, sound, controls and the arcade's settings"},
+                {QUIT, L"QUIT", L"", L"Close the game"}};
     }
     case Screen::Pause:
         return {{RESUME, L"RESUME", L"", L"Back to the game"},
                 {SETTINGS, L"SETTINGS", L"", L"Display, sound and controls"},
-                daytona ? Item{QUIT_TO_MENU, L"MAIN MENU", L"", L"The main menu; PLAY carries on from here"}
-                        : Item{QUIT_TO_MENU, L"QUIT TO MAIN MENU", L"", L"Leave this game and go back to the main menu"}};
+                {QUIT_TO_MENU, L"MAIN MENU", L"", L"The main menu; PLAY carries on from here"}};
     case Screen::Options: {
         std::wstring aa_hint = settings.aa != aa_at_launch
                                    ? L"Edge smoothing.  Takes effect the next time the game starts"
@@ -592,16 +420,11 @@ std::vector<Frontend::Item> Frontend::items() const {
         static const wchar_t* const GI_LEVELS[3] = {L"OFF", L"LOW", L"HIGH"};
         static const wchar_t* const GI_HINTS[3] = {
             L"Only the sun's direct light and the light of the sky",
-            L"Sunlight bounces off the ground, the walls and the banks and tints the cars, the dust and what is next to them (with ray tracing on)",
-            L"The bounced light finer and from twice as far: rock faces and far banks too (heavier on the graphics card)"};
-        static const wchar_t* const GI_HINTS_D2[3] = {
-            L"Only the sun's direct light and the light of the sky",
             L"Sunlight bounces off the track, the walls and the stands and tints what is next to them (with ray tracing on)",
             L"The bounced light finer and from twice as far (heavier on the graphics card)"};
-        const wchar_t* const RT_HINTS[3] = {   // (not static: one hint depends on the game)
+        static const wchar_t* const RT_HINTS[3] = {
             L"Shadows from a shadow map and occlusion from the depth, as without ray tracing",
-            daytona ? L"Sun shadows traced through the world, soft with distance (with SUN SHADOWS on)"
-                    : L"Sun shadows traced through the world: every car and tree, soft with distance",
+            L"Sun shadows traced through the world, soft with distance (with SUN SHADOWS on)",
             L"Also the ambient occlusion: corners and the ground under things, even off screen"};
         // The pads and the wheel the game sees (app.cpp fills `gamepads`): the
         // row's value, cut to fit, and the whole list as its hint
@@ -616,13 +439,12 @@ std::vector<Frontend::Item> Frontend::items() const {
                 {OPT_VOLUME, L"EFFECTS", std::to_wstring(settings.volume), L"Volume of the sound effects and voices"},
                 {OPT_MUSIC, L"MUSIC", std::to_wstring(settings.music), L"Volume of the music"},
                 {OPT_MENU_MUSIC, L"MENU MUSIC",
-                 !daytona || own_menu_music ? on_off(settings.menu_music)
-                 : !settings.menu_music     ? std::wstring(L"OFF")
-                                            : L"TRACK " + std::to_wstring(settings.menu_track),
+                 own_menu_music        ? on_off(settings.menu_music)
+                 : !settings.menu_music ? std::wstring(L"OFF")
+                                        : L"TRACK " + std::to_wstring(settings.menu_track),
                  own_menu_music ? L"Your own third_party/menu/music file in the menus, at the music volume"
-                 : daytona      ? L"One of two tunes the game never plays (the music board's tracks 17 and 12), in the menus, "
-                                  L"at the music volume (or your own third_party/menu/music.mp3)"
-                                : L"The game's Main Title in the menus, at the music volume (or your own third_party/menu/music.mp3)"},
+                                : L"One of two tunes the game never plays (the music board's tracks 17 and 12), in the menus, "
+                                  L"at the music volume (or your own third_party/menu/music.mp3)"},
                 {OPT_SPEAKERS, L"SPEAKERS", SPEAKERS[settings.speakers], SPEAKER_HINTS[settings.speakers]},
                 {OPT_REAR, L"REAR BOOST", settings.rear_boost ? L"+" + std::to_wstring(settings.rear_boost) + L" DB" : std::wstring(L"OFF"),
                  L"Louder rear speakers, as the cabinet's seat speakers"},
@@ -635,29 +457,18 @@ std::vector<Frontend::Item> Frontend::items() const {
                 {OPT_BLOOM, L"BLOOM", BLOOM_LEVELS[settings.bloom], L"Soft glow around the sun, lights and bright reflections"},
                 {OPT_AO, L"AMBIENT OCCLUSION", on_off(settings.ao),
                  L"Soft shadows in corners, under the cars and on the ground around things"},
-                {OPT_SUN, L"SUN", on_off(settings.sun), L"Stronger, warmer sunlight"},
                 {OPT_SHADOWS, L"SUN SHADOWS", on_off(settings.shadows),
-                 daytona ? L"The walls, stands and scenery cast shadows away from the sun"
-                         : L"Cars, trees and scenery cast shadows away from the sun"},
+                 L"The walls, stands and scenery cast shadows away from the sun"},
                 {OPT_RT, L"RAY TRACING", !rt_available ? L"N/A" : RT_MODES[settings.ray_tracing],
                  !rt_available ? L"Needs a graphics card with ray tracing (NVIDIA RTX, AMD RX 6000 or newer)"
                                : RT_HINTS[settings.ray_tracing],
                  rt_available},
-                {OPT_SOFT, L"SOFT PARTICLES", on_off(settings.soft),
-                 L"Dust, smoke and spray blend softly where they touch the ground and the cars"},
                 {OPT_HDR, L"HDR LIGHTING", on_off(settings.hdr),
                  L"Bright light keeps its detail instead of clipping to white; exposure adapts gently"},
-                {OPT_REFLECT, L"RT REFLECTIONS", !rt_available ? L"N/A" : on_off(settings.reflections),
-                 !rt_available ? L"Needs a graphics card with ray tracing (NVIDIA RTX, AMD RX 6000 or newer)"
-                               : L"The scenery, the stands and the other cars mirrored on the cars' paint and glass (with ray tracing on)",
-                 rt_available},
                 {OPT_GI, L"GLOBAL ILLUMINATION", !rt_available ? L"N/A" : GI_LEVELS[settings.gi],
                  !rt_available ? L"Needs a graphics card with ray tracing (NVIDIA RTX, AMD RX 6000 or newer)"
-                               : (daytona ? GI_HINTS_D2 : GI_HINTS)[settings.gi],
+                               : GI_HINTS[settings.gi],
                  rt_available},
-                {OPT_DUST, L"DUST", settings.dust ? L"ENHANCED" : L"ORIGINAL",
-                 settings.dust ? L"Clouds of dust that billow and hang over the road, and stones thrown up by the wheels"
-                               : L"The arcade's own flat fans of dust behind the wheels"},
                 {OPT_SAT, L"COLOR SATURATION", std::to_wstring(settings.saturation) + L"%",
                  L"How vivid the colours are (100% = original)"},
                 {OPT_GAMMA, L"GAMMA", gamma_text, L"Brightness of the mid-tones (1.00 = original)"},
@@ -665,16 +476,6 @@ std::vector<Frontend::Item> Frontend::items() const {
                  L"The colour of these menus: yellow, Power Edition blue or Battle on the Edge red"},
                 {OPT_SHARPEN, L"SHARPEN", on_off(settings.sharpen),
                  L"Brings back texture detail after the edge smoothing, without halos"},
-                {OPT_UPDATES, L"CHECK FOR UPDATES", on_off(settings.check_updates),
-                 L"At launch, look on GitHub for a new version and show what is new in it"},
-                {OPT_HUD, L"HD HUD", on_off(settings.hd_hud),
-                 settings.hd_hud ? L"Redrawn HUD: sharp fonts, rev counters, gear box and co-driver signs"
-                                 : L"The arcade's original pixel HUD and screens"},
-                {OPT_LIVERIES, L"HD LIVERIES", on_off(settings.hd_liveries),
-                 settings.hd_liveries ? L"Repainted cars: sharp liveries, logos and race numbers"
-                                      : L"The arcade's original car paint"},
-                {OPT_DIFFICULTY, L"DIFFICULTY", DIFFICULTY_NAMES[settings.difficulty],
-                 L"Arcade difficulty: the time you get at the start and at each checkpoint"},
                 {OPT_CONNECTED, L"CONNECTED", connected,
                  gamepads.empty() ? L"No gamepad or wheel found. Plug one in: it shows here as soon as the game sees it"
                                   : L"Found: " + gamepads,
@@ -684,7 +485,7 @@ std::vector<Frontend::Item> Frontend::items() const {
                 {OPT_TRIGGERS, L"TRIGGER RUMBLE", settings.trigger_rumble ? std::to_wstring(settings.trigger_rumble) + L"%" : std::wstring(L"OFF"),
                  L"Xbox One / Series pads: the brake trigger trembles as you slow down, the accelerator as the wheels spin, "
                  L"both over bumps (a share of VIBRATION)"}};
-        if (daytona) {   // its operator settings (Dayto2Arcade)
+        {   // its operator settings (Dayto2Arcade)
             static const wchar_t* const D2_DIFFICULTY[4] = {L"EASY", L"NORMAL", L"HARD", L"HARDEST"};
             static const wchar_t* const D2_MODES[7] = {L"SPRINT", L"GRAND PRIX", L"100 MILES", L"200 MILES",
                                                        L"300 MILES", L"400 MILES", L"500 MILES"};
@@ -722,7 +523,7 @@ std::vector<Frontend::Item> Frontend::items() const {
             all.push_back({OPT_D2_MOTOR, L"WHEEL FORCE", std::to_wstring(50 + 10 * std::clamp(a.motor, 0, 5)) + L"%",
                            L"Strength of the steering wheel's force feedback (the arcade's MOTOR POWER)"});
         }
-        if (daytona) {   // linked play (net_board.h), from the next launch
+        {   // linked play (net_board.h), from the next launch
             static const wchar_t* const LINKS[3] = {L"OFF", L"HOST", L"JOIN"};
             static const wchar_t* const LINK_HINTS[3] = {
                 L"One PC on its own",
@@ -761,66 +562,26 @@ std::vector<Frontend::Item> Frontend::items() const {
                                                                : L"Q / E or Tab change the section, or click one"}};
         for (const OptionTab& o : OPTION_TABS)   // the tab's options in their order, then any not listed
             for (const Item& it : all)
-                if (it.id == o.id && o.tab == tab_ && shown_for_game(it.id)) list.push_back(it);
+                if (it.id == o.id && o.tab == tab_) list.push_back(it);
         list.push_back(
             {BACK, L"BACK", L"", options_from_pause_ ? L"Return to the pause menu" : L"Return to the main menu"});
         return list;
-    }
-    case Screen::Records: {
-        int got = 0;
-        for (int64_t t : records.unlocked) got += t != 0;
-        std::wstring summary = std::to_wstring(got) + L" of " + std::to_wstring(achievement_table().size()) +
-                               (pad_prompts ? L" achievements unlocked.  Up / Down scrolls, LB / RB changes the tab"
-                                            : L" achievements unlocked.  Up / Down scrolls, Q / E changes the tab");
-        return {{TABS, L"", L"", summary}, {BACK, L"BACK", L"", L"Return to the main menu"}};
     }
     default:
         return {};
     }
 }
 
-void Frontend::open_splash() {
-    if (video_.is_open() && settings.splash) {
-        open(Screen::Splash);
-        video_on_ = true;
-        splash_from_ = now_seconds();
-        skip_from_ = -1;
-        video_end_ = -1;
-        video_level_ = 0;
-        video_.set_volume(float(settings.volume) / 10.0f);
-        video_.play();
-        return;
-    }
-    video_.close();
-    if (splash_.empty() || !settings.splash) {
-        open(Screen::Main);
-        return;
-    }
-    open(Screen::Splash);
-    splash_on_ = 0;
-    splash_from_ = now_seconds();
-    skip_from_ = -1;
-    skip_next_ = false;
-}
-
 namespace {
 // Windjammers' timing: out one after the other, gently then faster; in
 // fast, slowing down all the way to the place. The main menu coming up
-// (after the splash, back from the game) a little slower, once the picture
-// is half in from black
+// (at launch, back from the game) a little slower
 constexpr double SLIDE_OUT_GAP = 0.035, SLIDE_OUT = 0.25, SLIDE_IN_GAP = 0.06, SLIDE_IN = 0.4;
 constexpr double INTRO_GAP = 0.085, INTRO_IN = 0.55, INTRO_AFTER = 0.35, PAUSE_AFTER = 0.05;
 }  // namespace
 
 void Frontend::open(Screen s) {
     const Screen was = screen_;
-    if (screen_ == Screen::Splash && s != Screen::Splash) {   // not needed again
-        splash_px_ = {}, splash_px_on_ = -1;
-        video_.close();
-        video_on_ = false;
-        video_px_ = {};
-        splash_.clear();
-    }
     screen_ = s;
     selected_ = 0;
     scroll_ = 0;
@@ -829,8 +590,7 @@ void Frontend::open(Screen s) {
     dirty_ = true;
     // The main menu coming up (not back from one of its own pages): its
     // entries in from the right edge, as in Windjammers
-    if (s == Screen::Main && was != Screen::Options && was != Screen::Records && was != Screen::Debug &&
-        was != Screen::Play) {
+    if (s == Screen::Main && was != Screen::Options) {
         slide_from_ = menu_clock() + INTRO_AFTER;
         slide_out_ = false;
         slide_intro_ = true;
@@ -853,25 +613,10 @@ void Frontend::activate(const Item& it, int dir) {
     dirty_ = true;
     Dayto2Arcade& a = arcade;   // the GAME tab's rows
     switch (it.id) {
-    case PLAY:
-        if (daytona) push(Action::StartArcade);   // no page of modes: the arcade game
-        else slide_to(Screen::Play, 0);
-        break;
-    case ARCADE: push(Action::StartArcade); break;   // the arcade game as it was
-    case GHOST: break;                               // coming soon
+    case PLAY: push(Action::StartArcade); break;
     case OPTIONS: options_from_pause_ = false; tab_ = 0; open(Screen::Options); selected_ = 1; break;
-    case RECORDS: tab_ = 0; record_scroll_ = 0; open(Screen::Records); break;
     case QUIT: push(Action::Quit); break;
     case QUIT_TO_MENU: push(Action::QuitToMenu); break;
-    case DEBUG: open(Screen::Debug); break;
-    case DEBUG_COURSE: debug_course_ = (debug_course_ + dir + DEBUG_COURSE_COUNT) % DEBUG_COURSE_COUNT; break;
-    case DEBUG_CAR: debug_car_ = (debug_car_ + dir + DEBUG_CAR_COUNT) % DEBUG_CAR_COUNT; break;
-    case DEBUG_GEARS: debug_gears_ ^= 1; break;
-    case DEBUG_TIME: debug_time_frozen = !debug_time_frozen; break;
-    case DEBUG_GO:
-        debug_choice = DEBUG_COURSES[debug_course_].index | DEBUG_CARS[debug_car_].index << 4 | debug_gears_ << 8;
-        push(Action::StartDebug);
-        break;
     case BACK: back(); break;
     case RESUME: push(Action::Resume); break;
     case SETTINGS:
@@ -896,9 +641,8 @@ void Frontend::activate(const Item& it, int dir) {
         settings.music = dir > 0 && settings.music == 10 && wrap_ ? 0 : std::clamp(settings.music + dir, 0, 10);
         push(Action::SettingsChanged);
         break;
-    case OPT_UPDATES: settings.check_updates = !settings.check_updates; push(Action::SettingsChanged); break;
     case OPT_MENU_MUSIC:
-        if (!daytona || own_menu_music) settings.menu_music = !settings.menu_music;
+        if (own_menu_music) settings.menu_music = !settings.menu_music;
         else {   // TRACK 17, TRACK 12, OFF
             int at = !settings.menu_music ? 2 : settings.menu_track == 12 ? 1 : 0;
             at = (at + dir + 3) % 3;
@@ -930,21 +674,15 @@ void Frontend::activate(const Item& it, int dir) {
         if (!settings.ao && settings.ray_tracing == 2) settings.ray_tracing = 1;
         push(Action::SettingsChanged);
         break;
-    case OPT_SUN: settings.sun = !settings.sun; push(Action::SettingsChanged); break;
     case OPT_SHADOWS: settings.shadows = !settings.shadows; push(Action::SettingsChanged); break;
     case OPT_RT:
         settings.ray_tracing = (settings.ray_tracing + dir + 3) % 3;
         if (settings.ray_tracing == 2) settings.ao = true;
         push(Action::SettingsChanged);
         break;
-    case OPT_SOFT: settings.soft = !settings.soft; push(Action::SettingsChanged); break;
     case OPT_HDR: settings.hdr = !settings.hdr; push(Action::SettingsChanged); break;
-    case OPT_REFLECT: settings.reflections = !settings.reflections; push(Action::SettingsChanged); break;
     case OPT_GI: settings.gi = (settings.gi + dir + 3) % 3; push(Action::SettingsChanged); break;
-    case OPT_DUST: settings.dust = !settings.dust; push(Action::SettingsChanged); break;
     case OPT_SHARPEN: settings.sharpen = !settings.sharpen; push(Action::SettingsChanged); break;
-    case OPT_HUD: settings.hd_hud = !settings.hd_hud; push(Action::SettingsChanged); break;
-    case OPT_LIVERIES: settings.hd_liveries = !settings.hd_liveries; push(Action::SettingsChanged); break;
     case OPT_MOTION: settings.smooth = !settings.smooth; push(Action::SettingsChanged); break;
     case OPT_ASPECT: settings.aspect = (settings.aspect + dir + 4) % 4; push(Action::SettingsChanged); break;
     case OPT_MENU_COLOUR:
@@ -952,14 +690,6 @@ void Frontend::activate(const Item& it, int dir) {
         dirty_ = true;   // (the whole page in the new colour)
         push(Action::SettingsChanged);
         break;
-    case OPT_DIFFICULTY: {
-        int at = 0;
-        for (int i = 0; i < 5; i++)
-            if (DIFFICULTY_ORDER[i] == settings.difficulty) at = i;
-        settings.difficulty = DIFFICULTY_ORDER[(at + dir + 5) % 5];
-        push(Action::SettingsChanged);
-        break;
-    }
     case OPT_CONNECTED: break;   // shows what is plugged in, nothing to change
     case OPT_D2_DIFFICULTY: a.difficulty = (a.difficulty + dir + 4) % 4; push(Action::ArcadeChanged); break;
     case OPT_D2_MODE: a.game_mode = (a.game_mode + dir + 7) % 7; push(Action::ArcadeChanged); break;
@@ -1029,9 +759,6 @@ void Frontend::back() {
             slide_out_ = slide_intro_ = false;
         }
         break;
-    case Screen::Records: open(Screen::Main); selected_ = index_of(RECORDS); break;
-    case Screen::Debug: open(Screen::Main); selected_ = index_of(DEBUG); break;
-    case Screen::Play: slide_to(Screen::Main, 0); break;   // PLAY chosen
     case Screen::Pause: push(Action::Resume); break;
     case Screen::Main: selected_ = index_of(QUIT); dirty_ = true; break;
     default: break;
@@ -1040,28 +767,12 @@ void Frontend::back() {
 
 bool Frontend::key(int vk) {
     if (!active()) return false;
-    if (screen_ == Screen::Splash) {   // these hurry it on, the rest do nothing
-        if (vk == VK_RETURN || vk == VK_SPACE || vk == VK_ESCAPE || vk == VK_BACK) skip_splash();
-        return true;
-    }
-    if (starting) return true;   // nothing to choose while the game starts
     if (slide_from_ >= 0) finish_slide();   // the entries moving: in place at once, and the key does its job
-    if (news_open_ && screen_ == Screen::Main) return news_key(vk);
     if (addr_edit_ >= 0) return address_key(vk);
     auto list = items();
     int n = int(list.size());
-    bool option_row = selected_ < n && (list[selected_].id >= OPT_QUALITY || list[selected_].id == DEBUG_COURSE ||
-                                        list[selected_].id == DEBUG_CAR || list[selected_].id == DEBUG_GEARS ||
-                                        list[selected_].id == DEBUG_TIME);
+    bool option_row = selected_ < n && list[selected_].id >= OPT_QUALITY;
     bool tabs_row = selected_ < n && list[selected_].id == TABS;
-    if (screen_ == Screen::Records) switch (vk) {   // two tabs and a list to scroll
-        case 'Q': case VK_PRIOR: case VK_LEFT: case 'A': set_tab(tab_ - 1); return true;
-        case 'E': case VK_NEXT: case VK_RIGHT: case 'D': case VK_TAB: set_tab(tab_ + 1); return true;
-        case VK_UP: case 'W': scroll_records(-1); return true;
-        case VK_DOWN: case 'S': scroll_records(+1); return true;
-        case VK_RETURN: case VK_SPACE: case VK_ESCAPE: case VK_BACK: back(); return true;
-        default: return false;
-        }
     if (screen_ == Screen::Options) switch (vk) {   // tab keys
         case 'Q': case VK_PRIOR: set_tab(tab_ - 1); return true;
         case 'E': case VK_NEXT: set_tab(tab_ + 1); return true;
@@ -1178,199 +889,9 @@ bool Frontend::address_key(int vk) {
     return true;   // nothing else while typing
 }
 
-// ---- UPDATE AVAILABLE ----
-
-void Frontend::check_for_news() {
-    if (daytona || !settings.check_updates || news_download_) return;
-    auto d = std::make_shared<NewsDownload>();
-    news_download_ = d;
-    if (const char* file = getenv("SR2_NEWS_FILE")) {   // testing aid: this file in place of GitHub's news.txt
-        std::vector<char> text = read_file(file);
-        d->text.assign(text.begin(), text.end());
-        d->state = text.empty() ? 2 : 1;
-        return;
-    }
-    std::thread([d] {   // on its own: the game may close before it ends
-        std::string text;
-        bool ok = https_get(NEWS_HOST, NEWS_PATH, text);
-        {
-            std::lock_guard<std::mutex> lock(d->mutex);
-            d->text = std::move(text);
-        }
-        d->state = ok ? 1 : 2;
-    }).detach();
-}
-
-void Frontend::take_news() {
-    if (!news_download_) return;
-    int state = news_download_->state.load();
-    if (state == 0 || state == 3) return;   // still downloading, or done with
-    news_download_->state = 3;
-    if (state != 1) {
-        printf("[menu] news: could not reach GitHub (no update check)\n");
-        return;
-    }
-    std::string text;
-    {
-        std::lock_guard<std::mutex> lock(news_download_->mutex);
-        text = news_download_->text;
-    }
-    std::vector<NewsEntry> remote = parse_news(text);
-    std::vector<char> here = read_file("news.txt");   // what this version already has
-    int local = news_latest(parse_news(std::string(here.begin(), here.end())));
-    news_latest_ = news_latest(remote);
-    // A new entry since the last LATER brings the window up; it then lists
-    // everything this version is missing, the entries put off before too
-    if (news_latest_ > std::max(local, settings.news_seen)) news_ = news_after(remote, local);
-    printf("[menu] news: newest %d on GitHub, %d here, %d seen: %zu new\n", news_latest_, local, settings.news_seen,
-           news_.size());
-}
-
-bool Frontend::news_key(int vk) {
-    switch (vk) {
-    case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN: case VK_TAB:
-    case 'A': case 'D': case 'W': case 'S':
-        news_button_ ^= 1;
-        dirty_ = true;
-        return true;
-    case VK_RETURN: case VK_SPACE: news_choose(news_button_); return true;
-    case VK_ESCAPE: case VK_BACK: news_choose(1); return true;   // LATER
-    }
-    return true;   // nothing else while it is open
-}
-
-void Frontend::news_choose(int button) {
-    news_open_ = false;
-    dirty_ = true;
-    if (button == 0) {
-        start_update();
-    } else {   // not again until a newer entry
-        settings.news_seen = std::max(settings.news_seen, news_latest_);
-        push(Action::SettingsChanged);   // saves it
-    }
-    news_.clear();
-}
-
-// update.bat -FromGame from the game's folder in its own window: it waits for
-// the game to close, updates, rebuilds and starts it again. Without
-// update.bat (an old folder) the GitHub page opens instead
-void Frontend::start_update() {
-#ifndef _WIN32
-    // No update.bat here: the GitHub page, in the browser
-    printf("[menu] update: opening the GitHub page\n");
-    std::string url(GAME_URL, GAME_URL + wcslen(GAME_URL));
-    if (system(("xdg-open '" + url + "' >/dev/null 2>&1 &").c_str()) != 0) printf("[menu] could not run xdg-open\n");
-#else
-    wchar_t module[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, module, MAX_PATH);
-    std::wstring dir = module;
-    dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
-    std::wstring bat = dir + L"update.bat";
-    DWORD a = GetFileAttributesW(bat.c_str());
-    if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) &&
-        INT_PTR(ShellExecuteW(nullptr, L"open", bat.c_str(), L"-FromGame", dir.c_str(), SW_SHOWNORMAL)) > 32) {
-        printf("[menu] update: started %ls, closing the game\n", bat.c_str());
-        push(Action::Quit);
-        return;
-    }
-    printf("[menu] update: could not start %ls, opening the GitHub page\n", bat.c_str());
-    ShellExecuteW(nullptr, L"open", GAME_URL, nullptr, nullptr, SW_SHOWNORMAL);
-#endif
-}
-
-// A card over the darkened main menu: UPDATE AVAILABLE, the entries of
-// news.txt (as many lines as fit nicely), the two buttons and what UPDATE NOW does
-void Frontend::draw_news() {
-    auto U = [&](float v) { return int(v * u_ + 0.5f); };
-    int w = w_, h = h_, cx = w / 2;
-    fill(0, 0, w, h, 0x000000, 0.62f);
-    int half = std::min(U(600), w / 2 - U(16));
-    int left = cx - half + U(60), text_w = 2 * half - U(120);
-    int text_px = U(27), indent = U(30);
-
-    enum Kind { HEAD, BULLET, MORE, PLAIN, GAP };
-    struct Line { std::wstring s; Kind kind; };
-    std::vector<Line> lines;
-    for (const NewsEntry& e : news_) {
-        if (!lines.empty()) lines.push_back({L"", GAP});
-        if (!e.title.empty()) lines.push_back({widen(e.title), HEAD});
-        for (const std::string& raw : e.lines) {
-            std::wstring t = widen(raw);
-            bool bullet = t.size() >= 2 && (t[0] == L'-' || t[0] == L'*') && t[1] == L' ';
-            if (bullet) t.erase(0, 2);
-            auto wrapped = wrap(ITEM, text_px, t, text_w - (bullet ? indent : 0));
-            for (size_t i = 0; i < wrapped.size(); i++)
-                lines.push_back({wrapped[i], !bullet ? PLAIN : i == 0 ? BULLET : MORE});
-        }
-    }
-    const size_t MAX_LINES = 14;
-    bool cut = lines.size() > MAX_LINES;
-    if (cut) lines.resize(MAX_LINES - 1);
-    auto line_h = [&](Kind k) { return k == GAP ? U(16) : U(36); };
-    int content = cut ? U(36) : 0;
-    for (const Line& l : lines) content += line_h(l.kind);
-
-    int bh = U(66);
-    int card_h = U(178) + content + U(34) + bh + U(26) + U(30) + U(34);
-    int top = std::max(U(16), (h - card_h) / 2), bottom = top + card_h;
-    fill(cx - half, top, cx + half, bottom, panel(), 0.95f);
-    saber(cx, top, half);
-    saber(cx, bottom, half);
-    text(TITLE, U(70), L"UPDATE AVAILABLE", cx, top + U(30), 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(4), 1, U(4)});
-    text(MONO, U(22), L"WHAT'S NEW", cx, top + U(124), 1, {0x9ED8FF, 0x6AB8F0});
-
-    int y = top + U(178);
-    for (const Line& l : lines) {
-        switch (l.kind) {
-        case HEAD: text(MONO, U(22), l.s, left, y + U(6), 0, {0x9ED8FF, 0x6AB8F0}); break;
-        case BULLET: {
-            int d = std::max(3, U(7));
-            fill(left + U(6), y + U(17) - d / 2, left + U(6) + d, y + U(17) - d / 2 + d, GOLD_BOTTOM, 1);
-            text(ITEM, text_px, l.s, left + indent, y, 0, {PALE_TOP, PALE_BOTTOM});
-            break;
-        }
-        case MORE: text(ITEM, text_px, l.s, left + indent, y, 0, {PALE_TOP, PALE_BOTTOM}); break;
-        case PLAIN: text(ITEM, text_px, l.s, left, y, 0, {PALE_TOP, PALE_BOTTOM}); break;
-        case GAP: break;
-        }
-        y += line_h(l.kind);
-    }
-    if (cut) {
-        text(ITEM, U(24), L"...and more: news.txt on the game's GitHub page", left, y + U(2), 0, {HINT, HINT});
-        y += U(36);
-    }
-
-    // The buttons side by side, the chosen one lit
-    static const wchar_t* const LABELS[2] = {L"UPDATE NOW", L"LATER"};
-    int bw = std::min(U(340), half - U(40)), gap = U(40), by = y + U(34);
-    for (int b = 0; b < 2; b++) {
-        int x0 = b == 0 ? cx - gap / 2 - bw : cx + gap / 2;
-        news_buttons_[b] = {x0, by, x0 + bw, by + bh};
-        bool sel = b == news_button_;
-        fill(x0, by, x0 + bw, by + bh, sel ? accent() : 0x000000, sel ? 0.34f : 0.45f);
-        frame(x0, by, x0 + bw, by + bh, std::max(1, U(sel ? 3.0f : 1.5f)), sel ? 0xEAF6FF : accent(), sel ? 1.0f : 0.55f);
-        const Style st = sel ? Style{GOLD_TOP, GOLD_BOTTOM, EDGE, U(2), 1, U(2)} : Style{PALE_TOP, PALE_BOTTOM, EDGE, U(2), 0.95f};
-        text(TITLE, U(40), LABELS[b], x0 + bw / 2, by + bh / 2 - U(22), 1, st);
-    }
-    const wchar_t* about = news_button_ == 0
-                               ? L"Closes the game, downloads the new version, builds it again (update.bat) and starts it"
-                               : L"Back to the menu.  This news will not show again; update.bat updates any time";
-    text(ITEM, U(22), about, cx, by + bh + U(26), 1, {HINT, HINT});
-}
-
 void Frontend::mouse_move(int x, int y) {
-    if (screen_ == Screen::Splash) return;
     mouse_x_ = x;
     mouse_y_ = y;
-    if (news_open_ && screen_ == Screen::Main) {   // only its two buttons
-        int hot = -1;
-        for (int b = 0; b < 2; b++)
-            if (PtInRect(&news_buttons_[b], POINT{x, y})) hot = b;
-        if (hot != news_hot_ || (hot >= 0 && hot != news_button_)) dirty_ = true;
-        news_hot_ = hot;
-        if (hot >= 0) news_button_ = hot;
-        return;
-    }
     int hit = -1;
     for (size_t i = 0; i < hit_.size(); i++) {
         POINT p{x, y};
@@ -1382,22 +903,8 @@ void Frontend::mouse_move(int x, int y) {
 
 void Frontend::click(int x, int y) {
     if (slide_from_ >= 0) finish_slide();
-    if (screen_ == Screen::Splash) {
-        skip_splash();
-        return;
-    }
-    if (starting) return;
     if (addr_edit_ >= 0) end_address_edit(true);   // a click elsewhere keeps what was typed
     POINT p{x, y};
-    if (news_open_ && screen_ == Screen::Main) {
-        for (int b = 0; b < 2; b++)
-            if (PtInRect(&news_buttons_[b], p)) news_choose(b);
-        return;
-    }
-    if (screen_ == Screen::Records && (PtInRect(&more_up_, p) || PtInRect(&more_down_, p))) {
-        scroll_records(PtInRect(&more_up_, p) ? -1 : 1);
-        return;
-    }
     if (PtInRect(&more_up_, p) || PtInRect(&more_down_, p)) {   // the scroll arrows of a long settings tab
         int n = int(items().size());
         int k = std::clamp(selected_ - 1, 0, n - 3) + (PtInRect(&more_up_, p) ? -1 : 1);
@@ -1425,12 +932,7 @@ void Frontend::click(int x, int y) {
 }
 
 void Frontend::wheel(int x, int y, int delta) {
-    if (starting || screen_ == Screen::Splash || (news_open_ && screen_ == Screen::Main)) return;
     mouse_move(x, y);
-    if (screen_ == Screen::Records) {
-        scroll_records(delta > 0 ? -1 : 1);
-        return;
-    }
     auto list = items();
     bool on_value = hovered_ >= 0 && hovered_ < int(values_.size()) && values_[hovered_].left >= 0 &&
                     x >= values_[hovered_].left;
@@ -1450,133 +952,6 @@ std::vector<Frontend::Action> Frontend::take_actions() {
     std::vector<Action> a;
     a.swap(actions_);
     return a;
-}
-
-// ---- Records ----
-
-namespace {
-
-std::wstring grouped(int64_t v) {   // 12,345
-    std::wstring d = std::to_wstring(v < 0 ? -v : v), r;
-    for (size_t i = 0; i < d.size(); i++) {
-        if (i && (d.size() - i) % 3 == 0) r += L',';
-        r += d[i];
-    }
-    return v < 0 ? L"-" + r : r;
-}
-
-std::wstring race_time(int64_t ticks) {   // 1'02"34, as the game shows its times (1/6000 s)
-    if (ticks <= 0) return L"-";
-    int64_t cs = ticks / 60;
-    wchar_t b[32];
-    swprintf(b, 32, L"%lld'%02lld\"%02lld", (long long)(cs / 6000), (long long)(cs / 100 % 60), (long long)(cs % 100));
-    return b;
-}
-
-std::wstring ordinal(int n) {   // 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th
-    const wchar_t* th = n % 100 / 10 == 1 ? L"th" : n % 10 == 1 ? L"st" : n % 10 == 2 ? L"nd" : n % 10 == 3 ? L"rd" : L"th";
-    return std::to_wstring(n) + th;
-}
-
-std::wstring hours(int64_t frames) {   // 3 H 05 MIN
-    int64_t m = int64_t(double(frames) / 57.524 / 60);
-    wchar_t b[32];
-    swprintf(b, 32, L"%lld H %02lld MIN", (long long)(m / 60), (long long)(m % 60));
-    return b;
-}
-
-}  // namespace
-
-std::vector<Frontend::RecordRow> Frontend::record_rows() const {
-    std::vector<RecordRow> rows;
-    const Stats& s = records.stats;
-    if (tab_ == 0) {   // achievements: unlocked first (newest on top), then the rest in the table's order
-        const auto& table = achievement_table();
-        std::vector<int> order(table.size());
-        for (size_t i = 0; i < order.size(); i++) order[i] = int(i);
-        auto when = [&](int i) { return size_t(i) < records.unlocked.size() ? records.unlocked[size_t(i)] : 0; };
-        std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
-            return (when(a) != 0) != (when(b) != 0) ? when(a) != 0 : when(a) > when(b);
-        });
-        for (int i : order) {
-            const AchievementInfo& a = table[size_t(i)];
-            RecordRow r{a.name, a.text, L"", when(i) != 0};
-            if (r.lit) {
-                time_t t = time_t(when(i));
-                wchar_t b[32];
-                wcsftime(b, 32, L"%d %b %Y", localtime(&t));
-                r.value = b;
-            } else if (a.goal > 1) {
-                int64_t p = achievement_progress(s, i);
-                r.value = std::string(a.key) == "veteran"
-                              ? std::to_wstring(int(double(p) / 57.524 / 3600)) + L" / 5 H"
-                              : grouped(p) + L" / " + grouped(a.goal);
-            } else {
-                r.value = L"LOCKED";
-            }
-            rows.push_back(r);
-        }
-        return rows;
-    }
-    auto row = [&](const std::wstring& label, const std::wstring& value, const std::wstring& detail = L"") {
-        rows.push_back({label, detail, value, true});
-    };
-    row(L"GAMES PLAYED", grouped(s.games));
-    row(L"TIME PLAYED", hours(s.play_frames));
-    row(L"RACES FINISHED", grouped(s.races_finished), L"Of " + grouped(s.races_started) + L" started");
-    row(L"STAGES CLEARED", grouped(s.stages_cleared), L"In the championship");
-    row(L"CHAMPIONSHIPS", grouped(s.championships),
-        s.championships ? L"Best position " + ordinal(s.best_champ_position) + L",  best total time " +
-                              race_time(s.best_champ_time)
-                        : L"Not finished yet");
-    for (int i = 0; i < STAT_COURSES; i++) {   // the best lap of either mode on the right
-        const Stats::Course& c = s.course[i];
-        int64_t lap = c.best_lap[0] && (!c.best_lap[1] || c.best_lap[0] < c.best_lap[1]) ? c.best_lap[0] : c.best_lap[1];
-        std::wstring detail;
-        for (int m = 0; m < 2; m++)   // the best race time of each mode (the laps of each are in save/stats.ini)
-            if (c.best_time[m])
-                detail += std::wstring(detail.empty() ? L"Best time: " : L",  ") + (m ? L"practice " : L"championship ") +
-                          race_time(c.best_time[m]);
-        if (detail.empty()) detail = L"Not finished yet";
-        row(std::wstring(STAT_COURSE_NAMES[i]) + L"  BEST LAP", race_time(lap), detail);
-    }
-    return rows;
-}
-
-void Frontend::scroll_records(int by) {
-    int n = int(record_rows().size());
-    int k = std::clamp(record_scroll_ + by, 0, std::max(0, n - VISIBLE_RECORDS));
-    if (k != record_scroll_) dirty_ = true;
-    record_scroll_ = k;
-}
-
-// The rows of the open records tab between x0 and x1, from y0 down
-void Frontend::draw_records(int x0, int x1, int y0, int row_h) {
-    auto U = [&](float v) { return int(v * u_ + 0.5f); };
-    auto rows = record_rows();
-    record_scroll_ = std::clamp(record_scroll_, 0, std::max(0, int(rows.size()) - VISIBLE_RECORDS));
-    const Style lit{PALE_TOP, PALE_BOTTOM, 0x080806, U(2), 0.95f};
-    const Style dark{DIM, DIM, 0x080806, U(2), 0.9f};
-    const Style value{0xF4D27A, 0xE0A848, 0x080806, U(2), 0.95f};
-    int label_px = U(32), detail_px = U(19);
-    for (int k = 0; k < VISIBLE_RECORDS && record_scroll_ + k < int(rows.size()); k++) {
-        const RecordRow& r = rows[size_t(record_scroll_ + k)];
-        int y = y0 + k * row_h;
-        if (k % 2 == 0) fill(x0 - U(20), y - U(4), x1 + U(20), y + row_h - U(4), 0xFFFFFF, 0.03f);
-        text(ITEM, label_px, r.label, x0, y, 0, r.lit ? lit : dark);
-        if (!r.detail.empty())
-            text(MONO, detail_px, r.detail, x0, y + label_px + U(4), 0, {r.lit ? HINT : DIM, r.lit ? HINT : DIM});
-        text(ITEM, label_px, r.value, x1, y + U(6), 2, r.lit ? value : dark);
-    }
-    if (record_scroll_ > 0) {   // more above / below: arrows that also scroll on a click
-        triangle(x1 + U(36), y0 + U(10), U(20), -2, GOLD_BOTTOM, 1);
-        more_up_ = {x1 + U(10), y0 - U(16), x1 + U(64), y0 + U(36)};
-    }
-    if (record_scroll_ + VISIBLE_RECORDS < int(rows.size())) {
-        int yb = y0 + VISIBLE_RECORDS * row_h - U(20);
-        triangle(x1 + U(36), yb, U(20), 2, GOLD_BOTTOM, 1);
-        more_down_ = {x1 + U(10), yb - U(26), x1 + U(64), yb + U(26)};
-    }
 }
 
 // ---- Drawing primitives (premultiplied BGRA canvas) ----
@@ -1751,6 +1126,7 @@ int Frontend::text(Family f, int px, const std::wstring& s, int x, int y, int al
 
 // A glowing line in the accent colour: a white-hot core in a soft glow,
 // fading out towards both ends
+// A glowing line in the menu's accent colour (the pause card's edges)
 void Frontend::saber(int cx, int y, int half_w) {
     int glow = std::max(4, int(16 * u_)), core = std::max(1, int(1.6f * u_ + 0.5f));
     for (int x = std::max(cx - half_w, 0); x < std::min(cx + half_w, w_); x++) {
@@ -2032,8 +1408,8 @@ void Frontend::set_motion(bool on) {
 }
 
 int Frontend::motion_backdrop() const {
-    if (!motion_ || !active() || splash() || over_game()) return -1;
-    if (screen_ == Screen::Options || screen_ == Screen::Records) return 1;
+    if (!motion_ || !active() || over_game()) return -1;
+    if (screen_ == Screen::Options) return 1;
     return 0;
 }
 
@@ -2100,9 +1476,9 @@ void Frontend::shade_backdrop() {
     } else {   // no logo picture yet: the title in letters, where the logo goes
         auto U = [&](float v) { return int(v * u_ + 0.5f); };
         int cx = int(w_ - LOGO_FROM_RIGHT * u_), top = int(LOGO_TOP * h_) + U(40);
-        text(TITLE, U(120), daytona ? L"DAYTONA USA 2" : L"SEGA RALLY 2", cx, top, 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(6), 1, U(8)});
+        text(TITLE, U(120), L"DAYTONA USA 2", cx, top, 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(6), 1, U(8)});
         fill(cx - U(300), top + U(170), cx + U(300), top + U(174), 0xF0F4FF, 0.85f);
-        text(MONO, U(32), daytona ? L"P O W E R   E D I T I O N" : L"C H A M P I O N S H I P", cx, top + U(188), 1,
+        text(MONO, U(32), L"P O W E R   E D I T I O N", cx, top + U(188), 1,
              {0xFFFFFF, 0xD8E4F4, EDGE, U(2)});
     }
 }
@@ -2170,9 +1546,8 @@ int Frontend::slide_offset(int i) const {
     return int((1 - in) * 820 * u_);   // the stripe and the longest entry off the right edge
 }
 
-// Main, Play, Extra and Debug on the backdrop: the entries in a
-// column at the right under the logo, the description under them; the
-// records at the top left, the credits at the bottom
+// Main and Pause on the backdrop: the entries in a column at the right
+// under the logo, the description under them, the credits at the bottom
 void Frontend::draw_side_menu(const std::vector<Item>& list) {
     auto U = [&](float v) { return int(v * u_ + 0.5f); };
     int w = w_, h = h_;
@@ -2183,37 +1558,12 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         text(TITLE, U(64), L"PAUSED", tx, y0 - U(6), 2, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(3), 1, U(4)});
         y0 += U(84);
     }
-    const wchar_t* sub = screen_ == Screen::Debug ? L"DEBUG:  PRACTICE RACE" : nullptr;
-    if (sub) {
-        text(MONO, U(24), sub, tx, y0, 2, Style{0xFF8A7A, 0xD8402E});
-        y0 += U(50);
-    }
-    if (screen_ == Screen::Main && !daytona) {   // how far the player has got, at the top left (Sega Rally 2's records)
-        int got = 0;
-        for (int64_t t : records.unlocked) got += t != 0;
-        int best = records.stats.best_champ_position;
-        std::vector<std::pair<std::wstring, std::wstring>> chips = {
-            {L"ACHIEVEMENTS", std::to_wstring(got) + L"/" + std::to_wstring(achievement_table().size())}};
-        if (best > 0) chips.push_back({L"BEST CHAMPIONSHIP", ordinal(best)});
-        int cy0 = U(56), ch = U(56);
-        int x = U(70);
-        for (const auto& c : chips) {
-            int lw = measure(ITEM, U(21), c.first), vw = measure(ITEM, U(26), c.second);
-            int cw = U(22) + lw + U(12) + vw + U(22);
-            fill(x, cy0, x + cw, cy0 + ch, panel(), 0.8f);
-            frame(x, cy0, x + cw, cy0 + ch, std::max(1, U(1.5f)), accent(), 0.45f);
-            text(ITEM, U(21), c.first, x + U(22), cy0 + ch / 2 - U(13), 0, {PALE_TOP, PALE_BOTTOM});
-            text(ITEM, U(26), c.second, x + cw - U(22), cy0 + ch / 2 - U(16), 2, {GOLD_TOP, GOLD_BOTTOM});
-            x += cw + U(16);
-        }
-    }
-
     // The entries share what is left of the height, the description under them
     int n = int(list.size());
     int spacing = std::clamp((h - U(310) - y0) / std::max(1, n), U(44), U(76));   // room for the description under the chosen one
     int item_px = std::min(U(58), spacing * 72 / 100);
     int y = y0;
-    const bool on_main = screen_ == Screen::Main || screen_ == Screen::Play || screen_ == Screen::Pause;
+    const bool on_main = screen_ == Screen::Main || screen_ == Screen::Pause;
     auto row_sp = [&](int i) {   // the main menu: PLAY big, the others smaller under it
         return on_main && list[i].id == PLAY ? U(104) : on_main ? U(62) : spacing;
     };
@@ -2242,22 +1592,13 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
         const bool hero = on_main && it.id == PLAY;
         const int sp = row_sp(i);
         const int px = hero ? U(92) : on_main ? U(46) : item_px;
-        bool debug_row = it.id >= DEBUG && it.id <= DEBUG_GO;   // DEBUG and its rows in red: not part of the game
         const Style st = !it.enabled ? Style{DIM, DIM, EDGE, U(2), 0.9f, U(3)}
                          : sel       ? Style{GOLD_TOP, GOLD_BOTTOM, EDGE, U(2), 1, U(3)}
-                         : debug_row ? Style{0xFF8A7A, 0xD8402E, EDGE, U(2), 0.95f, U(3)}
                                      : Style{PALE_TOP, PALE_BOTTOM, EDGE, U(2), 0.95f, U(3)};
         int ty = y + sp / 2 - px * 75 / 100;   // the capitals centred in the row (TITLE: they start 0.42 down, 0.67 high)
         int tw = text(TITLE, px, it.label, ix, ty, 2, st);
         if (sel && on_main && it.enabled && !gliding_)   // a chevron before the chosen one, once the ribbon is there
             triangle(ix - tw - U(28), y + sp / 2, U(22), +1, 0xFFE08A, 0.95f);
-        if (!it.value.empty() && screen_ == Screen::Debug) {   // DEBUG's choices: between arrows, left of the name
-            int vx = ix - tw - U(40), vy = y + sp / 2;
-            triangle(vx, vy, U(18), +1, sel ? 0xFFE08A : 0xB0B8C8, 0.9f);
-            int vw = text(ITEM, U(30), it.value, vx - U(22), vy - U(19), 2, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(2)});
-            triangle(vx - U(44) - vw, vy, U(18), -1, sel ? 0xFFE08A : 0xB0B8C8, 0.9f);
-        } else if (!it.value.empty())   // e.g. COMING SOON
-            text(MONO, U(20), it.value, ix - tw - U(sel && on_main ? 40 : 28), y + sp / 2 - U(12), 2, {0x7FB0D8, 0x6090B8});
         hit_.push_back({band0, y, band1, y + sp});
         values_.push_back({-1, 0});
         y += sp;
@@ -2276,7 +1617,7 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
     vgrad(0, h - U(130), w, h, 0x000000, 0.0f, 0.85f);
     int fy = h - U(58);
     text(ITEM, U(19), L"ORIGINAL ARCADE GAME © 1998 SEGA", U(70), fy - U(14), 0, {0xA8B4C4, 0x8E9AAC});
-    text(ITEM, U(19), daytona ? L"DAYTONA USA 2 © SEGA" : L"SEGA RALLY 2 © SEGA", U(70), fy + U(14), 0, {0x8E9AAC, 0x7A889A});
+    text(ITEM, U(19), L"DAYTONA USA 2 © SEGA", U(70), fy + U(14), 0, {0x8E9AAC, 0x7A889A});
     if (credit_.w > 0) {   // on every side menu
         int lw = U(250), lh = lw * credit_.h / credit_.w, ly = h - U(34) - lh;
         sprite(credit_, (w - lw) / 2, ly, lw, lh);
@@ -2289,131 +1630,6 @@ void Frontend::draw_side_menu(const std::vector<Item>& list) {
     int kh = U(36), ky = fy + U(12) - kh / 2, x = w - U(70) + U(40);
     for (const Key& k : keys) x -= prompt_width(kh, k.pad, k.key, k.what);
     for (const Key& k : keys) prompt(x, ky, kh, k.pad, k.key, k.what);
-}
-
-// ---- Splash screens ----
-
-namespace {
-constexpr double SPLASH_GAP = 0.25;    // black before each one
-constexpr double SPLASH_IN = 0.7;      // fading in
-constexpr double SPLASH_HOLD = 1.8;    // on screen
-constexpr double SPLASH_OUT = 0.7;     // fading out
-constexpr double SPLASH_SKIP = 0.25;   // fading out when hurried
-constexpr double MENU_IN = 0.8;        // the main menu fading in after them
-}  // namespace
-
-void Frontend::skip_splash() {
-    if (video_on_) {   // faded out with its sound, unless it is going anyway
-        if (skip_from_ < 0 && video_end_ < 0) skip_level_ = video_level_, skip_from_ = now_seconds();
-        return;
-    }
-    if (skip_from_ >= 0) {   // already going: the next one goes too
-        skip_next_ = true;
-        return;
-    }
-    double t = now_seconds() - splash_from_;
-    if (t >= SPLASH_GAP + SPLASH_IN + SPLASH_HOLD) return;   // fading out anyway
-    skip_level_ = float(std::clamp((t - SPLASH_GAP) / SPLASH_IN, 0.0, 1.0));
-    skip_from_ = now_seconds();
-}
-
-bool Frontend::draw_splash(std::vector<uint32_t>& out) {
-    if (video_on_) return draw_splash_video(out);
-    double now = now_seconds();
-    float level = 0;   // brightness: 0 black .. 1 the picture
-    for (;;) {
-        double t = now - splash_from_;
-        bool ended;
-        if (skip_from_ >= 0) {
-            double k = (now - skip_from_) / SPLASH_SKIP;
-            level = skip_level_ * float(1 - std::min(k, 1.0));
-            ended = k >= 1;
-        } else {
-            double out_at = SPLASH_GAP + SPLASH_IN + SPLASH_HOLD;
-            level = float(std::clamp(std::min((t - SPLASH_GAP) / SPLASH_IN, 1 - (t - out_at) / SPLASH_OUT), 0.0, 1.0));
-            ended = t >= out_at + SPLASH_OUT;
-        }
-        if (!ended) break;
-        if (++splash_on_ >= int(splash_.size())) return false;
-        splash_from_ = now;
-        skip_from_ = -1;
-        if (skip_next_) {   // pressed twice: this one is gone before it shows
-            skip_next_ = false;
-            skip_from_ = now - SPLASH_SKIP;
-            skip_level_ = 0;
-        }
-    }
-    // The picture as big as fits the window, white around it, scaled once per size
-    const Picture& p = splash_[splash_on_];
-    if (splash_px_on_ != splash_on_ || splash_px_w_ != w_ || splash_px_h_ != h_) {
-        splash_px_.assign(size_t(w_) * h_, 0xFFFFFFFFu);
-        float sc = std::min(float(w_) / p.w, float(h_) / p.h);
-        int pw = std::max(1, int(p.w * sc + 0.5f)), ph = std::max(1, int(p.h * sc + 0.5f));
-        int x0 = (w_ - pw) / 2, y0 = (h_ - ph) / 2;
-        px_ = splash_px_.data();
-        picture(p, x0, y0, x0 + pw, y0 + ph);
-        splash_px_on_ = splash_on_, splash_px_w_ = w_, splash_px_h_ = h_;
-    }
-    out.resize(splash_px_.size());
-    uint32_t k = uint32_t(level * 256 + 0.5f);
-    if (k >= 256) out = splash_px_;
-    else
-        for (size_t i = 0; i < out.size(); i++) {   // towards black, opaque
-            uint32_t c = splash_px_[i];
-            out[i] = 0xFF000000u | ((((c & 0xFF00FFu) * k) >> 8) & 0xFF00FFu) | ((((c & 0x00FF00u) * k) >> 8) & 0x00FF00u);
-        }
-    px_ = out.data();
-    return true;
-}
-
-// The video: in from black as it starts, played to the end (Windows plays the
-// sound), its last picture faded out. Hurried: picture and sound fade out
-// together. As big as fits the window, its own background colour around it
-bool Frontend::draw_splash_video(std::vector<uint32_t>& out) {
-    double now = now_seconds(), t = now - splash_from_;
-    if (video_.failed() || (t > 5 && video_.position() <= 0)) return false;   // it will not play: to the menu
-    if (video_end_ < 0 && video_.ended()) video_end_ = now;
-    float level = float(std::clamp(t / SPLASH_IN, 0.0, 1.0));
-    if (skip_from_ >= 0) {
-        double k = std::min((now - skip_from_) / SPLASH_SKIP, 1.0);
-        if (k >= 1) return false;
-        level = skip_level_ * float(1 - k);
-        video_.set_volume(float(settings.volume) / 10.0f * float(1 - k));
-    } else if (video_end_ >= 0) {
-        double k = (now - video_end_) / SPLASH_OUT;
-        if (k >= 1) return false;
-        level = std::min(level, float(1 - k));
-    }
-    video_level_ = level;
-
-    out.assign(size_t(w_) * h_, 0xFF000000u);
-    px_ = out.data();
-    int vw = 0, vh = 0;
-    if (!video_.size(vw, vh)) return true;   // still loading: black
-    float sc = std::min(float(w_) / vw, float(h_) / vh);
-    int pw = std::max(1, int(vw * sc + 0.5f)), ph = std::max(1, int(vh * sc + 0.5f));
-    bool resized = pw != video_pw_ || ph != video_ph_;
-    if (video_.frame(pw, ph, video_px_, resized)) video_pw_ = pw, video_ph_ = ph;
-    if (video_px_.size() != size_t(video_pw_) * video_ph_ || video_pw_ <= 0 || video_pw_ > w_ || video_ph_ > h_) return true;
-    uint32_t k = uint32_t(level * 256 + 0.5f);
-    auto dim = [k](uint32_t c) {   // towards black, opaque
-        if (k >= 256) return c | 0xFF000000u;
-        return 0xFF000000u | ((((c & 0xFF00FFu) * k) >> 8) & 0xFF00FFu) | ((((c & 0x00FF00u) * k) >> 8) & 0x00FF00u);
-    };
-    uint32_t around = dim(video_px_[video_pw_ / 2]);   // the middle of its top edge: its background
-    int x0 = (w_ - video_pw_) / 2, y0 = (h_ - video_ph_) / 2;
-    for (int y = 0; y < h_; y++) {
-        uint32_t* row = &out[size_t(y) * w_];
-        if (y < y0 || y >= y0 + video_ph_) {
-            std::fill(row, row + w_, around);
-            continue;
-        }
-        const uint32_t* src = &video_px_[size_t(y - y0) * video_pw_];
-        std::fill(row, row + x0, around);
-        for (int x = 0; x < video_pw_; x++) row[x0 + x] = dim(src[x]);
-        std::fill(row + x0 + video_pw_, row + w_, around);
-    }
-    return true;
 }
 
 // ---- The settings page ----
@@ -2483,7 +1699,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
         }
         text(TITLE, U(44), TAB_NAMES[t], rail_x + U(26), y - U(6), 0,
              {open_tab ? 0xFFFFFFu : PAGE_DIM, open_tab ? 0xE2EAF4u : PAGE_DIM, 0, 0, 1, U(2)});
-        text(BODY, U(17), daytona && t == GAME_TAB ? L"Race, language, cabinet" : daytona && t == LIGHTING_TAB ? L"Lighting, ray tracing" : TAB_ABOUT[t], rail_x + U(28), y + U(46), 0,
+        text(BODY, U(17), TAB_ABOUT[t], rail_x + U(28), y + U(46), 0,
              {open_tab ? 0xD2DAE6u : PAGE_FAINT, open_tab ? 0xD2DAE6u : PAGE_FAINT});
         tab_rects_.push_back(r);
     }
@@ -2567,7 +1783,7 @@ void Frontend::draw_options_page(const std::vector<Item>& list, bool over_game) 
         int ty = y + (row_h - text_h) / 2, cy = y + row_h / 2;
         uint32_t lc = it.enabled ? PAGE_TEXT : PAGE_FAINT;
         int lw = text(ROW, label_px, it.label, rows_x0, ty, 0, {lc, lc, 0, 0, 1, U(2)});
-        if (it.id == OPT_RT || it.id == OPT_REFLECT || it.id == OPT_GI) {   // needs a graphics card with ray tracing
+        if (it.id == OPT_RT || it.id == OPT_GI) {   // needs a graphics card with ray tracing
             int tx = rows_x0 + lw + U(14), tw = measure(ROW, U(15), L"RT") + U(16);
             fill(tx, cy - U(11), tx + tw, cy + U(11), TAG, 1);
             text(ROW, U(15), L"RT", tx + tw / 2, cy - U(10), 1, {TAG_TEXT, TAG_TEXT});
@@ -2670,12 +1886,6 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
         }
         dirty_ = true;
     }
-    take_news();
-    if (!news_.empty() && !news_open_ && screen_ == Screen::Main && !starting && menu_in_from_ < 0) {
-        news_open_ = dirty_ = true;   // once the main menu is up (after the splash and its fade)
-        news_button_ = 0;
-        news_hot_ = -1;
-    }
     if (!dirty_ && w == w_ && h == h_ && out.size() == size_t(w) * h) return false;
     gliding_ = false;
     if (w != w_ || h != h_) {
@@ -2685,17 +1895,9 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
         bg_.clear();
         bg_blur_.clear();
     }
-    if (screen_ == Screen::Splash) {
-        if (draw_splash(out)) {
-            dirty_ = true;   // it fades: drawn again every refresh
-            return true;
-        }
-        open(Screen::Main);   // the last one ended: the menu comes in from black
-        menu_in_from_ = now_seconds();
-    }
     auto U = [&](float v) { return int(v * u_ + 0.5f); };
     bool over_game = this->over_game();
-    bool page = screen_ == Screen::Options || screen_ == Screen::Records;
+    bool page = screen_ == Screen::Options;
     if (over_game) out.assign(size_t(w) * h, 0);
     else {
         if (bg_.empty()) backdrop_background();
@@ -2705,195 +1907,48 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
     hit_.clear();
     values_.clear();
     int cx = w / 2;
-    // After the splash: the whole picture towards black, less every refresh
-    auto fade_in = [&] {
-        if (menu_in_from_ < 0) return;
-        double k = (now_seconds() - menu_in_from_) / MENU_IN;
-        if (k >= 1 || over_game) {
-            menu_in_from_ = -1;
-            return;
-        }
-        fill(0, 0, w, h, 0x000000, float(1 - k * k * (3 - 2 * k)));
-        dirty_ = true;
-    };
-    if (starting) {   // PLAY pressed: the logo and a notice only, nothing to choose
-        text(MONO, U(34), L"STARTING...  PLEASE WAIT", w - U(110), logo_bottom() + U(60), 2,
-             {GOLD_TOP, GOLD_BOTTOM, EDGE, U(2)});
-        dirty_ = false;
-        fade_in();
-        return true;
-    }
     auto list = items();
     if (screen_ == Screen::Options) {   // the settings page, over the backdrop or the paused game
         draw_options_page(list, over_game);
         dirty_ = gliding_;
-        fade_in();
         return true;
     }
-    bool on_records = screen_ == Screen::Records;
-    bool options = screen_ == Screen::Options || on_records;   // records use the settings' card and tab row
     const bool pause_side = screen_ == Screen::Pause && pause_blur;   // the pause as the main menu, over the blurred game
-    if ((!over_game || pause_side) && !options) {   // Main, Play, Debug on the backdrop; the pause over the game
+    if (!over_game || pause_side) {   // the main menu on the backdrop; the pause over the blurred game
         if (pause_side) shade_backdrop();   // the main menu's shade and logo, over the blurred game
         draw_side_menu(list);
-        if (news_open_ && screen_ == Screen::Main) draw_news();
         dirty_ = slide_from_ >= 0 || gliding_;   // moving: drawn again every refresh
-        fade_in();
         return true;
     }
+    // The pause over a game that cannot be blurred (pause_blur off): a card
+    // over the darkened frozen game, its entries centred
     const Style gold{GOLD_TOP, GOLD_BOTTOM, EDGE, U(3)};
     const Style pale{PALE_TOP, PALE_BOTTOM, 0x080806, U(2), 0.95f};
     const Style dim{DIM, DIM, 0x080806, U(2), 0.9f};
-
-    int y_items, spacing, item_px, hint_y, foot_y;
-    int hint_room = 0;   // room for a second hint line below hint_y (else it grows upwards)
-    if (!over_game) {   // the options (or the records): a card over the blurred backdrop
-        int top = U(70), bottom = h - U(70), half = U(580);
-        fill(cx - half, top, cx + half, bottom, panel(), 0.74f);
-        saber(cx, top, half);
-        saber(cx, bottom, half);
-        text(TITLE, U(96), on_records ? L"RECORDS" : L"OPTIONS", cx, top + U(34), 1,
-             {GOLD_TOP, GOLD_BOTTOM, EDGE, U(5), 1, U(5)});
-        y_items = top + U(196);
-        spacing = U(70);
-        item_px = U(46);
-        hint_y = bottom - U(116);
-        foot_y = bottom - U(62);
-    } else {
-        fill(0, 0, w, h, 0x000000, 0.62f);   // the frozen game shows through, darkened
-        int n = options ? VISIBLE_OPTIONS + 2 : int(list.size());   // same panel for every settings tab
-        spacing = options ? U(56) : U(80);
-        item_px = options ? U(44) : U(58);
-        hint_room = U(34);   // BACK sits right above the hint: two lines grow down, not into it
-        int panel_h = U(170) + n * spacing + U(130) + hint_room;   // title, items, hint and key help
-        int top = (h - panel_h) / 2;
-        int half = options ? U(560) : U(460);
-        fill(cx - half, top, cx + half, top + panel_h, panel(), 0.92f);
-        saber(cx, top, half);
-        saber(cx, top + panel_h, half);
-        text(TITLE, U(110), options ? L"SETTINGS" : L"PAUSED", cx, top + U(22), 1,
-             {GOLD_TOP, GOLD_BOTTOM, EDGE, U(5), 1, U(5)});
-        y_items = top + U(170);
-        hint_y = top + panel_h - U(96) - hint_room;
-        foot_y = top + panel_h - U(46);
-    }
-    // Settings tabs show at most VISIBLE_OPTIONS rows; longer ones scroll (the
-    // tab row and BACK stay put), keeping the selected row in view
-    int n_opts = options ? int(list.size()) - 2 : 0, shown_opts = n_opts;
-    more_up_ = more_down_ = RECT{};
-    if (options) {
-        shown_opts = std::min(n_opts, VISIBLE_OPTIONS);
-        scroll_ = std::clamp(scroll_, 0, std::max(0, n_opts - shown_opts));
-        int k = selected_ - 1;   // selected option (0-based), if it is one
-        if (k >= 0 && k < n_opts) {
-            if (k < scroll_) scroll_ = k;
-            if (k >= scroll_ + shown_opts) scroll_ = k - shown_opts + 1;
-        }
-    }
-    if (on_records) {   // the list of records fills the rows of the options
-        shown_opts = VISIBLE_OPTIONS;
-        draw_records(cx - U(420), cx + U(400), y_items + spacing + U(24), VISIBLE_OPTIONS * spacing / VISIBLE_RECORDS);
-    }
-    auto slot_of = [&](int i) {   // screen row of list entry i, -1 when scrolled out of view
-        if (!options || i == 0) return i;
-        if (i == int(list.size()) - 1) return shown_opts + 1;   // BACK
-        int k = i - 1 - scroll_;
-        return k >= 0 && k < shown_opts ? k + 1 : -1;
-    };
-
-    for (int i = 0; i < int(list.size()); i++) {
+    fill(0, 0, w, h, 0x000000, 0.62f);   // the frozen game shows through, darkened
+    const int n = int(list.size()), spacing = U(80), item_px = U(58), hint_room = U(34);
+    const int panel_h = U(170) + n * spacing + U(130) + hint_room;   // title, items, hint and key help
+    const int top = (h - panel_h) / 2, half = U(460);
+    fill(cx - half, top, cx + half, top + panel_h, panel(), 0.92f);
+    saber(cx, top, half);
+    saber(cx, top + panel_h, half);
+    text(TITLE, U(110), L"PAUSED", cx, top + U(22), 1, {GOLD_TOP, GOLD_BOTTOM, EDGE, U(5), 1, U(5)});
+    const int y_items = top + U(170), hint_y = top + panel_h - U(96) - hint_room, foot_y = top + panel_h - U(46);
+    for (int i = 0; i < n; i++) {
         const Item& it = list[i];
         bool sel = i == selected_;
-        int slot = slot_of(i);
-        int y = y_items + slot * spacing + (options && slot > 0 ? U(24) : 0);   // room under the tabs
-        int row_h = spacing;
-        int half_w = options ? U(470) : U(320);
-        if (slot < 0) {   // scrolled out of view: no hit area
-            hit_.push_back(RECT{});
-            values_.push_back({-1, 0});
-            continue;
-        }
-        hit_.push_back({cx - half_w, y - (row_h - item_px) / 2 - U(6), cx + half_w, y + item_px + (row_h - item_px) / 2});
+        int y = y_items + i * spacing, half_w = U(320);
+        hit_.push_back({cx - half_w, y - (spacing - item_px) / 2 - U(6), cx + half_w, y + item_px + (spacing - item_px) / 2});
         values_.push_back({-1, 0});
-        if (options && slot == 1 && scroll_ > 0) {   // more rows above / below: arrows at the right edge
-            triangle(cx + half_w + U(16), y - U(4), U(20), -2, GOLD_BOTTOM, 1);
-            more_up_ = {cx + half_w - U(10), y - U(30), cx + half_w + U(44), y + U(16)};
-        }
-        if (options && slot == shown_opts && scroll_ + shown_opts < n_opts) {
-            triangle(cx + half_w + U(16), y + item_px + U(8), U(20), 2, GOLD_BOTTOM, 1);
-            more_down_ = {cx + half_w - U(10), y + item_px - U(8), cx + half_w + U(44), y + item_px + U(34)};
-        }
         if (sel) band(cx, y - U(8), y + item_px + U(14), half_w, accent(), it.enabled ? 0.22f : 0.10f);
-        // DEBUG and its lists in red: not part of the game
-        const Style red{0xFF8A7A, 0xD8402E, EDGE, U(2), 0.95f};
-        bool debug_row = false;
-        const Style& st = !it.enabled ? dim : sel ? gold : debug_row ? red : pale;
-        if (it.id == TABS) {   // tab names side by side, the open one underlined
-            int gap = U(44), total = 0, tab_px = item_px * 17 / 20;
-            for (int t = 0; t < tab_count(); t++) total += measure(TITLE, tab_px, tab_name(t)) + gap;
-            if (total - gap > 2 * half_w - U(80)) {   // more tabs than fit: smaller names
-                tab_px = tab_px * (2 * half_w - U(80)) / (total - gap);
-                gap = gap * (2 * half_w - U(80)) / (total - gap);
-                total = 0;
-                for (int t = 0; t < tab_count(); t++) total += measure(TITLE, tab_px, tab_name(t)) + gap;
-            }
-            int x = cx - (total - gap) / 2;
-            tab_rects_.clear();
-            for (int t = 0; t < tab_count(); t++) {
-                bool open_tab = t == tab_;
-                const Style& ts = open_tab ? gold : Style{0x8A98AC, 0x6E7C90, 0x020308, U(2), 0.95f};
-                int ty0 = y + (item_px - tab_px) / 2;
-                int tw = text(TITLE, tab_px, tab_name(t), x, ty0, 0, ts);
-                if (open_tab) fill(x, ty0 + tab_px + U(6), x + tw, ty0 + tab_px + U(6) + std::max(2, U(4)), GOLD_BOTTOM, 1);
-                tab_rects_.push_back({x - gap / 2, y, x + tw + gap / 2, y + item_px});
-                x += tw + gap;
-            }
-            if (sel) {
-                int ty = y + item_px * 6 / 10;
-                triangle(tab_rects_.front().left - U(10), ty, U(18), -1, GOLD_BOTTOM, 1);
-                triangle(tab_rects_.back().right + U(10), ty, U(18), +1, GOLD_BOTTOM, 1);
-            }
-            continue;
-        }
-        if (!options || it.id == BACK) {
-            int tw = text(TITLE, item_px, it.label, cx, y, 1, st);
+        int tw = text(TITLE, item_px, it.label, cx, y, 1, !it.enabled ? dim : sel ? gold : pale);
+        if (sel && it.enabled) {
             int ty = y + item_px * 6 / 10;
-            if (sel && it.enabled) {
-                triangle(cx - tw / 2 - U(34), ty, U(20), +1, GOLD_BOTTOM, 1);
-                triangle(cx + tw / 2 + U(34), ty, U(20), -1, GOLD_BOTTOM, 1);
-            }
-            if (!it.value.empty())   // e.g. COMING SOON
-                text(MONO, U(20), it.value, cx + tw / 2 + U(it.enabled ? 62.0f : 18.0f), y + item_px / 2 - U(6), 0,
-                     {0x7FB0D8, 0x6090B8});   // past the arrow of a selected entry
-            continue;
-        }
-        int left = cx - U(410), right = cx + U(410);   // symmetric about the centre
-        text(TITLE, item_px, it.label, left, y, 0, st);
-        int ty = y + item_px * 6 / 10;
-        int vx0;
-        if (it.id == OPT_VOLUME || it.id == OPT_MUSIC) {   // ten segments
-            int seg_w = U(20), gap = U(6), seg_h = U(26);
-            vx0 = right - 10 * seg_w - 9 * gap;
-            for (int s = 0; s < 10; s++) {
-                int x0 = vx0 + s * (seg_w + gap);
-                bool lit = s < (it.id == OPT_MUSIC ? settings.music : settings.volume);
-                uint32_t c = lit ? mix(0xBFE8FF, accent(), float(s) / 9) : 0x2A3240;
-                fill(x0 - 1, ty - seg_h / 2 - 1, x0 + seg_w + 1, ty + seg_h / 2 + 1, 0x000000, 0.8f);
-                fill(x0, ty - seg_h / 2, x0 + seg_w, ty + seg_h / 2, c, sel || !lit ? 1.0f : 0.8f);
-            }
-        } else {
-            const Style& vs = sel ? gold : Style{0xFFE87A, 0xE8BC2A, 0x020308, U(2), 0.95f};
-            vx0 = right - text(ITEM, item_px, it.value, right, y, 2, vs);
-        }
-        values_.back() = {vx0 - U(48), (vx0 + right) / 2};
-        if (sel) {
-            triangle(vx0 - U(24), ty, U(18), -1, GOLD_BOTTOM, 1);
-            triangle(right + U(24), ty, U(18), +1, GOLD_BOTTOM, 1);
+            triangle(cx - tw / 2 - U(34), ty, U(20), +1, GOLD_BOTTOM, 1);
+            triangle(cx + tw / 2 + U(34), ty, U(20), -1, GOLD_BOTTOM, 1);
         }
     }
-
-    if (selected_ < int(list.size()))
-    {   // wrapped to the card (two lines at most, the last one where a single line goes)
+    if (selected_ < n) {   // wrapped to the card (two lines at most, the last one where a single line goes)
         auto lines = wrap(MONO, U(24), list[selected_].hint, U(980));
         if (lines.size() > 2) lines.resize(2);
         int ly = lines.size() > 1 ? hint_y + hint_room - (int(lines.size()) - 1) * U(30)
@@ -2905,21 +1960,13 @@ bool Frontend::draw(int w, int h, std::vector<uint32_t>& out) {
     }
     if (pad_prompts) {   // the gamepad's buttons, centred
         struct Key { const wchar_t *pad, *what; };
-        std::vector<Key> keys;
-        if (on_records) keys = {{L"LS", L"SCROLL"}, {L"LB", L""}, {L"RB", L"TAB"}, {L"B", L"BACK"}};
-        else if (options) keys = {{L"LS", L"SELECT / CHANGE"}, {L"LB", L""}, {L"RB", L"TAB"}, {L"B", L"BACK"}};
-        else keys = {{L"LS", L"SELECT"}, {L"A", L"CONFIRM"}, {L"B", L"BACK"}};
+        const Key keys[] = {{L"LS", L"SELECT"}, {L"A", L"CONFIRM"}, {L"B", L"BACK"}};
         int kh = U(34), ky = foot_y + U(12) - kh / 2, x = cx + U(40) / 2;
         for (const Key& k : keys) x -= prompt_width(kh, k.pad, nullptr, k.what) / 2;
         for (const Key& k : keys) prompt(x, ky, kh, k.pad, nullptr, k.what);
     } else {
-        const wchar_t* foot = on_records   ? L"ARROWS  SCROLL / TAB      WHEEL  SCROLL      ESC  BACK"
-                              : options ? L"ARROWS  SELECT / CHANGE      Q / E  TAB      ESC  BACK"
-                                      : L"ARROWS  SELECT      ENTER / CLICK  CONFIRM      ESC  BACK";
-        text(MONO, U(21), foot, cx, foot_y, 1, {FOOT, FOOT});
+        text(MONO, U(21), L"ARROWS  SELECT      ENTER / CLICK  CONFIRM      ESC  BACK", cx, foot_y, 1, {FOOT, FOOT});
     }
-    if (news_open_ && screen_ == Screen::Main) draw_news();
     dirty_ = false;
-    fade_in();
     return true;
 }

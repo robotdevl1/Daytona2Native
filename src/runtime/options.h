@@ -1,4 +1,4 @@
-// Command-line options of SegaRally2.exe. One table in options.cpp drives the
+// Command-line options of Daytona2PE. One table in options.cpp drives the
 // parser and --help; the menu (frontend.h) reads and writes the same struct
 // while the game runs.
 #pragma once
@@ -23,8 +23,6 @@ struct Options {
     bool show_boot = false;          // --boot: the power-on screens before the SEGA logo
     std::string link;                // --link host[:N] | ADDRESS: linked cabinets (net_board.h); empty: a single cabinet
     int link_port = 7700;            // --link-port
-    int difficulty = -1;             // --difficulty: the game's number (0 normal, 1 hard, 2 very hard,
-                                     // 3 very easy, 4 easy) held in the operator settings; -1: as the EEPROM says
     // Picture
     float supersample = 1.0f;        // --scale: internal 3D resolution factor
     int msaa = 4;                    // --msaa: samples per pixel (1 = off)
@@ -36,8 +34,6 @@ struct Options {
     bool hud_centre = false;         // --hud-centre: keep the HUD in the 4:3 area (otherwise its corners go out, up to a 16:9 view's edges)
     bool trigger_rumble = true;      // --no-trigger-rumble: Xbox pads through XInput, no motors in the triggers
     bool letterbox = false;          // --letterbox: keep the black cutscene bars
-    bool classic_hud = false;        // --classic-hud: the ROM's own HUD and screens (pixel letters, no redrawn dials, signs...)
-    bool classic_liveries = false;   // --classic-liveries: the cars with the ROM's own paint (no texture pack in textures/)
     bool interp = true;              // --no-interp: show game frames as they are
     bool dump_textures = false;      // --dump-textures: write new textures to out/textures
     float light_gain = 1.0f;         // --light-gain: light multiplier on the sun and the ambient
@@ -47,14 +43,12 @@ struct Options {
     float saturation = 1.0f;         // --saturation: colour saturation (1 = original, the arcade's bright colours)
     float gamma = 1;                 // --gamma: 1 = original, higher = brighter
     bool hdr = true;                 // --no-hdr: the original's clipped lighting
-    bool reflections = true;         // --no-reflections: no ray traced reflections on the cars
     int gi = 1;                      // --gi off|low|high: global illumination (the sun's light bounced off the world, ray traced)
-    bool dust = true;                // --classic-dust: the game's own flat fans of dust, no particles
     bool sharpen = true;             // --no-sharpen: no sharpening of the 3D image
     bool soft = true;                // --no-soft: hard edges where translucent effects meet geometry
     bool shadows = true;             // --no-shadows: no sun shadows
     int ray_tracing = 2;             // --rt off|shadows|ao (--no-rt): traced sun shadows (1) and ambient occlusion (2)
-    bool sun = true;                 // --no-sun: the game's own sunlight (SUN off)
+    bool sun = false;                // --sun: a stronger, warmer sunlight (not in the menu)
     // Sound
     float volume = 5.0f;             // --volume: output gain
     float music = 5.0f;              // --music: the music board's gain

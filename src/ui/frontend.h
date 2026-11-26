@@ -15,17 +15,11 @@
 #include "ttf_text.h"
 #endif
 
-#include <atomic>
 #include <cstdint>
 #include <map>
-#include <memory>
-#include <mutex>
 #include <string>
 #include <vector>
 
-#include "../runtime/stats.h"
-#include "news.h"
-#include "splash_video.h"
 
 struct FrontendSettings {
     bool fullscreen = false;
@@ -39,31 +33,19 @@ struct FrontendSettings {
     bool haze = true;  // distance haze
     int bloom = 2;     // glow around bright things: 0 off, 1 low, 2 medium, 3 high
     bool ao = true;    // ambient occlusion
-    bool sun = true;   // a stronger, warmer sunlight in clear outdoor scenes
     bool shadows = true;   // sun shadows
     int ray_tracing = 2;   // traced through the world (GPUs with ray tracing): 0 off, 1 sun shadows, 2 also ambient occlusion
     bool soft = true;      // soft particles
     bool hdr = true;       // HDR lighting
-    bool reflections = true;   // the world mirrored on the cars (ray tracing)
     int gi = 1;                // global illumination, the sun's light bounced off the world (ray tracing): 0 off, 1 low, 2 high
-    bool dust = true;      // Sega Rally 2: dust and stones as particles (false: the game's own flat fans)
     bool sharpen = true;   // contrast adaptive sharpening
-    bool hd_hud = true;    // redrawn HUD and game screens (false: the ROM's own graphics)
-    bool hd_liveries = true;   // the cars' redone paint, textures/*.png (false: the ROM's own textures)
-    // The arcade's difficulty, in the game's own numbering (bits 19-21 of the
-    // operator settings word, RAM 0x4A9D18): 0 NORMAL, 1 HARD, 2 VERY HARD,
-    // 3 VERY EASY, 4 EASY. It sets the time at the start and at each checkpoint
-    int difficulty = 0;
     bool smooth = true;     // the 3D drawn between game frames at the monitor's refresh rate
     int saturation = 100;   // colour saturation in % (100 = original, the default)
     int gamma = 100;        // gamma x 100 (100 = original, higher = brighter)
     int vibration = 2;      // gamepad vibration: 0 off, 1 low, 2 medium, 3 high
     int trigger_rumble = 100;   // the triggers' own motors (Xbox One / Series pads), % of VIBRATION's strength, steps of 10
-    bool splash = true;     // the logo video at launch (splash_screens = 0: straight to the menu)
     bool menu_music = true; // a tune of the music board in the menus (Daytona: menu_track, app.cpp)
     int menu_track = 17;    // Daytona: which, the music board's stream 17 or 12 (app.cpp, kMenuTracks)
-    bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
-    int news_seen = 0;             // the newest news.txt entry the player closed with LATER
     bool dome = false;             // Daytona PE: BEGINNER is raced on Battle on the Edge's dome (runtime dome.h)
     // ASPECT RATIO: the widest the picture gets (ASPECT_RATIOS in
     // settings_bridge.h): 0 4:3 (the arcade's), 1 16:9, 2 21:9, 3 32:9.
@@ -108,9 +90,9 @@ struct Dayto2Arcade {
 
 class Frontend {
 public:
-    enum class Screen { None, Splash, Main, Options, Pause, Records, Debug, Play };
+    enum class Screen { None, Main, Options, Pause };
     enum class Action { None, StartArcade, Resume, Quit, ToggleFullscreen, SettingsChanged,
-                        QuitToMenu, StartDebug, ArcadeChanged };
+                        QuitToMenu, ArcadeChanged };
 
     bool init(const std::string& font_dir);
     void shutdown();
@@ -118,11 +100,6 @@ public:
     void open(Screen s);
     Screen screen() const { return screen_; }
     bool active() const { return screen_ != Screen::None; }
-    // At launch: the logo video with its sound (third_party/menu/ or res/menu/
-    // splash_snicolast.mp4; if Windows cannot play it, splash_snicolast.png),
-    // skipped with Enter / Esc / a click / START, then the main menu fades in
-    void open_splash();
-    bool splash() const { return screen_ == Screen::Splash; }
     // The menu is over the frozen game (pause and its settings)
     bool over_game() const { return screen_ == Screen::Pause || (screen_ == Screen::Options && options_from_pause_); }
     bool pause_settings() const { return screen_ == Screen::Options && options_from_pause_; }
@@ -140,12 +117,8 @@ public:
     void request(Action a) { actions_.push_back(a); }   // as if chosen in the menu (SR2_AUTOQUIT)
 
     FrontendSettings settings;
-    // Daytona USA 2 (set before init()): its own title, art folder
-    // (third_party/menu/dayto2pe/, res/menu/dayto2pe/), no splash, news,
-    // records or DEBUG, PLAY straight into the game, and its operator
-    // settings in the GAME tab (ArcadeChanged when one changes)
-    bool daytona = false;
-    // The game's operator settings (its EEPROM): the GAME tab shows and changes them
+    // The game's operator settings (its EEPROM): the GAME tab shows and changes
+    // them (ArcadeChanged when one changes)
     Dayto2Arcade arcade;
     bool dome_available = false;   // Power Edition with Battle on the Edge's ROM: BEGINNER COURSE is offered
     int aa_at_launch = 0;   // anti-aliasing the renderer was started with
@@ -161,23 +134,6 @@ public:
     std::wstring gamepads;  // the pads connected, for the CONTROLS tab ("" = none)
     bool pad_prompts = false;   // a gamepad drives the menu: its buttons in the key help and hints, not the keyboard's
 
-    // At launch: news.txt from GitHub in the background (when the settings
-    // allow it). An entry newer than the news.txt here and than the last one
-    // closed with LATER opens a window over the main menu listing every entry
-    // this version lacks (see news.h)
-    void check_for_news();
-
-    bool starting = false;    // PLAY pressed: the game still gets to its mission select (a notice instead of the hint)
-
-    // DEBUG (testing): a practice race of any course with any car. StartDebug
-    // reads debug_choice = course | car << 4 | transmission << 8 (runtime.cpp, debug_jump_frame)
-    int debug_choice = -1;
-    // DEBUG: the race's time left held where it is (no TIME IS UP); app.cpp hands it
-    // to the game thread every frame (runtime.cpp, debug_time_frame)
-    bool debug_time_frozen = getenv("SR2_FREEZE_TIME") != nullptr;
-
-    // RECORDS screen (runtime/stats.h): the window keeps this copy up to date while it is open
-    StatsView records;
 
     // Redraws into `out` when something changed (or the size did); true if it did
     bool draw(int w, int h, std::vector<uint32_t>& out);
@@ -194,11 +150,9 @@ public:
 private:
     enum Id {
         PLAY, OPTIONS, QUIT, BACK, RESUME, SETTINGS, QUIT_TO_MENU, TABS,
-        RECORDS, ARCADE, GHOST,   // ARCADE, GHOST: PLAY's page
-        DEBUG, DEBUG_COURSE, DEBUG_CAR, DEBUG_GEARS, DEBUG_TIME, DEBUG_GO,
-        OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SUN, OPT_SHADOWS, OPT_SOFT, OPT_HDR, OPT_SHARPEN, OPT_HUD, OPT_LIVERIES,
-        OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_REFLECT, OPT_GI, OPT_DUST, OPT_UPDATES, OPT_ASPECT, OPT_MENU_COLOUR,
-        OPT_DIFFICULTY, OPT_CONNECTED, OPT_TRIGGERS,
+        OPT_QUALITY, OPT_DISPLAY, OPT_VOLUME, OPT_MUSIC, OPT_SPEAKERS, OPT_REAR, OPT_SAMPLES, OPT_AA, OPT_HAZE, OPT_BLOOM, OPT_AO, OPT_SHADOWS, OPT_HDR, OPT_SHARPEN,
+        OPT_SAT, OPT_GAMMA, OPT_MOTION, OPT_VIBRATION, OPT_RT, OPT_MENU_MUSIC, OPT_GI, OPT_ASPECT, OPT_MENU_COLOUR,
+        OPT_CONNECTED, OPT_TRIGGERS,
         // Daytona USA 2's operator settings
         OPT_D2_DIFFICULTY, OPT_D2_MODE, OPT_D2_LAPS_BEGINNER, OPT_D2_LAPS_ADVANCED, OPT_D2_LAPS_EXPERT,
         OPT_D2_DOME, OPT_D2_COUNTRY, OPT_D2_VOCAL, OPT_D2_ADVERTISE, OPT_D2_FREE_PLAY, OPT_D2_MOTOR,
@@ -217,7 +171,6 @@ private:
     void end_address_edit(bool keep);
     bool address_key(int vk);
     std::wstring address_shown() const;
-    bool shown_for_game(Id id) const;   // the option belongs to the game on (Sega Rally 2's or Daytona's)
     struct Item {
         Id id;
         std::wstring label, value, hint;
@@ -257,7 +210,7 @@ private:
     void band(int cx, int y0, int y1, int half_w, uint32_t rgb, float alpha);
     void triangle(int x, int y, int size, int dir, uint32_t rgb, float alpha);
     void blend(int x, int y, uint32_t rgb, float a);
-    void saber(int cx, int y, int half_w);   // a glowing lightsaber-blue line
+    void saber(int cx, int y, int half_w);   // a glowing line in the accent colour
     void hgrad(int x0, int y0, int x1, int y1, uint32_t rgb, float a0, float a1);
     // A slanted red stripe, as on the cars: left edge leaning right by `slant`
     // at the top (the right edge too), alpha a0 to a1 across, and a thin one
@@ -284,7 +237,7 @@ private:
         uint32_t accent, light, text, panel;
     };
     static const Accent ACCENTS[3];   // FrontendSettings::menu_colour
-    const Accent& accents() const { return ACCENTS[daytona ? std::clamp(settings.menu_colour, 0, 2) : 2]; }
+    const Accent& accents() const { return ACCENTS[std::clamp(settings.menu_colour, 0, 2)]; }
     uint32_t accent() const { return accents().accent; }
     uint32_t accent_light() const { return accents().light; }
     uint32_t accent_text() const { return accents().text; }
@@ -301,7 +254,7 @@ private:
     void prompt(int& x, int y, int h, const wchar_t* pad_button, const wchar_t* key, const wchar_t* what);
     int prompt_width(int h, const wchar_t* pad_button, const wchar_t* key, const wchar_t* what);
     void backdrop_background();
-    // Main, Play, Boss, Survival and Debug on the backdrop: a column at the right under the logo
+    // The main menu and the pause on the backdrop: a column at the right under the logo
     void draw_side_menu(const std::vector<Item>& list);
     // PLAY's page and back: the entries go out to the right one after the
     // other, then the new page's come in (as Windjammers' menus). Drawn every
@@ -327,52 +280,10 @@ private:
     Glide glide_menu_, glide_tab_, glide_row_;
     bool gliding_ = false;            // one of them is moving (this picture)
     void glide(Glide& g, long key, int y, int h, int& gy, int& gh);
-    void placeholder_backdrop();      // no background picture: a drawn one (Sega Rally 2)
+    void placeholder_backdrop();      // no background picture (the photo not downloaded): a drawn one
     bool logo_rect(int& x, int& y, int& w, int& h) const;   // the main menu's logo (false: no picture)
     int logo_bottom() const;          // where the entries can start below it
     void shade_backdrop();            // darker at the right and the bottom, the logo: on px_
-    // UPDATE AVAILABLE: the window over the main menu with the entries of
-    // news.txt this version lacks. UPDATE NOW starts update.bat (it waits for the game to close,
-    // updates, rebuilds and starts it again) and closes the game; LATER (Esc)
-    // keeps it closed until a newer entry
-    struct NewsDownload {                  // shared with the thread that downloads it (left to finish on its own)
-        std::mutex mutex;
-        std::string text;                  // news.txt from GitHub
-        std::atomic<int> state{0};         // 0 downloading, 1 there, 2 failed, 3 taken (take_news)
-    };
-    std::shared_ptr<NewsDownload> news_download_;
-    std::vector<NewsEntry> news_;          // the entries shown
-    int news_latest_ = 0;                  // the newest one on GitHub
-    bool news_open_ = false;
-    int news_button_ = 0;                  // 0 UPDATE NOW, 1 LATER
-    int news_hot_ = -1;                    // the button under the pointer
-    RECT news_buttons_[2]{};
-    void take_news();                      // the download, once it is there
-    void draw_news();
-    bool news_key(int vk);
-    void news_choose(int button);
-    void start_update();
-
-    // The splash screens: their pictures, which one is on and since when
-    std::vector<Picture> splash_;
-    int splash_on_ = 0;
-    double splash_from_ = 0;
-    double skip_from_ = -1;     // hurried out at this time (-1: not)
-    float skip_level_ = 1;      // from this brightness
-    bool skip_next_ = false;    // pressed again while hurrying: the next one goes too
-    std::vector<uint32_t> splash_px_;
-    int splash_px_on_ = -1, splash_px_w_ = 0, splash_px_h_ = 0;
-    void skip_splash();
-    bool draw_splash(std::vector<uint32_t>& out);   // false: the last one ended
-    // The splash video, when there is one Windows can open: it replaces the pictures
-    SplashVideo video_;
-    bool video_on_ = false;
-    std::vector<uint32_t> video_px_;
-    int video_pw_ = 0, video_ph_ = 0;
-    double video_end_ = -1;
-    float video_level_ = 0;
-    bool draw_splash_video(std::vector<uint32_t>& out);
-    double menu_in_from_ = -1;   // after the splash: the main menu fading in from black since then
 
     Screen screen_ = Screen::None;
     bool options_from_pause_ = false;
@@ -397,26 +308,9 @@ private:
     static const wchar_t* group_of(Id id);   // the heading the option starts, if any
     static const OptionTab OPTION_TABS[];   // frontend.cpp: where each option goes
     void set_tab(int t);
-    int tab_ = 0;   // open tab of the settings, or of the records
-    // DEBUG: the race chosen (indexes into DEBUG_COURSES / DEBUG_CARS in frontend.cpp), kept while the game runs
-    int debug_course_ = 0, debug_car_ = 0, debug_gears_ = 0;
-    // The tab row of the screen on: settings tabs, or ACHIEVEMENTS / STATS
-    static constexpr int RECORD_TAB_COUNT = 2;
-    static const wchar_t* const RECORD_TAB_NAMES[RECORD_TAB_COUNT];
-    int tab_count() const { return screen_ == Screen::Records ? RECORD_TAB_COUNT : TAB_COUNT; }
-    const wchar_t* tab_name(int t) const { return screen_ == Screen::Records ? RECORD_TAB_NAMES[t] : TAB_NAMES[t]; }
-    // Records: the rows of the open tab and the first one shown
-    struct RecordRow {
-        std::wstring label, detail, value;
-        bool lit = true;   // an achievement: unlocked
-    };
-    std::vector<RecordRow> record_rows() const;
-    static constexpr int VISIBLE_RECORDS = 7;
-    int record_scroll_ = 0;
-    void scroll_records(int by);
-    void draw_records(int x0, int x1, int y0, int row_h);
-    // The records show this many rows of the old settings card
-    static constexpr int VISIBLE_OPTIONS = 6;
+    int tab_ = 0;   // open tab of the settings
+    int tab_count() const { return TAB_COUNT; }
+    const wchar_t* tab_name(int t) const { return TAB_NAMES[t]; }
     int scroll_ = 0;           // first option shown (the settings page scrolls only when its rows do not fit)
     bool options_scroll_ = false;   // the settings page's rows did not fit in the last draw
     // The settings page (Options, also from the pause menu): the sections in a

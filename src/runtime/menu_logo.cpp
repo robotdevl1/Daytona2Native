@@ -71,7 +71,6 @@ void sample(const Texture& t, float u, float v, float out[4]) {
 
 int make_menu_logo(const R3DFrameState& state, const std::string& path) {
     R3DSceneBuilder builder;
-    builder.set_sr2_tweaks(false);
     builder.set_sun_clamp(false);
     builder.set_vrom(g_vrom.data(), g_vrom.size());
     R3DScene scene;

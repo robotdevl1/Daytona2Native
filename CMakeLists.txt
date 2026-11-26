@@ -137,6 +137,10 @@ endforeach()
 if(WIN32 AND NOT MSVC)
     set(HAVE_DINPUT_H 1 CACHE INTERNAL "Have include dinput.h")
 endif()
+# A glibc 2.44 snapshot (Arch, 2026-11) has posix_spawn_file_actions_addchdir
+# in libc but not in spawn.h: SDL's check finds the symbol, its call is then
+# undeclared and GCC 14+ stops. SDL takes the _np variant (glibc 2.29+) instead
+set(HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR 0 CACHE INTERNAL "Have symbol posix_spawn_file_actions_addchdir")
 sr2_dep(SDL3)
 FetchContent_Declare(SDL3
     URL ${SDL3_URL}
@@ -224,9 +228,6 @@ add_executable(Daytona2 WIN32
     src/runtime/gamepad.cpp
     src/runtime/wheel.cpp
     src/runtime/scsi53c810.cpp
-    src/runtime/stats.cpp
-    src/runtime/achievements_csv.cpp
-    src/ui/achievement_toast.cpp
     src/runtime/options.cpp
     src/runtime/rom_zip.cpp
     ${MINIZ_DIR}/miniz.c
@@ -241,13 +242,10 @@ add_executable(Daytona2 WIN32
     src/video/vk_presenter.cpp
     src/video/ui_overlay.cpp
     src/ui/frontend.cpp
-    src/ui/news.cpp
     src/ui/menu_music.cpp
-    src/ui/splash_video.cpp
     src/video/r3d_state.cpp
     src/video/r3d_scene.cpp
     src/video/r3d_screen.cpp
-    src/video/r3d_dust.cpp
     src/video/r3d_world.cpp
     src/video/r3d_renderer.cpp
     src/video/r3d_raytrace.cpp
@@ -293,24 +291,10 @@ target_include_directories(Daytona2 PRIVATE
     third_party/z80
     third_party/minimp3
 )
-# The achievement icons (res/achievements/*.png) built into the exe as byte
-# arrays (achievement_icons.h): the game writes them next to
-# achievements/achievements.csv (src/runtime/achievements_csv.cpp)
-set(ICONS_DIR ${CMAKE_CURRENT_BINARY_DIR}/achievement_icons)
-set(icons_h "")
-foreach(icon unlocked locked)
-    set(png ${CMAKE_CURRENT_SOURCE_DIR}/res/achievements/${icon}.png)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${png})
-    file(READ ${png} hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
-    string(APPEND icons_h "static const unsigned char ICON_${icon}[] = {${hex}};\n")
-endforeach()
-file(CONFIGURE OUTPUT ${ICONS_DIR}/achievement_icons.h CONTENT "${icons_h}")
-target_include_directories(Daytona2 PRIVATE ${ICONS_DIR})
 # volk loads vulkan-1.dll (libvulkan.so.1) at runtime: the SDK is not needed
 if(WIN32)
     target_compile_definitions(Daytona2 PRIVATE VK_NO_PROTOTYPES VK_USE_PLATFORM_WIN32_KHR)
-    target_link_libraries(Daytona2 PRIVATE SDL3::SDL3-static winmm ole32 oleaut32 windowscodecs mfplat mfuuid gdi32 dwmapi shell32 winhttp ws2_32
+    target_link_libraries(Daytona2 PRIVATE SDL3::SDL3-static winmm ole32 oleaut32 windowscodecs gdi32 dwmapi shell32 ws2_32
         ${DLSS_LIB})
 else()
     target_compile_definitions(Daytona2 PRIVATE VK_NO_PROTOTYPES)
@@ -355,13 +339,9 @@ if(LW_TESTS)
     add_executable(rom_zip_test tests/rom_zip_test.cpp src/runtime/rom_zip.cpp ${MINIZ_DIR}/miniz.c)
     add_executable(jtag_test tests/jtag_test.cpp src/runtime/jtag.cpp)
     add_executable(r3d_state_test tests/r3d_state_test.cpp)
-    add_executable(news_test tests/news_test.cpp src/ui/news.cpp)
     add_executable(menu_music_test tests/menu_music_test.cpp src/ui/menu_music.cpp)
     target_include_directories(menu_music_test PRIVATE third_party/minimp3)
-    add_executable(achievements_csv_test tests/achievements_csv_test.cpp src/runtime/achievements_csv.cpp)
-    target_include_directories(achievements_csv_test PRIVATE ${ICONS_DIR})
-    foreach(t tilegen_test fnv_test options_test audio_stream_test rom_zip_test jtag_test r3d_state_test news_test menu_music_test
-            achievements_csv_test)
+    foreach(t tilegen_test fnv_test options_test audio_stream_test rom_zip_test jtag_test r3d_state_test menu_music_test)
         target_include_directories(${t} PRIVATE src/video src/common src/runtime src/audio src/ui ${MINIZ_DIR})
         if(MSVC)
             target_compile_options(${t} PRIVATE /W4 /utf-8)
@@ -375,9 +355,7 @@ if(LW_TESTS)
     add_test(NAME rom_zip COMMAND rom_zip_test)
     add_test(NAME jtag COMMAND jtag_test)
     add_test(NAME r3d_state COMMAND r3d_state_test)
-    add_test(NAME news COMMAND news_test)
     add_test(NAME menu_music COMMAND menu_music_test)
-    add_test(NAME achievements_csv COMMAND achievements_csv_test)
     # 3.10: the version the tools need, so an older Python in PATH is skipped (Star Wars Trilogy issue #51)
     find_package(Python3 3.10 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)

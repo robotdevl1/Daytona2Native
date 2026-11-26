@@ -34,15 +34,15 @@ int main() {
         CHECK(parse(o, {}));
         CHECK(o.msaa == 4 && !o.dlaa && o.aniso == 8 && near(o.bloom, 1) && near(o.ao, 1) && near(o.haze, 1));
         CHECK(near(o.saturation, 1.0f) && o.frame_limit == INT32_MAX && !o.headless);
-        CHECK(o.hdr && o.sun && o.shadows && o.menu && o.data_dir == "data/dayto2pe" && o.rom_zip.empty());
+        CHECK(o.hdr && !o.sun && o.shadows && o.menu && o.data_dir == "data/dayto2pe" && o.rom_zip.empty());
     }
     {   // the capture used to verify the renderer: values, optional strengths and plain flags
         Options o;
         CHECK(parse(o, {"--shot", "2600", "--bloom", "1.6", "--haze", "1", "--ao", "1"}));
         CHECK(o.shot_frame == 2600 && near(o.bloom, 1.6f) && near(o.haze, 1) && near(o.ao, 1));
         Options p;
-        CHECK(parse(p, {"--no-ao", "--no-bloom", "--no-haze", "--ao", "--no-sun", "--letterbox", "--pixel2d"}));
-        CHECK(near(p.ao, 1) && near(p.bloom, 0) && near(p.haze, 0) && !p.sun && p.letterbox && p.pixel_2d);
+        CHECK(parse(p, {"--no-ao", "--no-bloom", "--no-haze", "--ao", "--sun", "--letterbox", "--pixel2d"}));
+        CHECK(near(p.ao, 1) && near(p.bloom, 0) && near(p.haze, 0) && p.sun && p.letterbox && p.pixel_2d);
         Options q;   // a strength followed by another option keeps the default 1
         CHECK(parse(q, {"--no-haze", "--haze", "--no-hdr", "--bloom", "0.5"}));
         CHECK(near(q.haze, 1) && !q.hdr && near(q.bloom, 0.5f));
@@ -56,7 +56,7 @@ int main() {
         CHECK(o.fixed_aim && o.aim_x == 100 && o.aim_y == 200 && near(o.supersample, 1.5f) && near(o.volume, 3));
         CHECK(o.wav_path == "out/a.wav" && o.data_dir == "roms");
         Options r;
-        CHECK(parse(r, {"--rom", "D:\\roms\\srally2.zip"}) && r.rom_zip == "D:\\roms\\srally2.zip");
+        CHECK(parse(r, {"--rom", "D:\\roms\\dayto2pe.zip"}) && r.rom_zip == "D:\\roms\\dayto2pe.zip");
         Options sp;
         CHECK(sp.speakers == 0 && sp.cubic_samples && sp.rear_boost == 6);
         CHECK(parse(sp, {"--speakers", "headphones", "--linear-samples"}));

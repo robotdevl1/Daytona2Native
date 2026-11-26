@@ -30,8 +30,8 @@ when you build or start it, into folders git ignores (`data/`, `build/`,
 | The title's sharper textures | upscaled from your ROM while the game runs | the upscaling code |
 | The dome (Battle on the Edge's course) | its code and data moved from your `daytona2.zip` into Power Edition by `tools/transplant.py` at build time, into `data/` | the tool and the ROM offsets it reads (never the bytes) |
 
-The only pictures in the repository are this project's own (the icon, the
-padlocks), snicolast's credit, free CC0 button icons, and fonts under
+The only pictures in the repository are this project's own (the icon),
+snicolast's credit, free CC0 button icons, and fonts under
 their own open licences (Credits, below). The menu's photo is downloaded
 by the build from Unsplash (free to use), not stored here. How this was
 checked, file by file and through the whole history:
@@ -223,8 +223,7 @@ found so far, how to test, and what is next) and
   (Unsplash License; [docs/DAYTONA2.md](docs/DAYTONA2.md), Menu art credits).
 - Gamepad button icons (`res/pad/`): "Controller Input Icons" by
   ElDuderino, [CC0](https://opengameart.org/content/controller-input-icons).
-- The program's icon (`tools/make_icon.py`) and the achievement padlocks
-  (`res/achievements/`, Sega Rally 2's): drawn for these projects.
+- The program's icon (`tools/make_icon.py`): drawn for this project.
 - Third-party code in `third_party/`, each under its own licence (in its
   folder): [glslang](https://github.com/KhronosGroup/glslang) (BSD-3-Clause
   and others), [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)

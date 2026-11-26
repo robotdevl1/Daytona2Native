@@ -56,7 +56,7 @@ const std::vector<Entry>& table() {
         flag("--headless", &Options::headless, "no window and full speed, with a report at the end", true),
         num("--frames", &Options::frame_limit, "stop after N frames (600 with --headless)", true),
         text("--make-logo", "FILE", &Options::make_logo, "draw the menu's logo from the attract's title screen to FILE (no window; the build runs it)", true),
-        text("--rom", "ZIP", &Options::rom_zip, "path to srally2.zip (or SR2_ROM_ZIP; by default next to the exe)"),
+        text("--rom", "ZIP", &Options::rom_zip, "path to dayto2pe.zip, read in place of data/dayto2pe/ (or SR2_ROM_ZIP)"),
         text("--data", "DIR", &Options::data_dir, "folder with the ROM already extracted by tools/romtool.py (data/<set>)"),
         text("--link", "host[:N]|ADDRESS",  &Options::link,
              "linked cabinets: host the race for N PCs in all (2-8, 2 by default), or join the host at ADDRESS"),
@@ -65,13 +65,6 @@ const std::vector<Entry>& table() {
         flag("--boot", &Options::show_boot, "show the power-on screens before the SEGA logo"),
         off("--no-trigger-rumble", &Options::trigger_rumble,
             "no rumble in the triggers of Xbox One / Series pads (they are then read through XInput)"),
-        custom("--difficulty", "very_easy|easy|normal|hard|very_hard",
-               "the arcade's difficulty: the time at the start and at each checkpoint (normal)", false,
-               [](Options& o, const char* v) {
-                   static const char* const NAMES[5] = {"normal", "hard", "very_hard", "very_easy", "easy"};
-                   for (int d = 0; d < 5; d++)
-                       if (strcmp(v, NAMES[d]) == 0) o.difficulty = d;
-               }),
         section("Picture"),
         real("--scale", &Options::supersample, "internal 3D resolution multiplied by F (1)"),
         num("--msaa", &Options::msaa, "samples per pixel (4; 1 = no MSAA)"),
@@ -96,30 +89,24 @@ const std::vector<Entry>& table() {
         zero("--no-haze", &Options::haze, "no distance haze"),
         real("--saturation", &Options::saturation, "colour saturation (1 = original)"),
         real("--gamma", &Options::gamma, "gamma (1 = original; higher is brighter)"),
-        off("--no-sun", &Options::sun, "the game's own sunlight, not the stronger, warmer one"),
-        flag("--sun", &Options::sun, "the stronger, warmer sunlight (Sega Rally 2's default, off for other games)"),
+        flag("--sun", &Options::sun, "a stronger, warmer sunlight (off: it darkens Daytona's shaded sides; not in the menu)"),
+        flag("--shadows", &Options::shadows, "sun shadows (off by default)"),
         off("--no-shadows", &Options::shadows, "no sun shadows"),
-        flag("--shadows", &Options::shadows, "sun shadows (Sega Rally 2's default, off for other games)"),
-        custom("--rt", "off|shadows|ao", "ray tracing: sun shadows, and ambient occlusion (ao, the default)", false,
+        custom("--rt", "off|shadows|ao", "ray tracing: sun shadows, and also ambient occlusion (off by default)", false,
                [](Options& o, const char* v) {
                    o.ray_tracing = strcmp(v, "off") == 0 ? 0 : strcmp(v, "shadows") == 0 ? 1 : 2;
                }),
         custom("--no-rt", nullptr, "no ray tracing (as --rt off)", false, [](Options& o, const char*) { o.ray_tracing = 0; }),
         off("--no-soft", &Options::soft, "hard edges where translucent effects meet the geometry"),
         off("--no-hdr", &Options::hdr, "clipped lighting like the original"),
-        flag("--hdr", &Options::hdr, "lighting beyond white, rolled off (Sega Rally 2's default, off for other games)"),
-        off("--no-reflections", &Options::reflections, "no ray traced reflections on the cars"),
-        custom("--gi", "off|low|high", "global illumination: the sun's light bounced off the scenery (ray traced; low by default)", false,
+        flag("--hdr", &Options::hdr, "lighting beyond white, rolled off (off by default)"),
+        custom("--gi", "off|low|high", "global illumination: the sun's light bounced off the scenery (ray traced; off by default)", false,
                [](Options& o, const char* v) { o.gi = strcmp(v, "off") == 0 ? 0 : strcmp(v, "high") == 0 ? 2 : 1; }),
         custom("--no-gi", nullptr, "no global illumination (as --gi off)", false, [](Options& o, const char*) { o.gi = 0; }),
-        off("--classic-dust", &Options::dust, "the arcade's flat fans of dust behind the wheels, no particles"),
         off("--no-sharpen", &Options::sharpen, "no adaptive sharpening of the 3D image"),
         off("--no-interp", &Options::interp, "game frames as they are, not interpolated"),
         flag("--letterbox", &Options::letterbox, "keep the black bars of the cutscenes"),
         flag("--pixel2d", &Options::pixel_2d, "2D layers without xBR upscaling"),
-        flag("--classic-hud", &Options::classic_hud, "the ROM's own HUD and screens: pixel letters, no redrawn graphics"),
-        flag("--classic-text", &Options::classic_hud, "the same as --classic-hud"),
-        flag("--classic-liveries", &Options::classic_liveries, "the cars with the ROM's own paint, not the redone liveries"),
         flag("--hud-centre", &Options::hud_centre, "the HUD stays in the 4:3 area (otherwise at most at a 16:9 view's edges)"),
         flag("--dump-textures", &Options::dump_textures, "write new textures to out/textures"),
         section("Sound"),
@@ -165,7 +152,7 @@ const Entry* find(const char* name) {
 
 void print_usage(FILE* out) {
     fprintf(out,
-            "Usage: Daytona2 [options]\n"
+            "Usage: Daytona2PE [options]\n"
             "  no options: main menu and a Vulkan window at real speed (Esc pauses,\n"
             "              F11 or Alt+Enter full screen)\n");
     for (const Entry& e : table()) {

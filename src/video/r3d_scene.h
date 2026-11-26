@@ -50,7 +50,6 @@ enum : uint32_t {
     R3D_UNCLAMPED_SUN = 1 << 19,   // opaque, the sun's term may go below 0 (the Real3D's sun clamp off: Daytona USA 2)
     R3D_NO_SHADOW = 1 << 20,   // receives no sun shadows (the dust's particles)
     R3D_LAYERED = 1 << 21,     // a layered polygon (h6 bit 3): a decal on the surface under it, pulled towards the viewer (r3d.vert)
-    R3D_DUST = 1 << 23,        // DUST: ENHANCED: a particle drawn by r3d.frag's dust() (r3d_dust.cpp)
 };
 
 struct R3DViewport {
@@ -131,16 +130,6 @@ public:
     // full-width viewports (widescreen culling): taken back out of their projection
     void set_fov_widened(float f) { fov_widened_ = f; }
     void set_view_wide(float f) { view_wide_ = f; }   // the 3D view's width over 4:3 (also where the game's culling is not widened)
-    // The cars' shadows drawn by the game (dark see-through polygons on the
-    // road) left out, where the traced sun shadows of the cars themselves
-    // take their place
-    void set_hide_blob_shadows(bool on) { hide_blob_shadows_ = on; }
-    // Sega Rally 2's own fixes to its scenes (its player's car found and lit,
-    // set down and smoothed, its paint's shine layer left out, its blob
-    // shadows, its dust). Off for other games: Daytona USA 2's fire and
-    // explosions are self-lit see-through polygons in a full-screen viewport,
-    // which the shine layer's removal took away
-    void set_sr2_tweaks(bool on) { sr2_tweaks_ = on, world_.sr2_fixes = on; }
     // The Real3D's sun clamp (its Mars ASIC's mode word, bit 0x40000 clear =
     // on; set through JTAG): off, a surface turned away from the sun gets less
     // than the ambient light. Supermodel: on, except in Daytona USA 2 and
@@ -177,10 +166,6 @@ private:
     uint32_t model_word(uint32_t addr) const;
     Mat matrix(uint32_t index) const;
     void link_previous(R3DScene& out);
-    // Sega Rally 2: smooth normals on the cars (r3d_scene.cpp)
-    static void smooth_car_normals(R3DScene& out);
-    // ... and their see-through layers moved with the bodywork between frames
-    static void sync_car_layers(R3DScene& out);
     uint32_t instance_key(uint32_t model_addr);
     void apply_texture_pack(R3DScene& out);
 
@@ -245,17 +230,7 @@ private:
     std::vector<float> depths_;                                   // their distances (the camera cut test)
     std::unordered_map<uint32_t, uint32_t> instance_count_;
     uint32_t node_key_ = 0, viewport_key_ = 0;
-    bool hide_blob_shadows_ = false;
-    bool sr2_tweaks_ = true;
     bool sun_clamp_ = true;
-    // settle_player_car: how far above the road the game keeps the player's car (-1: not known yet)
-    void settle_player_car(R3DScene& out);
-    struct CarLift {
-        float height = -1;
-        uint32_t skips = 0;
-        uint64_t frame = 0, patch = 0;   // last seen, last measured by its patch
-    };
-    std::unordered_map<uint32_t, CarLift> car_lifts_;   // by the car's viewport
     float fov_widened_ = 1.0f;
     float view_wide_ = 1.0f;
     TexturePack* pack_ = nullptr;

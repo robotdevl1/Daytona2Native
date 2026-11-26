@@ -51,7 +51,7 @@ static void poll_car_keys(Inputs& in, Down down) {
 void poll_keyboard(HWND hwnd) {
     Inputs& in = g_inputs;
     // Scripted input (--auto) and the unseen run to SELECT GAME take over the controls
-    bool scripted = !g_auto.events.empty() || g_arcade_entry;
+    bool scripted = !g_auto.events.empty();
     if (GetForegroundWindow() != hwnd || scripted) {
         if (!scripted) in.release_car();   // in the background: nothing stays held
         return;

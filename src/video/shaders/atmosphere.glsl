@@ -26,7 +26,7 @@ layout(set = ATMOSPHERE_SET, binding = ATMOSPHERE_BINDING) uniform Atmosphere {
     vec4 spot;       // spotlight of the world viewport (spec 7.1): centre as view slopes (x / -z, y / -z), 1 / radii
     vec4 spot_color; // its light colour (0 = none); w: distance where it starts
     vec4 spot_fog;   // its colour on the fog (spot-on-fog colour * fog attenuation * fog colour); w: extent
-    vec4 gi;         // global illumination on the player's car (r3d.frag) and on the dust (r3d.vert): y strength (0 = off),
+    vec4 gi;         // global illumination (r3d.frag): y strength (0 = off),
                      // z how many rays for each of the car's pixels, w their reach (view units)
     vec4 mirror;     // w: 1 = ray traced reflections on the cars (r3d.frag)
     vec4 rt;         // ray traced sun shadows: x 1 = on (2: left half only), y size of the sun (tangent of its radius),

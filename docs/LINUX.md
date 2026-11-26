@@ -91,5 +91,4 @@ there) and `win32_shim.cpp` implements it on POSIX and SDL. What has no
 equivalent there has its own `#ifdef _WIN32` branch: the window
 (`vk_presenter.cpp`, an SDL window whose events become the Win32 messages the
 menus already handle), the sound (`audio_out.cpp`, SDL audio), the menus'
-text (`ui/ttf_text.cpp`), the pictures (`image_io.cpp`, stb_image), the
-splash video, the update check and the achievement chime.
+text (`ui/ttf_text.cpp`) and the pictures (`image_io.cpp`, stb_image).

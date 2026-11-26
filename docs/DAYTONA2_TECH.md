@@ -130,11 +130,19 @@ retried between the PCs).
   `tools/build_portable_linux.sh`.
 - Sega Rally 2 is gone from this repository: the game detection
   (`g_game`, `is_srally2()`), its ROM set, build scripts, HD HUD and livery
-  textures and their tools were removed on 2026-11-19. Code tuned for Sega
-  Rally 2 that Daytona turns off by its settings is still there (the HD
-  HUD's `Pack2D`, the liveries' `TexturePack`, the dust, `stats.cpp` and the
-  achievements, the news and update check, the splash video): it can be
-  removed when it is in the way.
+  textures and their tools were removed on 2026-11-19; on 2026-11-26 the
+  code Daytona never ran: the achievements and statistics (`stats.cpp`,
+  the toast and its attract credit), the news and update check, the splash
+  video, the menu's RECORDS, DEBUG and PLAY pages, the DUST particles
+  (`r3d_dust.cpp` and its shader code), the scene fixes behind
+  `set_sr2_tweaks` (the player's car found, set down and smoothed, the blob
+  shadows hidden, the scenery and actors settled), Sega Rally 2's game hooks
+  in runtime.cpp (its sequence, selects, DEBUG race and time, the unseen run
+  to SELECT GAME: never called), the HD HUD / HD LIVERIES / difficulty
+  settings and their flags. Kept: the replacement packs (`TexturePack`,
+  `Pack2D`, `SkyPack`, `TextHD`), loaded when `textures/` has files of your
+  own; the renderer's car paint shading (`R3D_CAR`, `R3D_ACTOR` in the
+  shaders) is still there but nothing marks those polygons any more.
 
 ## What differs from Sega Rally 2
 
@@ -162,7 +170,7 @@ thread; `Inputs::view_bits`); checked in a race, five presses: 2, 3, 0, 1,
 2, 3.
 | Function pointers | after a blr, `stwu` prologue | objects keep callbacks that start with `addi r1,r1,-N` or right after a stack pop, and "go on from here" pointers | `analyze.py`: `looks_like_function` |
 | 2D layers | copied at the start of VBlank | copied at its end: the VBlank interrupt rewrites them | `rt_event`, `video_snapshot` |
-| Picture | its own looks and scene fixes | as the hardware: none of them, sun clamp off | `app.cpp`: `set_sr2_tweaks`, `set_sun_clamp` |
+| Picture | its own looks and scene fixes | as the hardware: none of them (the fixes removed), sun clamp off | `app.cpp`: `set_sun_clamp` |
 | Widescreen HUD | the 2D layer split towards the screen's corners (the rev counter's needle says when) | split to the sides during a player's race (`d2_in_race`), its own bands' rows | `compose_2d` in `app.cpp`, compose.frag, `record_world` |
 
 ## Findings
@@ -361,12 +369,11 @@ so "CAR SELECT" was cut in two. The split is now Sega Rally 2 only.
   global illumination, traced shadows and reflections) are off for Daytona;
   each can be turned on from the command line (`--sun`, `--hdr`,
   `--shadows`, ...).
-- In the menu (2026-11-26, `Frontend::shown_for_game`): SUN and RT
-  REFLECTIONS are not offered for Daytona, and kept off whatever
-  `settings.ini` says (`app.cpp`). SUN raises the sun's contrast and, with
+- In the menu (2026-11-26): SUN and RT REFLECTIONS are not offered (SUN is
+  `--sun` only; the reflections are always off, `app.cpp`). SUN raises the sun's contrast and, with
   the sun clamp off, leaves the faces turned from it almost black (the
   dome's walls and rocks); the reflections are drawn only on `R3D_CAR` /
-  `R3D_ACTOR` polygons, which `set_sr2_tweaks` (off) marks. SUN SHADOWS stays:
+  `R3D_ACTOR` polygons, which only Sega Rally 2's scene fixes (removed) marked. SUN SHADOWS stays:
   the shadow map, and the traced shadows (`shadow_frame_`: ray tracing
   replaces the map's lookup only when SUN SHADOWS is on). Measured on a
   replayed frame of each BEGINNER (pixels changed by more than 2%):
@@ -376,12 +383,12 @@ so "CAR SELECT" was cut in two. The split is now Sega Rally 2 only.
   over the depth AO, GI LOW 0.8-2% (a faint bounced tint), traced shadows
   under 0.02% (no shadow to trace in either frame: still to check on a
   frame with one, and whether the game's own shadow under the cars then
-  doubles with the traced one, as `set_hide_blob_shadows` only acts with
-  the Sega Rally 2 tweaks).
-- Its scene fixes (`set_sr2_tweaks`) are off too: the paint's shine layer
-  they leave out is what Daytona's fire and explosions look like, and the
-  fill light, clear coat, cars set on the road, blob shadows and contrast
-  curve are tuned for Sega Rally 2's scenes.
+  doubles with the traced one: Sega Rally 2's `set_hide_blob_shadows` is
+  gone).
+- Its scene fixes (`set_sr2_tweaks`, removed 2026-11-26) were off too: the
+  paint's shine layer they left out is what Daytona's fire and explosions
+  look like, and the fill light, clear coat, cars set on the road, blob
+  shadows and contrast curve were tuned for Sega Rally 2's scenes.
 - The Real3D's sun clamp is off on Daytona: surfaces turned away from the sun
   get less than the ambient light (the roll cage is black).
   `R3D_UNCLAMPED_SUN`, set per game; the hardware takes it from a JTAG mode
@@ -1033,10 +1040,10 @@ waveforms over +-0.25 s match best. Neither tune is a sample-exact repeat
 
 ### The launch menu
 
-Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
-- Main: PLAY (straight into the game: `Action::StartArcade`), OPTIONS, QUIT;
-  no splash, news, records or DEBUG. Pause: RESUME, SETTINGS, MAIN MENU (the
-  game stays held behind it; `QuitToMenu` does not end the game).
+Sega Rally 2's front end (`src/ui/frontend.*`), now Daytona's alone:
+- Main: PLAY (straight into the game: `Action::StartArcade`), OPTIONS, QUIT.
+  Pause: RESUME, SETTINGS, MAIN MENU (the game stays held behind it;
+  `QuitToMenu` does not end the game).
 - Art from `third_party/menu/dayto2pe/`, then `data/dayto2pe/` (the logo
   the build draws), then `res/menu/dayto2pe/` (`background.png`/`.jpg`,
   `logo.png`); without them
@@ -1048,10 +1055,10 @@ Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
   the Edge red), the settings page tagged BOTH GAMES / the game's name, and
   the other game's operator settings were written straight into its
   EEPROM file. Now one game: the accent is Power Edition's blue
-  (`Frontend::accent()`...; Sega Rally 2's red stays for `!daytona`), one
-  logo, `Frontend::arcade` the game's operator settings.
-- OPTIONS: `shown_for_game()` leaves out Sega Rally 2's dust, HD HUD,
-  liveries, difficulty, menu music and update check; the GAME tab is
+  (`Frontend::accent()`...), one logo, `Frontend::arcade` the game's
+  operator settings.
+- OPTIONS: Sega Rally 2's dust, HD HUD, liveries, difficulty and update
+  check are gone (2026-11-26); the GAME tab is
   `Dayto2Arcade` (frontend.h), read from the EEPROM at launch
   (`dayto2pe_read_arcade`, app.cpp). A change (`Action::ArcadeChanged`)
   queues the bytes (`dayto2pe_queue_setting`); the game thread writes them to
@@ -1065,9 +1072,9 @@ Sega Rally 2's front end (`src/ui/frontend.*`), with `Frontend::daytona`:
 - The look's defaults for Daytona (no Sega Rally 2 extras) are set on both
   `g_opt` and the settings' defaults before `save/settings.ini` is read, so
   the menu's choices are kept.
-- Sega Rally 2's PLAY preparation (`arcade_join` → `g_arcade_entry`) must stay
-  off for Daytona: `g_arcade_entry` makes the input code treat the game as
-  scripted (app_input.cpp), and nothing on Daytona's side ever clears it.
+- Sega Rally 2's PLAY preparation (`arcade_join`, `g_arcade_entry`, the
+  unseen run to SELECT GAME) was removed on 2026-11-26: Daytona's PLAY
+  carries on from where the game stands.
 
 Testing the menu: `LW_MENU_FILM=N,EVERY LW_MENU_FILM_NOW=1
 LW_MENU_FILM_KEYS="2:40,3:13,..."` (picture:virtual key; 13 Enter, 27 Esc,

@@ -84,19 +84,6 @@ extern LARGE_INTEGER g_qpf, g_start_time;
 void rt_dome_texture_fifo(const std::vector<uint32_t>& fifo);   // the game's texture uploads, before they go in (dome.cpp)
 extern bool g_realtime;            // pace the game to real time (off with LW_FAST)
 extern std::atomic<bool> g_boot_skip;   // the power-on screens run through with nothing on screen
-extern std::atomic<int> g_arcade_entry;   // PLAY: the game runs through to the mission select with nothing on screen
-// DEBUG (menu): from SELECT GAME on to a practice race, unseen:
-// course | car << 4 | transmission << 8 (-1: none; runtime.cpp, debug_jump_frame)
-extern std::atomic<int> g_debug_jump;
-// DEBUG (menu): TIME INFINITE, the race's time left held (runtime.cpp, debug_time_frame)
-extern std::atomic<bool> g_debug_freeze_time;
-// The menu stands in for the attract: when set (app.cpp, with the menu on),
-// a game that ends goes on to the mission select unseen instead of into the
-// attract, and g_game_over_menu asks app.cpp to open the main menu
-extern std::atomic<bool> g_skip_attract, g_game_over_menu;
-// The game is in its attract (logos, title, demo, rankings, INSERT COIN):
-// app.cpp shows the author's credit over it
-extern std::atomic<bool> g_in_attract;
 // Widescreen: how much wider than 4:3 the 3D view is (set by the window,
 // 1 = 4:3) and the factor the game's horizontal field of view was last
 // widened by (the scene builder takes it back out of the projection)

@@ -9,8 +9,9 @@ its protection, runs its attract mode and plays through: a coin, START, the
 course, car and transmission selects, the rolling start, a race with its HUD
 and pit stops, the time running out, GAME OVER, the name entry and the
 results, and back to the attract. It starts on a menu
-(PLAY, OPTIONS, QUIT; Esc during the game pauses it). There is no HD HUD or achievements: those
-hook into Sega Rally 2's RAM.
+(PLAY, OPTIONS, QUIT; Esc during the game pauses it). Sega Rally 2
+Native's HD HUD, achievements, splash, update check and dust particles hooked
+into Sega Rally 2's game and were removed (2026-11-26).
 
 With the default settings the game is set to JAPAN, so its selects are in
 Japanese: OPTIONS, GAME, COUNTRY USA gives English ones.

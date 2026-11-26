@@ -33,7 +33,6 @@
 #include "../audio/audio_out.h"
 #include "../audio/sound_board.h"
 #include "../video/r3d_state.h"
-#include "stats.h"
 #include "options.h"
 #include "game_set.h"
 #include "../common/rom_map.h"
@@ -125,11 +124,7 @@ std::atomic<uint64_t> g_game_frames{0};
 // The WARNING notice and the copyright line shown at power-on are run through
 // at full speed with nothing on screen: the game appears at the SEGA logo.
 std::atomic<bool> g_boot_skip{false};
-std::atomic<int> g_arcade_entry{0};
 std::atomic<bool> g_boot_reveal{false};
-std::atomic<int> g_debug_jump{-1};
-std::atomic<bool> g_debug_freeze_time{false};
-std::atomic<bool> g_skip_attract{false}, g_game_over_menu{false}, g_in_attract{false};
 // Menus: the game stands still (and so does its sound) while set. The boot
 // screens still run through first, so Play starts at the SEGA logo.
 std::atomic<bool> g_hold{false};
@@ -1375,7 +1370,6 @@ ULONGLONG g_boot_ms = GetTickCount64();
 [[noreturn]] void exit_from_game_thread(int code) {
     backup_ram_save();
     rom_map::dump();
-    stats_save();   // runs that end here (--frames, --headless) keep what they counted
     fflush(stdout);
     g_audio.stop();
     net_board_stop();
@@ -1383,203 +1377,9 @@ ULONGLONG g_boot_ms = GetTickCount64();
     ExitProcess(code);
 }
 
-// The SEGA logo is the first boot screen that fills the screen (grey backdrop);
-// the ones before it are a few lines of text on black
-bool boot_logo_up() {
-    static std::vector<uint32_t> back(BACK_W * SCREEN_H), front(SCREEN_W * SCREEN_H), raw(SCREEN_W * SCREEN_H);
-    TileGen::compose(g_video_vram.data(), {.back = back.data(), .front = front.data(), .front_raw = raw.data()});
-    int lit = 0;
-    for (int y = 0; y < SCREEN_H; y++)
-        for (int x = 0; x < SCREEN_W; x++) {
-            uint32_t b = back[y * BACK_W + BACK_MARGIN + x], f = raw[y * SCREEN_W + x];
-            lit += ((f >> 24) && (f & 0xFFFFFF)) || ((b >> 24) && (b & 0xFFFFFF));
-        }
-    return lit * 4 > SCREEN_W * SCREEN_H;
-}
 }  // namespace
 
 bool g_fast_idle = false;
-
-// Sega Rally 2's main loop (0x0002DD94) runs a sequence: the current entry
-// at 0x22D618 (0 attract, 1 the game: from the credit on, through the mode,
-// car and transmission selects, the race and its game over; -1 at power on),
-// the next one at 0x22D61C. When they differ, the loop makes the next one
-// current and runs its init (table 0xEDAF0, 12 bytes an entry), then its
-// frame function every frame. The credit / START screen counts its steps at
-// 0x22436C: 1 a credit taken, 4 once START is taken and SELECT GAME comes up
-constexpr uint32_t SR2_SEQUENCE = 0x22D618, SR2_SEQUENCE_NEXT = 0x22D61C, SR2_START_STEP = 0x22436C;
-
-static bool in_attract() {
-    return int32_t(rd32(SR2_SEQUENCE)) != 1;
-}
-
-// The game's selects keep their state at 0x224320 (set up by 0x00046160):
-// the step (+0x3C: 3 SELECT GAME, 6 SELECT COURSE, 9 SELECT CAR, 12 the
-// transmission, 15 on the way to the race, 17 racing), the mode (+0x0C: 0
-// championship, 1 practice; the SELECT GAME cursor itself), the course (+0x08:
-// 0 desert, 1 mountain, 2 riviera, 3 snowy; set when SELECT COURSE is confirmed,
-// its carousel has a cursor of its own), the car (+0x04: the SELECT CAR cursor,
-// an index into the model table at 0xF1F00) and the transmission (+0x14: 0
-// automatic, 1 manual). The race is set up from them (0x00046AAC)
-constexpr uint32_t SR2_SELECT_STEP = 0x22435C, SR2_SELECT_MODE = 0x22432C, SR2_SELECT_COURSE = 0x224328,
-                   SR2_SELECT_CAR = 0x224324, SR2_SELECT_GEARS = 0x224334;
-
-// DEBUG (menu): from SELECT GAME on to a practice race of the course, car and
-// transmission asked for, unseen. Each select gets its choice written and the
-// pedal (it confirms them all); the course again on every later select, as its
-// own confirm takes the carousel's. True once the race is on
-static bool debug_jump_frame(uint64_t from) {
-    stats_game_cheated();   // a race jumped to: no records
-    int choice = g_debug_jump;
-    uint32_t course = uint32_t(choice & 0xF) & 3, car = uint32_t(choice >> 4 & 0xF) & 7, gears = uint32_t(choice >> 8 & 1);
-    Inputs& p = g_inputs;
-    int32_t step = int32_t(rd32(SR2_SELECT_STEP));
-    auto finish = [&](const char* why) {
-        printf("[debug] %s: step %d after %llu frames (course %u car %u gears %u)\n", why, step,
-               (unsigned long long)(g_frame - from), course, car, gears);
-        p.accel = 0;
-        g_debug_jump = -1;
-        return true;
-    };
-    if (g_frame - from > 12000) return finish("gave up");
-    if (step >= 17) return finish("racing");
-    static const bool champ = getenv("SR2_DEBUG_CHAMP") != nullptr;   // testing aid: the championship (16 cars) instead
-    if (step <= 3) wr32(SR2_SELECT_MODE, champ ? 0 : 1);   // practice
-    if (step > 6) wr32(SR2_SELECT_COURSE, course);
-    if (step > 6) wr32(SR2_SELECT_CAR, car);
-    if (step > 9) wr32(SR2_SELECT_GEARS, gears);
-    p.accel = (g_frame - from) % 40 < 6 ? 0xFF : 0;   // the pedal confirms
-    return false;
-}
-
-// The race's clock is a block at 0x22CF80: +0x04 its state (2 counting
-// down, 3 when it ran out: TIME IS UP), +0x08 the time left in 1/60 s
-// (3600 = the 60 s a practice starts with; it counts down one a frame),
-// +0x0C the time the next start sets it to.
-// DEBUG (menu): TIME INFINITE holds the time left at the most it has been
-// while the clock runs (a checkpoint's extension still adds to it)
-constexpr uint32_t SR2_CLOCK_STATE = 0x22CF84, SR2_CLOCK_LEFT = 0x22CF88;
-
-static void debug_time_frame() {
-    static uint32_t held = 0;
-    if (!g_debug_freeze_time || in_attract() || rd32(SR2_CLOCK_STATE) != 2) {
-        held = 0;
-        return;
-    }
-    uint32_t left = rd32(SR2_CLOCK_LEFT);
-    if (left > 0x7FFFFFFF) return;
-    if (left >= held) {
-        if (!held) stats_game_cheated();   // a race with no end: no records
-        held = left;
-    } else {
-        wr32(SR2_CLOCK_LEFT, held);
-    }
-}
-
-// PLAY from the menu (app.cpp): the game runs on unseen, a coin and START
-// every second while it is in the attract, then START until it takes it;
-// true once its SELECT GAME screen is up.
-// QUIT TO MAIN MENU (g_arcade_entry 3): the game is sent back to its attract
-// the way it does that itself (sequence -1, step 1: 0x00027C70), and on to
-// SELECT GAME again, all behind the menu
-// The attract's screens would draw over the 2D text layers (A, A') before
-// the next game; run past unseen they don't, and what the last game left
-// there stayed on SELECT GAME (practice's big lap clock at the top left,
-// in tiles whose patterns the selects' background had taken). Cleared when
-// the attract is reached on the way back; the selects draw their own
-static void clear_text_layers() {
-    memset(dev_ptr(TILEGEN_BASE + 0xF8000), 0, 2 * 0x2000);   // name tables of layers A and A'
-}
-
-static bool arcade_entry_frame() {
-    static uint64_t from = 0, select_at = 0, settle = 0;
-    static bool start_pressed = false;   // the start step reads 4 from the last game until START goes in again
-    Inputs& in = g_inputs;
-    std::atomic<bool>&coin = in.coin[0], &start = in.start[0];
-    in.accel = in.brake = 0;
-    bool attract = in_attract();
-    if (g_arcade_entry == 3) {
-        from = g_frame, select_at = 0;
-        if (g_debug_jump >= 0 && !attract && int32_t(rd32(SR2_SELECT_STEP)) == 3 && rd32(SR2_START_STEP) == 4) {
-            // DEBUG with the game waiting at SELECT GAME (behind the menu): on from there
-            g_arcade_entry = 2;
-            select_at = g_frame;
-            start_pressed = true;
-        } else if (attract) {
-            clear_text_layers();
-            g_arcade_entry = 2;
-        } else {
-            wr32(SR2_SEQUENCE_NEXT, 0);   // the attract, entered as the game does after a game over
-            g_arcade_entry = 4;
-        }
-    }
-    if (g_arcade_entry == 4) {
-        coin = start = false;
-        // the attract itself (0), not the restart on the way to it (-1)
-        if (int32_t(rd32(SR2_SEQUENCE)) != 0 && g_frame - from < 12000) return false;
-        printf("[play] back in the attract after %llu frames\n", (unsigned long long)(g_frame - from));
-        clear_text_layers();
-        g_arcade_entry = 1;
-        settle = 120;
-    }
-    if (g_arcade_entry == 1) {
-        g_arcade_entry = 2;
-        from = g_frame, select_at = 0;
-    }
-    if (g_frame == from && !select_at) start_pressed = false;
-    uint64_t t = g_frame - from;
-    if (t < settle) {
-        coin = start = false;
-        return false;
-    }
-    uint64_t k = (t - settle) % 60;
-    bool taken = !attract && start_pressed && rd32(SR2_START_STEP) == 4;
-    if (!select_at && !taken && t < 9000) {   // (once at SELECT GAME, the start step is the past)
-        coin = attract && k < 6;      // a credit (the attract takes it at any point)
-        start = !attract && k >= 30 && k < 36;
-        start_pressed |= bool(start);
-        return false;
-    }
-    coin = start = false;
-    if (!select_at) {
-        select_at = g_frame;
-        printf("[play] SELECT GAME after %llu frames%s\n", (unsigned long long)t, taken ? "" : ": not reached, given up");
-    }
-    if (g_debug_jump >= 0) {   // DEBUG: on through the selects to the race, then its first frames drawn
-        if (!debug_jump_frame(select_at)) return false;
-        select_at = g_frame;
-    }
-    if (g_frame - select_at < 45) return false;   // its first frames drawn (it fades in)
-    g_arcade_entry = 0;
-    settle = 0;
-    return true;
-}
-
-// The attract never shows with the menu on: a game that ends (the game over,
-// or the name entry of a ranked time) goes back to the attract (sequence 0).
-// On that frame, before its picture is taken, the run on to SELECT GAME
-// starts behind the main menu, unseen and muted, as QUIT TO MAIN MENU does
-static void attract_guard_frame() {
-    static bool was = true;
-    static int32_t seq_was = 0;
-    int32_t seq = int32_t(rd32(SR2_SEQUENCE));
-    // Back to power on (-1): the program restarted, as on leaving the TEST
-    // menu: the SEGA logo and the attract would follow, so the same as a game over
-    bool restarted = seq == -1 && seq_was != -1;
-    if (seq != seq_was) printf("[play] sequence %d -> %d (frame %llu)\n", seq_was, seq, (unsigned long long)g_frame);
-    seq_was = seq;
-    bool attract = seq != 1;
-    bool ended = (!was && attract) || restarted;
-    was = attract;
-    if (!ended || !g_skip_attract || g_arcade_entry || g_boot_skip) return;
-    printf("[play] the game is over: back to the menu, on to SELECT GAME unseen (frame %llu)\n",
-           (unsigned long long)g_frame);
-    g_boot_skip = g_fast_idle = true;
-    g_sound.set_dsp_enabled(false);
-    g_sound.set_muted(true);
-    g_arcade_entry = 3;
-    g_game_over_menu = true;
-}
 
 // The wheel's force feedback, from what the game asks of the drive board's
 // servo (drive_board.cpp): a force that turns the wheel, and a vibration.

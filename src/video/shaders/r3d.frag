@@ -18,7 +18,6 @@ layout(location = 6) in vec3 params;
 layout(location = 7) flat in uint replace;
 layout(location = 8) in vec4 clip_now;
 layout(location = 9) in vec4 clip_before;
-layout(location = 10) in vec4 dust_light;   // DUST: the light bounced onto it (rgb) and how much of the sun reaches it (a), r3d.vert
 
 layout(set = 0, binding = 0) uniform usampler2D texture_ram;   // 2048x2048 R16_UINT
 layout(set = 0, binding = 1) uniform sampler2D replacements[];   // texture pack, RGBA8 with mips
@@ -352,87 +351,6 @@ vec2 spotlight() {
     return vec2(range, z >= atm.spot_color.w ? 1.0 : 0.0) * ellipse;
 }
 
-// Sega Rally 2, DUST: ENHANCED (r3d_dust.cpp, not in the original): the
-// particles that take the place of the game's flat fans of dust behind the
-// wheels. tex: kind in bits 0-1, a seed in bits 8-23; params.x: age 0..1;
-// params.z: a puff's radius, a clod's length over its width. The normal is
-// the direction to the eye (they face it)
-float dust_fbm(vec3 p) {
-    float s = 0.0, a = 0.5;
-    for (int i = 0; i < 3; i++) {
-        s += a * atm_noise(p);
-        p = p * 2.07 + vec3(1.7, 9.2, 3.1);
-        a *= 0.5;
-    }
-    return s / 0.875;
-}
-
-vec4 dust() {
-    uint kind = tex & 3u;
-    float seed = float((tex >> 8) & 0xFFFFu) / 65535.0;
-    float t = params.x;
-    vec3 eye = normalize(normal);
-    vec3 up = normalize(atm.axes[1].xyz);
-    vec3 sun_dir = length(vp.sun.xyz) > 0.01 ? normalize(vp.sun.xyz) : up;
-    float sun = vp.sun.w, ambient = vp.params.x;
-    if (atm.sunlight.z > 0.0) {   // clear outdoor scenes (SUN), as the world is lit
-        sun *= atm.sunlight.x;
-        ambient *= atm.sunlight.y;
-    }
-    vec2 q = uv;
-    vec4 c = vec4(0.0);
-    if (kind == 0u) {
-        // A puff: a ragged ball of dust that thins out into wisps as it ages.
-        // Its pattern is its own (seed), turning slowly and churning with age
-        float r = length(q);
-        if (r >= 1.0) return c;
-        float turn = seed * 6.2831853 + (seed - 0.5) * t * 2.5;
-        vec2 qr = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q;
-        float n = dust_fbm(vec3(qr * 1.5, seed * 40.0 + t * 1.3));
-        float n2 = dust_fbm(vec3(qr * 3.3 + 7.0, seed * 13.0 + t * 0.9));
-        float body = (1.0 - smoothstep(0.35, 1.0, r + (n - 0.5) * 0.9)) * (1.0 - smoothstep(0.75, 1.0, r));
-        float wisp = smoothstep(0.65 * t - 0.2, 0.65 * t + 0.3, n2 + (1.0 - r) * 0.35);
-        // Lit as a ball would be, roughened by its billows; the light wraps
-        // far round it (dust lets it through), and against the sun the whole
-        // cloud glows
-        vec3 rx = normalize(cross(up, eye) + vec3(1e-5, 0.0, 0.0)), ux = cross(eye, rx);
-        vec2 lump = q + (vec2(n, n2) - 0.5) * 0.7;
-        vec3 N = normalize(rx * lump.x + ux * lump.y + eye * sqrt(max(1.0 - r * r, 0.0)) * 0.8 + eye * 0.15);
-        float wrap = 0.5 + 0.5 * dot(N, sun_dir);
-        float through = pow(max(dot(normalize(view_pos), sun_dir), 0.0), 5.0);
-        // (the sun, where it reaches the puff: under the trees and behind a
-        // car the dust is in their shade, with what the ground throws back)
-        // (and not all of it: the low cloud glared in full sun)
-        vec3 light = vec3(ambient) + dust_light.rgb +
-                     sun * 0.6 * dust_light.a * (vec3(1.0, 0.97, 0.91) * (0.3 + 0.8 * wrap * wrap) + 0.45 * through);
-        light *= mix(1.0, 0.86, body * body);   // darker in its thick middle
-        c.rgb = color.rgb * light * mix(0.82, 1.1, n2) * (0.9 + 0.2 * fract(seed * 7.31));
-        c.a = body * wisp * mix(0.7, 1.0, smoothstep(0.3, 0.7, n2)) * color.a * pow(1.0 - t, 1.3);
-    } else {
-        // A clod or a stone in flight: a short rounded streak, lit from above
-        float aspect = max(params.z, 1.0);
-        vec2 p = vec2(max(abs(q.x) * aspect - (aspect - 1.0), 0.0), q.y);
-        float d = length(p);
-        c.rgb = color.rgb * (ambient + dust_light.rgb + sun * dust_light.a * 0.85) * (1.0 - 0.35 * d * d);
-        if ((tex & 4u) != 0u) {   // (bit 2: all but a puddle's drops)
-            // A solid lump of earth: opaque, with a ragged edge of its own
-            // (round its outline from its seed, and finer bumps), dark and
-            // dull in the light, and it shrinks away at the end rather than
-            // fading into a smudge
-            c.rgb = color.rgb * (ambient + dust_light.rgb + sun * dust_light.a * 0.4) * (0.75 - 0.25 * d);
-            vec2 dir = d > 1e-4 ? p / d : vec2(1.0, 0.0);
-            float lump = atm_noise(vec3(dir * 1.6, seed * 57.0)) - 0.5;
-            float bump = atm_noise(vec3(q * 4.0, seed * 31.0 + 5.0)) - 0.5;
-            float edge = 0.72 - 0.3 * smoothstep(0.7, 1.0, t) + 0.45 * lump + 0.12 * bump;
-            float aa = max(fwidth(d), 0.02);
-            c.a = 1.0 - smoothstep(edge - aa, edge + aa, d);
-        } else {
-            c.a = (1.0 - smoothstep(0.55, 1.0, d)) * (1.0 - smoothstep(0.75, 1.0, t)) / mix(1.0, aspect, 0.5);
-        }
-    }
-    return c;
-}
-
 void main() {
     // (quality.z: with DLSS upscaling, the size of the 3D image over that of
     // the picture it makes: the textures are filtered for the latter)
@@ -445,34 +363,6 @@ void main() {
     out_motion = (clip_before.xy / clip_before.w - ndc) * px_per_ndc;
     gl_SampleMask[0] = -1;   // a statically written mask must be set on every path
     vec4 col = color;
-    if ((flags & DUST) != 0u) {   // only in the translucent pass
-        if (vp.quality.x <= -1000.0 || vp.quality.x > 0.0 || vp.fog_color.w < 0.0) discard;
-        bool puff = (tex & 3u) == 0u;
-        // Not in the eye's face: the cloud the camera drives through thins out
-        // over the last few metres before it (it would wall the picture off)
-        float fade = puff ? smoothstep(0.8, 4.0, -view_pos.z) : smoothstep(0.8, 2.2, -view_pos.z);
-        if (atm.soft.x > 0.0) {   // soft where it meets the road and what stands behind, over its size
-            float d = texelFetch(scene_depth, ivec2(gl_FragCoord.xy), 0).r;
-            // (a puff's own soft edge is short: the cloud lies low over the road,
-            // and over its whole size it faded into nothing against it)
-            float soft = puff ? clamp(params.z * 0.2, 0.1, 0.35) : 0.05;
-            if (d > 0.0) fade *= clamp((view_pos.z + 1e-3 / d) / soft, 0.0, 1.0);
-        }
-        // Where it will not show whatever its pattern is (in the eye's face, at
-        // the road, its faded last moments), the pattern is not worked out:
-        // a cloud about the camera is many puffs, each over much of the picture
-        if (fade * (puff ? color.a * (1.0 - params.x) : 1.0) < 1.0 / 255.0) discard;
-        vec4 c = dust();
-        c.a *= fade;
-        if (c.a < 1.0 / 255.0) discard;
-        c.rgb = min(c.rgb, vec3(atm.soft.z > 0.5 ? 8.0 : 1.0));
-        float fog = params.y * clamp(vp.params.z + (-view_pos.z) * vp.params.y, 0.0, 1.0);
-        if (fog > 0.0) c.rgb = mix(c.rgb, vp.fog_color.rgb * vp.fog_color.a * mist_light(view_pos), fog);
-        if (atm.haze.a > 0.0) c.rgb = distance_haze(c.rgb, view_pos, fog);
-        out_color = c;
-        out_glow = vec4(0.0, 0.0, 0.0, c.a);
-        return;
-    }
     if ((flags & TRANSLATOR) != 0u) col.rgb *= 16.0;
 
     // Sun shadow pass (fog_color.w < 0): only what stands near the ground casts
