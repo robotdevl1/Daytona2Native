@@ -435,7 +435,8 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
     {OPT_SAT, DISPLAY_TAB, L"PICTURE"}, {OPT_GAMMA, DISPLAY_TAB}, {OPT_SHARPEN, DISPLAY_TAB},
     {OPT_MENU_COLOUR, DISPLAY_TAB, L"MENU"},
     {OPT_UPDATES, DISPLAY_TAB, L"UPDATES"},
-    {OPT_SUN, LIGHTING_TAB, L"LIGHTING"}, {OPT_SHADOWS, LIGHTING_TAB}, {OPT_HDR, LIGHTING_TAB}, {OPT_AO, LIGHTING_TAB},
+    // (SUN SHADOWS first, with the heading: SUN is not shown in Daytona)
+    {OPT_SHADOWS, LIGHTING_TAB, L"LIGHTING"}, {OPT_SUN, LIGHTING_TAB}, {OPT_HDR, LIGHTING_TAB}, {OPT_AO, LIGHTING_TAB},
     {OPT_BLOOM, LIGHTING_TAB}, {OPT_HAZE, LIGHTING_TAB},
     {OPT_RT, LIGHTING_TAB, L"RAY TRACING"}, {OPT_REFLECT, LIGHTING_TAB}, {OPT_GI, LIGHTING_TAB},
     {OPT_DUST, LIGHTING_TAB, L"ARCADE ART"}, {OPT_HUD, LIGHTING_TAB}, {OPT_LIVERIES, LIGHTING_TAB},
@@ -452,13 +453,16 @@ const Frontend::OptionTab Frontend::OPTION_TABS[] = {
 };
 
 // Daytona USA 2 has none of Sega Rally 2's additions to its game (the dust,
-// the HD HUD and liveries, its difficulty in RAM), no menu music yet and no
-// update check; Sega Rally 2 none of Daytona's operator settings
+// the HD HUD and liveries, its difficulty in RAM) and no update check; Sega
+// Rally 2 none of Daytona's operator settings. Nor two of its looks: SUN
+// (its stronger sun turns Daytona's faces away from it almost black) and RT
+// REFLECTIONS (they are drawn on the cars Sega Rally 2's scene tweaks mark,
+// off in Daytona, so they showed nothing)
 bool Frontend::shown_for_game(Id id) const {
     bool d2 = id >= OPT_D2_DIFFICULTY && id <= OPT_D2_MOTOR;
     if (!daytona) return !d2 && id < OPT_NET_LINK;   // (linked play: Daytona's network board)
     return d2 || !(id == OPT_DUST || id == OPT_HUD || id == OPT_LIVERIES || id == OPT_DIFFICULTY ||
-                   id == OPT_UPDATES);
+                   id == OPT_UPDATES || id == OPT_SUN || id == OPT_REFLECT);
 }
 
 // Under each section's name in the column at the left
@@ -588,9 +592,14 @@ std::vector<Frontend::Item> Frontend::items() const {
             L"Only the sun's direct light and the light of the sky",
             L"Sunlight bounces off the ground, the walls and the banks and tints the cars, the dust and what is next to them (with ray tracing on)",
             L"The bounced light finer and from twice as far: rock faces and far banks too (heavier on the graphics card)"};
-        static const wchar_t* const RT_HINTS[3] = {
+        static const wchar_t* const GI_HINTS_D2[3] = {
+            L"Only the sun's direct light and the light of the sky",
+            L"Sunlight bounces off the track, the walls and the stands and tints what is next to them (with ray tracing on)",
+            L"The bounced light finer and from twice as far (heavier on the graphics card)"};
+        const wchar_t* const RT_HINTS[3] = {   // (not static: one hint depends on the game)
             L"Shadows from a shadow map and occlusion from the depth, as without ray tracing",
-            L"Sun shadows traced through the world: every car and tree, soft with distance",
+            daytona ? L"Sun shadows traced through the world, soft with distance (with SUN SHADOWS on)"
+                    : L"Sun shadows traced through the world: every car and tree, soft with distance",
             L"Also the ambient occlusion: corners and the ground under things, even off screen"};
         // The pads and the wheel the game sees (app.cpp fills `gamepads`): the
         // row's value, cut to fit, and the whole list as its hint
@@ -626,7 +635,8 @@ std::vector<Frontend::Item> Frontend::items() const {
                  L"Soft shadows in corners, under the cars and on the ground around things"},
                 {OPT_SUN, L"SUN", on_off(settings.sun), L"Stronger, warmer sunlight"},
                 {OPT_SHADOWS, L"SUN SHADOWS", on_off(settings.shadows),
-                 L"Cars, trees and scenery cast shadows away from the sun"},
+                 daytona ? L"The walls, stands and scenery cast shadows away from the sun"
+                         : L"Cars, trees and scenery cast shadows away from the sun"},
                 {OPT_RT, L"RAY TRACING", !rt_available ? L"N/A" : RT_MODES[settings.ray_tracing],
                  !rt_available ? L"Needs a graphics card with ray tracing (NVIDIA RTX, AMD RX 6000 or newer)"
                                : RT_HINTS[settings.ray_tracing],
@@ -641,7 +651,7 @@ std::vector<Frontend::Item> Frontend::items() const {
                  rt_available},
                 {OPT_GI, L"GLOBAL ILLUMINATION", !rt_available ? L"N/A" : GI_LEVELS[settings.gi],
                  !rt_available ? L"Needs a graphics card with ray tracing (NVIDIA RTX, AMD RX 6000 or newer)"
-                               : GI_HINTS[settings.gi],
+                               : (daytona ? GI_HINTS_D2 : GI_HINTS)[settings.gi],
                  rt_available},
                 {OPT_DUST, L"DUST", settings.dust ? L"ENHANCED" : L"ORIGINAL",
                  settings.dust ? L"Clouds of dust that billow and hang over the road, and stones thrown up by the wheels"

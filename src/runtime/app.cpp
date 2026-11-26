@@ -418,6 +418,7 @@ int main(int argc, char** argv) {
         ini.load("save/settings.ini");
         aa_auto = !ini.aa_saved && nvidia_card();
         if (aa_auto) ini.aa = 1;   // DLAA; DLSS QUALITY or MSAA once the screen and the GPU are known
+        ini.sun = ini.reflections = false;   // not in Daytona's menu (Frontend::shown_for_game): an older settings.ini's left off
         options_from_settings(g_opt, ini);
         g_pad_rumble = ini.vibration;
         g_trigger_share = ini.trigger_rumble / 100.0f;
@@ -1388,12 +1389,12 @@ int main(int argc, char** argv) {
                     renderer.set_distance_haze(s.haze ? haze_strength : 0);
                     renderer.set_bloom(g_opt.bloom = BLOOM_STRENGTH[s.bloom]);
                     renderer.set_ambient_occlusion(s.ao ? ao_strength : 0);
-                    renderer.set_sun(g_opt.sun = s.sun);
+                    renderer.set_sun(g_opt.sun = s.sun = false);   // SUN and RT REFLECTIONS: not in Daytona's menu
                     renderer.set_shadows((g_opt.shadows = s.shadows) ? 1.0f : 0.0f);
                     renderer.set_ray_tracing(g_opt.ray_tracing = s.ray_tracing);
                     renderer.set_soft_particles(g_opt.soft = s.soft);
                     renderer.set_hdr(g_opt.hdr = s.hdr);
-                    renderer.set_reflections(g_opt.reflections = s.reflections);
+                    renderer.set_reflections(g_opt.reflections = s.reflections = false);
                     renderer.set_global_illumination(g_opt.gi = s.gi);
                     renderer.set_sharpen((g_opt.sharpen = s.sharpen) ? 0.5f : 0.0f);
                     // Sega Rally 2's dust, HD HUD, liveries and difficulty stay
