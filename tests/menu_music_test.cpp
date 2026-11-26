@@ -117,6 +117,38 @@ int main() {
     mono.mix(two.data(), size_t(rate) * 2, 2, rate);
     CHECK(peak(two, rate, size_t(rate) * 2, 2, 0) > 0.45f && peak(two, rate, size_t(rate) * 2, 2, 1) > 0.45f);
 
+    {   // A `smpl` loop (Dsb2::extract_track): played once from the start, then
+        // only from the loop's start. The file: 0.25 s of tone, 0.25 s of silence,
+        // looped from the silence: after the first half second, nothing
+        const int hz = 32000, frames = hz / 2, from = hz / 4;
+        FILE* f = fopen(path, "wb");
+        auto put32 = [&](uint32_t v) { fwrite(&v, 4, 1, f); };
+        auto put16 = [&](uint16_t v) { fwrite(&v, 2, 1, f); };
+        uint32_t data = uint32_t(frames * 4);
+        fwrite("RIFF", 1, 4, f);
+        put32(36 + data + 68);
+        fwrite("WAVEfmt ", 1, 8, f);
+        put32(16), put16(1), put16(2), put32(hz), put32(hz * 4), put16(4), put16(16);
+        fwrite("data", 1, 4, f);
+        put32(data);
+        for (int i = 0; i < frames; i++) {
+            int16_t v = i < from ? int16_t(16384 * std::sin(2 * 3.14159265358979 * 440 * i / hz)) : 0;
+            put16(uint16_t(v)), put16(uint16_t(v));
+        }
+        fwrite("smpl", 1, 4, f);
+        put32(60);
+        for (uint32_t v : {0u, 0u, 31250u, 60u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, uint32_t(from), uint32_t(frames - 1), 0u, 0u}) put32(v);
+        fclose(f);
+        MenuMusic looped;
+        CHECK(looped.load(path));
+        CHECK(looped.loop_start() == size_t(from) && looped.length() == size_t(frames));
+        looped.update(true, 10, 0);
+        std::vector<float> o(size_t(hz) * 3 * 2, 0.0f);
+        looped.mix(o.data(), size_t(hz) * 3, 2, hz);
+        CHECK(peak(o, hz / 8, hz / 4, 2, 0) > 0.05f);    // the tone, once (fading in)
+        CHECK(peak(o, hz / 2 + 10, size_t(hz) * 3, 2, 0) < 0.001f);   // never again
+    }
+
     remove(path);
     if (g_failed) return printf("%d failed\n", g_failed), 1;
     printf("menu music: ok\n");

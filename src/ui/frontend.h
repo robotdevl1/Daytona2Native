@@ -60,7 +60,8 @@ struct FrontendSettings {
     int vibration = 2;      // gamepad vibration: 0 off, 1 low, 2 medium, 3 high
     int trigger_rumble = 100;   // the triggers' own motors (Xbox One / Series pads), % of VIBRATION's strength, steps of 10
     bool splash = true;     // the logo video at launch (splash_screens = 0: straight to the menu)
-    bool menu_music = true; // a tune of the music board in the menus (Daytona: stream 12, app.cpp)
+    bool menu_music = true; // a tune of the music board in the menus (Daytona: menu_track, app.cpp)
+    int menu_track = 17;    // Daytona: which, the music board's stream 17 or 12 (app.cpp, kMenuTracks)
     bool check_updates = true;     // at launch, news.txt on GitHub: a window with what is new and UPDATE NOW
     int news_seen = 0;             // the newest news.txt entry the player closed with LATER
     bool dome = false;             // Daytona PE: BEGINNER is raced on Battle on the Edge's dome (runtime dome.h)
@@ -156,6 +157,7 @@ public:
     std::string link_at_launch;
     int port_at_launch = 7700;
     std::wstring link_status;
+    bool own_menu_music = false;   // third_party/menu/music.mp3 or .wav plays instead of the game's tunes
     std::wstring gamepads;  // the pads connected, for the CONTROLS tab ("" = none)
     bool pad_prompts = false;   // a gamepad drives the menu: its buttons in the key help and hints, not the keyboard's
 

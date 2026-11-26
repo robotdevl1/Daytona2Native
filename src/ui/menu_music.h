@@ -19,6 +19,10 @@ class MenuMusic {
 public:
     ~MenuMusic() { close(); }
     bool open();    // false: there is no music file. The file is read in the background
+    // The same with `fallback` in place of g_menu_music_path (your own file still first)
+    bool open(const std::string& fallback);
+    // Your own third_party/menu/music.mp3 or .wav ("" if neither is there)
+    static std::string own_file();
     // One file: 16-bit PCM WAV or MP3, by its content. False if it is neither
     bool load(const char* path);
     void close();
@@ -33,6 +37,7 @@ public:
 
     int rate() const { return rate_; }
     size_t length() const { return pcm_.size() / 2; }   // frames
+    size_t loop_start() const { return loop_start_; }   // where the end runs into (a WAV's `smpl` loop; else 0)
 
 private:
     std::thread loader_;
@@ -41,6 +46,7 @@ private:
     // Written before ready_ is set, only read afterwards
     std::vector<float> pcm_;   // stereo, full scale = 1
     int rate_ = 0;
+    size_t loop_start_ = 0;
     std::atomic<bool> ready_{false};
 
     // Main thread to audio thread

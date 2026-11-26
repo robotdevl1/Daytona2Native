@@ -28,6 +28,16 @@ bool read_file(const char* path, std::vector<uint8_t>& bytes) {
 uint32_t le32(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
 uint16_t le16(const uint8_t* p) { return uint16_t(p[0] | p[1] << 8); }
 
+// The first loop of a `smpl` chunk (its start frame), anywhere in the file; 0 if none
+size_t wav_loop_start(const std::vector<uint8_t>& b) {
+    for (size_t p = 12; p + 8 <= b.size();) {
+        size_t size = std::min<size_t>(le32(&b[p + 4]), b.size() - (p + 8)), body = p + 8;
+        if (memcmp(&b[p], "smpl", 4) == 0 && size >= 36 + 24 && le32(&b[body + 28]) > 0) return le32(&b[body + 36 + 8]);
+        p = body + size + (size & 1);
+    }
+    return 0;
+}
+
 // 16-bit PCM, one or two channels
 bool decode_wav(const std::vector<uint8_t>& b, std::vector<float>& pcm, int& rate) {
     if (b.size() < 12 || memcmp(b.data(), "RIFF", 4) != 0 || memcmp(b.data() + 8, "WAVE", 4) != 0) return false;
@@ -96,25 +106,42 @@ bool MenuMusic::load(const char* path) {
     if (!read_file(path, bytes)) return false;
     std::vector<float> pcm;
     int rate = 0;
-    if (!decode_wav(bytes, pcm, rate)) {
+    size_t loop_start = 0;
+    if (decode_wav(bytes, pcm, rate)) {
+        loop_start = wav_loop_start(bytes);
+    } else {
         pcm.clear();
         if (!decode_mp3(bytes, pcm, rate)) return false;
     }
+    loop_start_ = loop_start < pcm.size() / 2 ? loop_start : 0;
     pcm_ = std::move(pcm);
     rate_ = rate;
     ready_.store(true, std::memory_order_release);
     return true;
 }
 
-bool MenuMusic::open() {
+std::string MenuMusic::own_file() {
+    for (const char* path : {"third_party/menu/music.mp3", "third_party/menu/music.wav"})
+        if (FILE* f = fopen(path, "rb")) {
+            fclose(f);
+            return path;
+        }
+    return "";
+}
+
+bool MenuMusic::open() { return open(g_menu_music_path); }
+
+bool MenuMusic::open(const std::string& fallback) {
     if (loader_.joinable() || ready_) return true;
-    for (const char* path : {"third_party/menu/music.mp3", "third_party/menu/music.wav", g_menu_music_path.c_str()}) {
+    for (const char* path : {"third_party/menu/music.mp3", "third_party/menu/music.wav", fallback.c_str()}) {
         FILE* f = fopen(path, "rb");
         if (!f) continue;
         fclose(f);
         path_ = path;
         loader_ = std::thread([this] {
-            if (load(path_.c_str())) printf("[menu] music %s (%.0f s at %d Hz)\n", path_.c_str(), double(length()) / rate_, rate_);
+            if (load(path_.c_str()))
+                printf("[menu] music %s (%.0f s at %d Hz, looped from %.2f s)\n", path_.c_str(), double(length()) / rate_,
+                       rate_, double(loop_start_) / rate_);
             else fprintf(stderr, "[menu] could not read the music %s: it is not a 16-bit WAV or an MP3\n", path_.c_str());
         });
         return true;
@@ -142,11 +169,11 @@ void MenuMusic::mix(float* out, size_t frames, int channels, int rate) {
     // A second to come in, half a second to go when the game starts
     const float up = 1.0f / float(rate), down = 2.0f / float(rate);
     const double step = double(rate_) / rate;
-    const size_t n = pcm_.size() / 2;
+    const size_t n = pcm_.size() / 2, from = loop_start_;
     for (size_t i = 0; i < frames; i++) {
         level_ = want ? std::min(1.0f, level_ + up) : std::max(0.0f, level_ - down);
         if (level_ <= 0 && !want) break;
-        size_t a = size_t(pos_) % n, b = (a + 1) % n;   // the end runs into the start: it loops
+        size_t a = std::min(size_t(pos_), n - 1), b = a + 1 < n ? a + 1 : from;   // the end runs into the loop's start
         float t = float(pos_ - std::floor(pos_)), g = level_ * volume;
         float* o = out + i * size_t(channels);
         for (int c = 0; c < 2; c++) {
@@ -154,6 +181,6 @@ void MenuMusic::mix(float* out, size_t frames, int channels, int rate) {
             o[c] = std::clamp(o[c] + v * g, -1.0f, 1.0f);
         }
         pos_ += step;
-        if (pos_ >= double(n)) pos_ -= double(n);
+        if (pos_ >= double(n)) pos_ -= double(n - from);
     }
 }

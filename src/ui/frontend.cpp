@@ -233,6 +233,7 @@ void FrontendSettings::load(const char* path) {
         else if (k == "trigger_rumble") trigger_rumble = std::clamp(atoi(value) / 10 * 10, 0, 100);
         else if (k == "splash_screens") splash = on;
         else if (k == "menu_music") menu_music = on;
+        else if (k == "menu_track") menu_track = atoi(value) == 12 ? 12 : 17;
         else if (k == "beginner_course") dome = v == "dome";
         else if (k == "check_updates") check_updates = on;
         else if (k == "news_seen") news_seen = std::max(0, atoi(value));
@@ -272,6 +273,7 @@ std::string FrontendSettings::text() const {
     out += "link_players = " + std::to_string(link_players) + "\n";
     out += "link_address = " + (link_address.empty() ? std::string("-") : link_address) + "\n";
     out += "link_port = " + std::to_string(link_port) + "\n";
+    out += "menu_track = " + std::to_string(menu_track) + "\n";
     out += std::string("link_find = ") + (link_find ? "1" : "0") + "\n";
     return out;
 }
@@ -602,9 +604,14 @@ std::vector<Frontend::Item> Frontend::items() const {
                  L"Smooth: the 3D is also drawn between the game's 57.5 frames, at your monitor's refresh rate"},
                 {OPT_VOLUME, L"EFFECTS", std::to_wstring(settings.volume), L"Volume of the sound effects and voices"},
                 {OPT_MUSIC, L"MUSIC", std::to_wstring(settings.music), L"Volume of the music"},
-                {OPT_MENU_MUSIC, L"MENU MUSIC", on_off(settings.menu_music),
-                 daytona ? L"A tune the game never plays, in the menus, at the music volume (or your own third_party/menu/music.mp3)"
-                         : L"The game's Main Title in the menus, at the music volume (or your own third_party/menu/music.mp3)"},
+                {OPT_MENU_MUSIC, L"MENU MUSIC",
+                 !daytona || own_menu_music ? on_off(settings.menu_music)
+                 : !settings.menu_music     ? std::wstring(L"OFF")
+                                            : L"TRACK " + std::to_wstring(settings.menu_track),
+                 own_menu_music ? L"Your own third_party/menu/music file in the menus, at the music volume"
+                 : daytona      ? L"One of two tunes the game never plays (the music board's tracks 17 and 12), in the menus, "
+                                  L"at the music volume (or your own third_party/menu/music.mp3)"
+                                : L"The game's Main Title in the menus, at the music volume (or your own third_party/menu/music.mp3)"},
                 {OPT_SPEAKERS, L"SPEAKERS", SPEAKERS[settings.speakers], SPEAKER_HINTS[settings.speakers]},
                 {OPT_REAR, L"REAR BOOST", settings.rear_boost ? L"+" + std::to_wstring(settings.rear_boost) + L" DB" : std::wstring(L"OFF"),
                  L"Louder rear speakers, as the cabinet's seat speakers"},
@@ -878,7 +885,16 @@ void Frontend::activate(const Item& it, int dir) {
         push(Action::SettingsChanged);
         break;
     case OPT_UPDATES: settings.check_updates = !settings.check_updates; push(Action::SettingsChanged); break;
-    case OPT_MENU_MUSIC: settings.menu_music = !settings.menu_music; push(Action::SettingsChanged); break;
+    case OPT_MENU_MUSIC:
+        if (!daytona || own_menu_music) settings.menu_music = !settings.menu_music;
+        else {   // TRACK 17, TRACK 12, OFF
+            int at = !settings.menu_music ? 2 : settings.menu_track == 12 ? 1 : 0;
+            at = (at + dir + 3) % 3;
+            settings.menu_music = at != 2;
+            if (at != 2) settings.menu_track = at == 0 ? 17 : 12;
+        }
+        push(Action::SettingsChanged);
+        break;
     case OPT_SPEAKERS: settings.speakers = (settings.speakers + dir + 3) % 3; push(Action::SettingsChanged); break;
     case OPT_REAR: settings.rear_boost = (settings.rear_boost + 3 * dir + 15) % 15; push(Action::SettingsChanged); break;
     case OPT_SAMPLES: settings.cubic_samples = !settings.cubic_samples; push(Action::SettingsChanged); break;

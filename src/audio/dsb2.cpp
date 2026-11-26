@@ -70,7 +70,7 @@ bool Dsb2::init(std::vector<uint8_t> program, std::vector<uint8_t> mpeg) {
 }
 
 bool Dsb2::extract_track(const std::vector<uint8_t>& program, const std::vector<uint8_t>& mpeg, int track, int channel,
-                         const char* wav_path, size_t loop) {
+                         const char* wav_path, size_t loop, size_t loop_start) {
     if (program.size() < 0x9000 || mpeg.size() < 4) return false;
     bool swapped = program[0] == 0xF0 && program[1] == 0x00;   // as in init()
     auto byte = [&](size_t a) { return a < program.size() ? program[swapped ? a ^ 1 : a] : uint8_t(0); };
@@ -106,7 +106,28 @@ bool Dsb2::extract_track(const std::vector<uint8_t>& program, const std::vector<
     // A loop: the frames up to `loop`, the first ones blended from what the
     // stream plays after `loop` (so the jump back from the end continues the
     // music) into the start
-    if (loop > 0) {
+    const size_t tail = size_t(hz) / 4;   // the cross-fade into loop_start (0.25 s)
+    if (loop > 0 && loop_start >= tail) {
+        const size_t frames = pcm.size() / 2;
+        if (loop > frames || loop_start + tail >= loop) {
+            fprintf(stderr, "[dsb] track %d: loop %zu-%zu does not fit (%zu frames)\n", track, loop_start, loop, frames);
+            return false;
+        }
+        // The last `tail` frames before loop_end go over into those before
+        // loop_start (equal power: the two are alike but not the same
+        // recording, so their sum keeps the level); the jump back then lands
+        // where that music goes on
+        for (size_t i = 0; i < tail; i++) {
+            double t = (double(i) + 0.5) / double(tail);
+            double out = std::cos(t * 1.5707963267948966), in = std::sin(t * 1.5707963267948966);
+            for (int c = 0; c < 2; c++) {
+                double v = pcm[(loop - tail + i) * 2 + c] * out + pcm[(loop_start - tail + i) * 2 + c] * in;
+                pcm[(loop - tail + i) * 2 + c] = int16_t(std::clamp(std::lround(v), -32768l, 32767l));
+            }
+        }
+        pcm.resize(loop * 2);
+    } else if (loop > 0) {
+        loop_start = 0;
         const size_t frames = pcm.size() / 2, fade = size_t(hz) / 10;
         if (loop + fade > frames) {
             fprintf(stderr, "[dsb] track %d: loop at %zu is past its end (%zu frames)\n", track, loop, frames);
@@ -134,8 +155,10 @@ bool Dsb2::extract_track(const std::vector<uint8_t>& program, const std::vector<
     uint32_t data = uint32_t(pcm.size() * 2);
     auto put32 = [&](uint32_t v) { fwrite(&v, 4, 1, f); };
     auto put16 = [&](uint16_t v) { fwrite(&v, 2, 1, f); };
+    // A loop that does not start at 0: a `smpl` chunk with it (60 bytes)
+    const bool smpl = loop > 0 && loop_start > 0;
     fwrite("RIFF", 1, 4, f);
-    put32(36 + data);
+    put32(36 + data + (smpl ? 68 : 0));
     fwrite("WAVEfmt ", 1, 8, f);
     put32(16);
     put16(1);
@@ -147,6 +170,13 @@ bool Dsb2::extract_track(const std::vector<uint8_t>& program, const std::vector<
     fwrite("data", 1, 4, f);
     put32(data);
     bool ok = fwrite(pcm.data(), 2, pcm.size(), f) == pcm.size();
+    if (smpl) {   // manufacturer, product, period, MIDI note, pitch, SMPTE x2, 1 loop, no extra; the loop: id, forward, start, last frame, fraction, forever
+        fwrite("smpl", 1, 4, f);
+        put32(60);
+        for (uint32_t v : {0u, 0u, uint32_t(1000000000u / uint32_t(hz)), 60u, 0u, 0u, 0u, 1u, 0u,
+                           0u, 0u, uint32_t(loop_start), uint32_t(loop - 1), 0u, 0u})
+            put32(v);
+    }
     ok = fclose(f) == 0 && ok;
     if (ok) printf("[dsb] track %d (%06X-%06X, %.0f s) written to %s\n", track, from, to, double(pcm.size() / 2) / hz, wav_path);
     else remove(wav_path);

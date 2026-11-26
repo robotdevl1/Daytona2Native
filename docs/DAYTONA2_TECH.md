@@ -977,19 +977,39 @@ wheel is held and the accelerator accepts it (`aim160/128` ADVANCED,
 `aim190/128` EXPERT, `aim230/128` to `aim255/128` CHALLENGE, then `gas@F`).
 
 **The menu music** (2026-11-20, the user's choice): stream 12, which the game
-never plays, the same for both games. At launch, if `data/menu_music_12.wav`
-is missing, `Dsb2::extract_track(..., 12, -1, path, 903535)` decodes it from
-the ROM in stereo (`channel` -1; Sega Rally 2's menu took one channel to
-both sides) and keeps it as a loop: the stream (48.5 s) ends in a fade from
-about 44 s, and its opening comes round again at 28.235 s (the first 4 s'
-envelope matches best there, 0.74; the bar is about 3.53 s), so the first
-903,535 frames are kept, their first 0.1 s cross-faded from what follows the
-cut into the opening, and `MenuMusic` loops the file. Measured: the step
-across the seam (274, 313) is under the track's average sample-to-sample
-step (487), and its last half second is at full level. MENU MUSIC (OPTIONS,
-the sound tab) is now shown for Daytona and on by default. Not checked by
-ear here: `--wav` records the sound board alone, not the menu music, which
-is mixed in at the output (`AudioOut::set_extra`).
+never plays; since 2026-11-26 stream 17 by default and MENU MUSIC (the AUDIO
+tab) TRACK 17, TRACK 12 or OFF (settings.ini `menu_music`, `menu_track`).
+Both are decoded at launch from the ROM in stereo into
+`data/menu_music_<stream>_<loop start>_<loop end>.wav` (the name carries
+the loop: a change decodes anew) by `Dsb2::extract_track(..., loop_end,
+loop_start)`; `MenuMusic` (one for each, `app.cpp`; a change fades one out
+and the other in) plays the file once, then loops from the start written in
+its `smpl` chunk. The jump: the last 0.25 s before the loop's end
+cross-fade (equal power) into the 0.25 s before its start, so the music
+goes on from there (the step across the seam is then the music's own).
+Your own `third_party/menu/music.mp3` (or `.wav`) still plays instead, with
+the row ON / OFF.
+
+How the loops were chosen (2026-11-26; ffmpeg's decode of the streams in
+`out/music/` lines up with the game's to the sample; numpy, 48 log bands
+of 2048-point spectra every 8 ms): the pairs of moments the music matches
+across several seconds on both sides, the longest apart, ending before the
+fade, then the seam put on a downbeat and moved to the sample where the
+waveforms over +-0.25 s match best. Neither tune is a sample-exact repeat
+(played, not copied: waveform correlation at most 0.7), hence the cross-fade.
+- Stream 12 (48.5 s, fading from about 44 s; 68 bpm, bars of 3.53 s): the
+  whole tune is one 11-bar cycle (38.83 s; spectral match about 0.85 for
+  3.5 s each side). Looped 3.970 s -> 42.794 s (frames 127039 ->
+  1369394): 38.8 s a round, against 28.2 s before (the old loop went back
+  to 0 from 28.235 s and left 14 s out).
+- Stream 17 (47.0 s, fading from about 45.6 s; 120 bpm, bars of 2 s): less
+  repetitive. Its bars 8-9 come back as 19-20 (11 bars, 22 s, match 0.80 at
+  the seam, waveform 0.70); the longer spans (34-40 s) only match at about
+  0.5, which would be heard as a jump. Looped 18.645 s -> 40.644 s (frames
+  596640 -> 1300595): the first 40.6 s once, then 22 s rounds.
+- To listen: `out/music/menu_loop_seam_17.wav` and `_12.wav`, 8 s before
+  the jump and 8 s after (made by the analysis, not by the game). Not
+  checked by ear here.
 `out/music/stream_NN.wav` (and `.mp2`): all 18 decoded for listening
 (ffmpeg on the raw stream; not in git, made from the ROM).
 

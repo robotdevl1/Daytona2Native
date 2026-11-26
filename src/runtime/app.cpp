@@ -203,6 +203,18 @@ static std::vector<std::pair<std::string, std::string>> settings_lines(const Fro
     return lines;
 }
 
+// The menus' music (MENU MUSIC: FrontendSettings::menu_track): the music
+// board's stream and its loop, frames at 32 kHz (the tech doc's analysis)
+struct MenuTrack {
+    int stream;
+    size_t loop_start, loop_end;
+};
+static constexpr MenuTrack kMenuTracks[2] = {{17, 596640, 1300595}, {12, 127039, 1369394}};
+static std::string menu_track_path(const MenuTrack& t) {
+    return "data/menu_music_" + std::to_string(t.stream) + "_" + std::to_string(t.loop_start) + "_" +
+           std::to_string(t.loop_end) + ".wav";
+}
+
 // The NETWORK tab's NOW: the link of this launch (g_opt.link), as it is
 static std::wstring link_status_now() {
     if (!net_board_attached()) return L"NOT LINKED";
@@ -475,19 +487,21 @@ int main(int argc, char** argv) {
     {
         std::vector<uint8_t> program, samples, dsb_program, dsb_mpeg;
         if (!load_game_rom(program, samples, dsb_program, dsb_mpeg)) return 1;
-        // The menus' music: stream 12 of the music board, a tune the game
-        // never plays (tech doc, The music board's streams; both games have
-        // the same music ROM, so the same tune). Decoded once from the ROM
-        // into data/ (not distributed); the file name carries the choice, so
-        // a new one is decoded. It ends in a fade: kept up to 28.235 s, where
-        // its opening comes round again (frame 903535 at 32 kHz), looped there
-        constexpr int kMenuStream = 12;
-        constexpr size_t kMenuLoop = 903535;
-        char menu_wav[64];
-        snprintf(menu_wav, sizeof menu_wav, "data/menu_music_%02d.wav", kMenuStream);
-        g_menu_music_path = menu_wav;
-        if (FILE* f = fopen(menu_wav, "rb")) fclose(f);
-        else Dsb2::extract_track(dsb_program, dsb_mpeg, kMenuStream, -1, menu_wav, kMenuLoop);
+        // The menus' music: streams 17 and 12 of the music board, tunes the
+        // game never plays (tech doc, The music board's streams; both games
+        // have the same music ROM). Decoded once from the ROM into data/ (not
+        // distributed); the file name carries the loop, so a new one is
+        // decoded. Each ends in a fade: played once to the loop's end, then
+        // looped from its start, the two a whole number of bars apart where
+        // the music matches (found by analysis, tech doc): 17 from 18.645 s
+        // to 40.644 s (11 bars of 2 s), 12 from 3.970 s to 42.794 s (11 bars
+        // of 3.53 s), frames at 32 kHz
+        for (const MenuTrack& t : kMenuTracks) {
+            std::string wav = menu_track_path(t);
+            if (FILE* f = fopen(wav.c_str(), "rb")) fclose(f);
+            else Dsb2::extract_track(dsb_program, dsb_mpeg, t.stream, -1, wav.c_str(), t.loop_end, t.loop_start);
+        }
+        g_menu_music_path = menu_track_path(kMenuTracks[0]);
         if (!getenv("LW_NOSOUND")) {
             g_sound.init(std::move(program), std::move(samples), g_opt.headless ? nullptr : &g_audio);
             // The music board (DSB2): its own 68000 and the MPEG streams
@@ -1501,20 +1515,32 @@ int main(int argc, char** argv) {
             menu_was = frontend.screen();
             if (!frontend.active()) pad_in_menu = false;   // a menu opened later starts with the mouse
             {   // the menus' music: over the backdrop, not over a paused game nor during the splash
-                static MenuMusic& music = *new MenuMusic;   // never destroyed: the audio thread reads it to the end
-                static bool music_tried = false;
+                // the two tunes (kMenuTracks), the one chosen heard (a change
+                // fades one out and the other in), or your own file alone;
+                // never destroyed: the audio thread reads them to the end
+                static MenuMusic* music = new MenuMusic[2];
+                static bool music_tried = false, own_music = false;
                 static double music_time = qpc_seconds();
                 if (!music_tried) {
                     music_tried = true;
-                    if (music.open())
+                    std::string own = MenuMusic::own_file();
+                    own_music = !own.empty();
+                    bool any = music[0].open(own_music ? own : menu_track_path(kMenuTracks[0]));
+                    if (!own_music) any = music[1].open(menu_track_path(kMenuTracks[1])) || any;
+                    if (any)
                         g_audio.set_extra([](void* m, float* out, size_t frames, int channels, int rate) {
-                            static_cast<MenuMusic*>(m)->mix(out, frames, channels, rate);
-                        }, &music);
+                            MenuMusic* both = static_cast<MenuMusic*>(m);
+                            both[0].mix(out, frames, channels, rate);
+                            both[1].mix(out, frames, channels, rate);
+                        }, music);
+                    frontend.own_menu_music = own_music;
                 }
                 double t = qpc_seconds();
-                music.update(frontend.active() && !frontend.over_game() && !frontend.splash() && !frontend.starting &&
-                                 frontend.settings.menu_music,
-                             frontend.settings.music, t - music_time);
+                bool heard = frontend.active() && !frontend.over_game() && !frontend.splash() && !frontend.starting &&
+                             frontend.settings.menu_music;
+                bool second = !own_music && frontend.settings.menu_track == kMenuTracks[1].stream;
+                music[0].update(heard && !second, frontend.settings.music, t - music_time);
+                music[1].update(heard && second, frontend.settings.music, t - music_time);
                 music_time = t;
             }
             presenter.set_cursor_visible(frontend.active() && !pad_in_menu && !frontend.splash());
