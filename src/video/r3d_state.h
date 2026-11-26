@@ -30,6 +30,7 @@ struct R3DFrameState {
     double time = 0, flushed = 0;
     uint64_t vblank = 0;   // the game's frame counter when it was finished
     bool dome = false;     // the dome's overlay was on (runtime dome.h): its VROM pages are Battle on the Edge's
+    bool course_marker_blue = false;   // the course select's brackets in blue (dome.h: g_marker_blue)
 };
 
 // The culling and polygon RAM of one FrameState as flat page tables, for the

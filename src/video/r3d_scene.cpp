@@ -123,6 +123,7 @@ uint32_t R3DSceneBuilder::model_word(uint32_t addr) const {
 void R3DSceneBuilder::build(const R3DFrameState& state, R3DScene& out) {
     rd_.reset(state);
     dome_ = state.dome && alt_vrom_;
+    marker_blue_ = state.course_marker_blue;
     frame_vblank_ = state.vblank;
     out_ = &out;
     keys_.clear();
@@ -1278,6 +1279,12 @@ void R3DSceneBuilder::node(uint32_t addr, const Mat& parent, Attribs a, int dept
 
 void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
     if (a.alpha <= 0) return;
+    // The course select's corner brackets (Power Edition: 16 flat red
+    // triangles round the highlighted course, in VROM, a viewport of their
+    // own at priority 3; the scene dump names it by its end, 72E4A3): blue
+    // for BEGINNER with VIEW held, the other scenery
+    constexpr uint32_t kCourseMarker = 0x72E40B;
+    recolour_ = marker_blue_ && (addr & 0xFFFFFF) == kCourseMarker;
     {   // LW_MODEL_LOG=lo,hi (hex model addresses, debugging aid): each model in
         // that range once, with the culling node that last led to it
         static uint32_t lo = 1, hi = 0;
@@ -1379,6 +1386,7 @@ void R3DSceneBuilder::model(uint32_t addr, const Mat& m, const Attribs& a) {
                 g = (c >> 8) & 0xFF;
                 b = c & 0xFF;
             }
+            if (recolour_) r = 0x10, g = 0x60, b = 0xFF;
             bool poly_alpha = !(h[6] & 0x800000);
             float alpha = poly_alpha ? float((h[6] >> 18) & 0x3F) / 32.0f : 1.0f;
             if (h[0] & 0x200) alpha *= 0.5f;

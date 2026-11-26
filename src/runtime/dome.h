@@ -27,10 +27,10 @@ extern std::atomic<bool> g_wanted;
 // The overlay is on: set at the course's load (course 1 and the dome wanted),
 // off at the load of anything else
 extern std::atomic<bool> g_active;
-// For the window, a notice: 1 the dome / 2 the outdoor course chosen with
-// VIEW held, 3 BEGINNER highlighted on the course select (how to get the
-// other scenery)
-extern std::atomic<int> g_notice;
+// The course select's corner brackets in blue instead of red: BEGINNER
+// highlighted with VIEW held (the other scenery), and kept through the
+// select's close when it was chosen so (the scene builder: R3DFrameState)
+extern std::atomic<bool> g_marker_blue;
 
 // The overlay's pages, or nullptr when it is off or the page is PE's
 const uint8_t* crom(size_t offset);                  // the fixed CROM, file offset

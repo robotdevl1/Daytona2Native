@@ -22,7 +22,7 @@
 namespace dome {
 
 std::atomic<bool> g_default{false}, g_wanted{false}, g_active{false};
-std::atomic<int> g_notice{0};
+std::atomic<bool> g_marker_blue{false};
 
 namespace {
 
@@ -420,17 +420,22 @@ void frame() {
     bool on_select = rd8(kScene) == 0x0D && rd32(kSelectStep) == kCourseSelect;   // 0x0D: the selects
     if (on_select) {
         uint8_t cursor = rd8(kCursor);
-        if (cursor == 1 && cursor_was != 1) g_notice = 3;   // landed on BEGINNER: how to get the other one
         cursor_was = cursor;
         view_held = view;
+        g_marker_blue = cursor == 1 && view;
     } else if (on_select_was) {
         bool beginner = cursor_was == 1, held = view_held || view;
         g_wanted = g_default != (beginner && held);
-        if (beginner && held) g_notice = g_wanted ? 1 : 2;
+        g_marker_blue = beginner && held;   // blue through the select's close (0xADED0, 0xADF98)
         printf("[dome] course select: course %d chosen, VIEW %s: %s at frame %llu\n", cursor_was, held ? "held" : "not held",
                g_wanted ? "DOME" : "OUTDOOR", (unsigned long long)g_video_frame);
         cursor_was = 0xFF;
     }
+    else if (g_marker_blue && !(rd8(kScene) == 0x0D && (rd32(kSelectStep) == 0xADED0 || rd32(kSelectStep) == 0xADF98)))
+        g_marker_blue = false;   // the car select or another scene
+    {   static bool was = false;
+        if (g_marker_blue != was) printf("[dome] course select brackets %s at frame %llu\n", g_marker_blue ? "blue" : "red",
+                                         (unsigned long long)g_video_frame), was = g_marker_blue; }
     on_select_was = on_select;
 }
 

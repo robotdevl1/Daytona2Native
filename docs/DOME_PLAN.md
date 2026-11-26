@@ -114,10 +114,10 @@ cost:
   (`settings.ini` `beginner_course`).
 - **A variant on the course select** (the user's choice, done 2026-11-23;
   changed the same day at the user's wish): BEGINNER chosen with VIEW held
-  is the dome (the other scenery than the setting's), a notice as BEGINNER
-  is highlighted and one at the choice. To do: the
-  notice's own look (it borrows the achievement toast), and perhaps BOTE's
-  own BEGINNER preview on the select.
+  is the dome (the other scenery than the setting's). Shown since
+  2026-11-26 by the select's red corner brackets turning blue while VIEW
+  is held on BEGINNER (the achievement-toast notices are gone). To do:
+  perhaps BOTE's own BEGINNER preview on the select.
 - **A fifth position on the wheel** (the user's preferred end state): the
   select's code changed for five entries, and the art for a fifth label and
   preview placed in the 2D layers or the select's 3D scene. The most work:

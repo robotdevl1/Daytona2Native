@@ -86,6 +86,40 @@ sound and controls settings, linked play, and the arcade's own (difficulty,
 game mode and laps, country and language, vocal, free play, wheel force).
 The colours match Supermodel's.
 
+## The dome (Battle on the Edge's BEGINNER course)
+
+Power Edition replaced the original Daytona USA 2's indoor speedway with
+an outdoor one on the same track. With Battle on the Edge's ROM
+(`daytona2.zip`) next to Power Edition's at build time, the dome comes back
+as BEGINNER's other scenery:
+
+1. Insert a coin and start a game as usual.
+2. On the course select, steer to **BEGINNER**.
+3. Hold **VIEW** (V on the keyboard, Y on an Xbox pad, the cabinet's VIEW
+   button on a wheel). The flashing red corners around BEGINNER turn
+   **blue**: the other scenery is chosen.
+4. Keep VIEW held as you accept (GAS) or let the countdown run out. The
+   race is in the dome.
+
+Without VIEW, BEGINNER is the outdoor course. The launch menu's GAME tab
+has a **BEGINNER COURSE** setting (OUTDOOR / THE DOME) that swaps the two:
+set to THE DOME, BEGINNER is the dome, and blue corners (VIEW held) mean the
+outdoor course. The dome is only offered when Battle on the Edge's ROM is
+found in `data/daytona2/`.
+
+How it works: the dome uses the same track as Power Edition's BEGINNER,
+so the game races it as Power Edition's course with Battle on the Edge's
+scenery. Battle on the Edge's ROM pages are served in place of Power
+Edition's while the dome is the course, and its course objects' code is
+moved over at build time by `tools/transplant.py`, which reads your ROM.
+The details are here:
+
+- [docs/DOME_PLAN.md](docs/DOME_PLAN.md): the plan, the approach found in
+  the proof of concept, and a log of the work.
+- [docs/DAYTONA2_TECH.md, The courses of the two games](docs/DAYTONA2_TECH.md#the-courses-of-the-two-games-for-the-dome-in-power-edition):
+  the findings (how each game picks a course, the ROM pages, the
+  transplanted objects, the course select and its blue corners).
+
 ## Build (Linux)
 
 You need your own ROM sets: `dayto2pe.zip` (Power Edition) and, for the

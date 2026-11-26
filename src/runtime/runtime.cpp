@@ -528,6 +528,7 @@ void r3d_flush() {
     state->flushed = state->time = qpc_seconds();
     state->vblank = g_frame;
     state->dome = dome::g_active.load(std::memory_order_relaxed);   // the scene builder reads the dome's models
+    state->course_marker_blue = dome::g_marker_blue.load(std::memory_order_relaxed);
     // At real speed the frame is dated by its vblank: the game finishes its
     // frames a few ms after the vblank, by a varying amount, and that jitter
     // would make the interpolated motion uneven

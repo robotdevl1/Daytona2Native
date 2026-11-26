@@ -1337,16 +1337,6 @@ int main(int argc, char** argv) {
             if (wrc.right > 0 && wrc.bottom > 0)
                 g_wide_view = compute_layout(float(wrc.right), float(wrc.bottom), g_opt.max_aspect).view_w / SCREEN_W;
         }
-        if (int notice = dome::g_notice.exchange(0); notice && toast_shown) {   // the course select's BEGINNER
-            bool other_is_dome = !dome::g_default;
-            if (notice == 3)
-                toast.replace(1, other_is_dome ? L"BEGINNER: THE DOME?" : L"BEGINNER: OUTDOOR?",
-                              other_is_dome ? L"Hold VIEW as you choose it for Battle on the Edge's indoor speedway"
-                                            : L"Hold VIEW as you choose it for Power Edition's outdoor speedway");
-            else
-                toast.replace(1, notice == 1 ? L"BEGINNER: THE DOME" : L"BEGINNER: OUTDOOR",
-                              notice == 1 ? L"Battle on the Edge's indoor speedway" : L"Power Edition's outdoor speedway");
-        }
         if (toast_shown) {
             for (int i : stats_take_new_achievements())
                 toast.push(achievement_table()[size_t(i)].name, achievement_table()[size_t(i)].text);

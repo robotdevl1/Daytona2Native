@@ -1506,8 +1506,8 @@ whenever BOTE's ROM is there, `LW_DOME=0` not): the GAME tab's BEGINNER
 COURSE (OUTDOOR / THE DOME, `settings.ini` `beginner_course`) is the
 default; BEGINNER chosen with VIEW held is the other one, for that game
 (`dome::frame`: decided as the select's step leaves `0xADDD4`, with the
-course still highlighted; VIEW no longer changes the setting). Notices:
-a hint as BEGINNER is highlighted, the choice when VIEW was held (checked
+course still highlighted; VIEW no longer changes the setting). Shown by
+the brackets below turning blue; until 2026-11-26 by notices (checked
 2026-11-23 with `--auto coin@1000,start@1100,view+@1600,start@1400,
 start@1700,...`: the log's `[dome] course select: course 1 chosen, VIEW
 held: DOME`, both notices on screen, the race in the dome; without VIEW,
@@ -1519,9 +1519,20 @@ selects' task keeps its step at `0x500338`: `0xADDD4` the course select
 race); the highlighted course is `0x500340` (1 BEGINNER, 2 ADVANCED, 3
 EXPERT; it stays after the choice). The toggle tests the scene byte 0x0D
 and the step `0xADDD4`. Wrong first tries: `0x73797A` (a frame
-counter, 7f) and `0x731271` (0x34 for only part of the select). The notice
-replaces an earlier one still showing (`AchievementToast::replace`), so a
-press shows the new choice at once.
+counter, 7f) and `0x731271` (0x34 for only part of the select).
+
+The course select's corner brackets (2026-11-26): the red corners round
+the highlighted course are the 3D engine's, not the 2D layers': one model
+in VROM at `0x72E40B` (the scene dump names it by its end, `72E4A3`), 16
+flat triangles (colour FF/00/01) in a viewport of their own at priority 3
+over the 2D cards, flashing. `dome::frame` sets `g_marker_blue` while
+BEGINNER is highlighted with VIEW held, and keeps it through the select's
+close (`0xADED0`, `0xADF98`) when BEGINNER was chosen so; the frame carries
+it (`R3DFrameState::course_marker_blue`) and the scene builder draws that
+model's polygons blue (`R3DSceneBuilder::model`). Checked with `--auto
+coin@1000,start@1100,view+@1400 --shot 1512`: the 16 triangles blue;
+without VIEW red; chosen with VIEW the log's `DOME`, red again at the car
+select (`0xAF218`).
 
 ## Memory and code map
 
@@ -2056,8 +2067,9 @@ At run time:
   into PE's 13 world viewports with PE's settings, not BOTE's 16: give the
   dome BOTE's viewport set-up); then a whole
   race and the other cars, the per-course light (`0xE31A4`), the notice's
-  look (it borrows the achievement toast: "ACHIEVEMENT UNLOCKED", and
-  queues), and the setting offered.
+  look (it borrowed the achievement toast: "ACHIEVEMENT UNLOCKED", and
+  queued; since 2026-11-26 the select's brackets turn blue instead), and
+  the setting offered.
   Background (2026-11-19): BOTE has the same boards and chip map (CROM 4x2
   MB, VROM 16x4 MB, the same DSB and drive programs), but its banked CROM is
   8 chips of 8 MB (2 groups of 32 MB, so PE's `bank_offset` does not fit

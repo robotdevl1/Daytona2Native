@@ -47,8 +47,8 @@ top face button: Y on an Xbox pad) goes through the four views in turn.
 
 **The dome.** With Battle on the Edge's ROM there too (`data/daytona2/`), the
 game can race BEGINNER in Battle on the Edge's indoor speedway: hold
-VIEW as you choose BEGINNER on the course select (a notice says so as
-BEGINNER is highlighted, and another confirms THE DOME). The GAME tab's
+VIEW as you choose BEGINNER on the course select (the red corners round
+BEGINNER turn blue while VIEW is held). The GAME tab's
 BEGINNER COURSE makes THE DOME the usual one instead; VIEW held then
 gives the outdoor course.
 

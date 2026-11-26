@@ -190,6 +190,8 @@ private:
     const uint8_t* alt_vrom_ = nullptr;
     const uint8_t* alt_pages_ = nullptr;
     bool dome_ = false;
+    bool marker_blue_ = false;   // this frame's course select brackets in blue (R3DFrameState)
+    bool recolour_ = false;      // the model being decoded is those brackets, in blue
     uint32_t last_node_ = 0;   // (LW_MODEL_LOG)
     uint64_t frame_vblank_ = 0;   // (LW_MODEL_LOG_FROM)
     std::vector<uint32_t> path_;   // (LW_MODEL_LOG)   // this frame reads the dome's pages from alt_vrom_
